@@ -3,7 +3,7 @@
    one row per party, sorted by current share.
    ============================================================ */
 import { scaleLinear } from 'd3-scale';
-import { NARROW, NEUTRAL, esc, num, partyOf, pick } from './shared.js';
+import { NEUTRAL, fitWidth, esc, num, partyOf, pick } from './shared.js';
 
 const W = 1000;
 const ROW = 46;
@@ -13,12 +13,13 @@ const TICKS = [0, 10, 20, 30, 40];
 
 export const signed = (value) => `${value < 0 ? '−' : '+'}${Math.abs(value).toFixed(1)}`;
 
-// Narrow: share and change sit in a right-aligned column instead of after the dots.
-export function dumbbellSvg(partyRows, { parties, lang, narrow = false }) {
+// Below 640 wide, share and change sit in a right-aligned column instead of after the dots.
+export function dumbbellSvg(partyRows, { parties, lang, width: rendered }) {
   const rows = [...partyRows].sort((a, b) => b.currentPct - a.currentPct);
   const H = rows.length * ROW + 34;
-  const width = narrow ? NARROW : W;
-  const x = scaleLinear([0, 40], narrow ? [96, NARROW - 104] : [X0, X1]).clamp(true);
+  const width = fitWidth(rendered, W);
+  const narrow = width < 640;
+  const x = scaleLinear([0, 40], narrow ? [96, width - 104] : [X0, X1 - (W - width)]).clamp(true);
   const colour = (id) => partyOf(parties, id)?.color ?? NEUTRAL;
   const nameOf = (id) => { const party = partyOf(parties, id); return party ? pick(lang, party.en, party.zh) : id; };
 
@@ -35,7 +36,7 @@ export function dumbbellSvg(partyRows, { parties, lang, narrow = false }) {
       + `<circle class="el-v2-dumb-prior" cx="${prior}" r="7" fill="#fff" stroke="${c}" stroke-width="2.5"/>`
       + `<circle class="el-v2-dumb-now" cx="${now}" r="10" fill="${c}" stroke="#fff" stroke-width="2"/>`
       + (narrow
-        ? `<text x="${NARROW - 44}" y="5" text-anchor="end" font-size="15" font-weight="600">${row.currentPct.toFixed(1)}%</text><text x="${NARROW}" y="5" text-anchor="end" font-size="12">${signed(row.deltaPp)}</text></g>`
+        ? `<text x="${width - 44}" y="5" text-anchor="end" font-size="15" font-weight="600">${row.currentPct.toFixed(1)}%</text><text x="${width}" y="5" text-anchor="end" font-size="12">${signed(row.deltaPp)}</text></g>`
         : `<text x="${end}" y="5" font-size="15" font-weight="600">${row.currentPct.toFixed(1)}%</text>`
           + `<text x="${num(end + 58)}" y="5" font-size="12">${signed(row.deltaPp)}</text></g>`);
   }).join('');

@@ -22,16 +22,18 @@ const EQUAL = { width: 520, height: 400, r: 12.5 };
 const SHADES = ['result', 'labor', 'onenation'];
 const ORDERED = new Set(['el-v2-hemi', 'el-v2-strip']);
 const STEPS = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] };
-// Phones (the site's 640 px breakpoint) get the charts' narrow variants so their text stays legible.
-const NARROW_QUERY = typeof window !== 'undefined' && typeof window.matchMedia === 'function' ? window.matchMedia('(max-width: 640px)') : null;
+// Charts with text are drawn for the width their slot really has, so the text renders at its named size.
+const MEASURED = ['hemi', 'flow', 'scatter', 'dumb', 'strip', 'replay'];
+const RESIZE_STEP = 24;
 const clock = new Intl.DateTimeFormat('en-AU', { timeZone: 'Australia/Melbourne', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 
 let ctx = null;
 let preview = null;
 let selected = () => null;
 const cache = { map: null, layout: null, boxes: null };
+const widths = {};
+let observer = null;
 
-const narrow = () => Boolean(NARROW_QUERY?.matches);
 const T = (en, zh) => (ctx.lang === 'zh' ? zh : en);
 const L = (pair) => (ctx.lang === 'zh' ? pair.zh : pair.en);
 const cap = (title, note = '') => `<p class="el-v2-cap"><b>${title}</b>${note ? `<span>${note}</span>` : ''}</p>`;
@@ -148,7 +150,7 @@ function replayHtml() {
   const playLabel = ctx.playing ? T('Pause', '暂停') : T('Play the count', '播放开票过程');
   return `<section class="el-panel el-v2-replay" aria-label="${T('Replay the count', '回放开票')}">
     ${cap(T('Seats ahead through the count', '开票过程中的领先席位'), T(`${entries.length} snapshots · Melbourne time`, `${entries.length} 个快照 · 墨尔本时间`))}
-    ${timelineSvg(ctx.timeline, { parties: ctx.parties, lang: ctx.lang, majority: ctx.office.majority, index, narrow: narrow() })}
+    ${timelineSvg(ctx.timeline, { parties: ctx.parties, lang: ctx.lang, majority: ctx.office.majority, index, width: widths.replay })}
     <div class="el-v2-play">
       <button type="button" class="el-v2-play-btn" data-v2-play aria-pressed="${ctx.playing}" aria-label="${playLabel}"><span aria-hidden="true">${ctx.playing ? '❚❚' : '▶'}</span></button>
       <input type="range" class="el-v2-range" min="0" max="${entries.length - 1}" value="${index}" aria-label="${T('Snapshot', '快照')}" aria-valuetext="${time}">
@@ -160,17 +162,17 @@ function replayHtml() {
 
 const SLOTS = {
   status: () => ctx.status,
-  hemi: () => hemicycleSvg(ctx.rows, { parties: ctx.parties, majority: ctx.office.majority, lang: ctx.lang, narrow: narrow() }),
+  hemi: () => hemicycleSvg(ctx.rows, { parties: ctx.parties, majority: ctx.office.majority, lang: ctx.lang, width: widths.hemi }),
   chips: chipsHtml,
-  flow: () => seatFlowSvg(ctx.rows, { parties: ctx.parties, lang: ctx.lang, narrow: narrow() }),
+  flow: () => seatFlowSvg(ctx.rows, { parties: ctx.parties, lang: ctx.lang, width: widths.flow }),
   shades: shadesHtml,
   atlas: atlasHtml,
   card: () => cardHtml(rowFor(preview ?? selected()) ?? defaultRow()),
   equal: equalHtml,
-  scatter: () => scatterSvg(ctx.rows, { parties: ctx.parties, lang: ctx.lang, narrow: narrow() }),
-  dumb: () => dumbbellSvg(ctx.snapshot.comparison.offices[ctx.office.id].parties, { parties: ctx.parties, lang: ctx.lang, narrow: narrow() }),
+  scatter: () => scatterSvg(ctx.rows, { parties: ctx.parties, lang: ctx.lang, width: widths.scatter }),
+  dumb: () => dumbbellSvg(ctx.snapshot.comparison.offices[ctx.office.id].parties, { parties: ctx.parties, lang: ctx.lang, width: widths.dumb }),
   primary: () => ctx.primaryTable,
-  strip: () => seatStripSvg(ctx.rows, { parties: ctx.parties, lang: ctx.lang, narrow: narrow() }),
+  strip: () => seatStripSvg(ctx.rows, { parties: ctx.parties, lang: ctx.lang, width: widths.strip }),
   replay: replayHtml,
 };
 const slot = (name, tag = 'div', attrs = '') => `<${tag} data-v2-slot="${name}"${attrs}>${SLOTS[name]()}</${tag}>`;
@@ -235,11 +237,6 @@ export function renderVisual(next) {
 
 const root = () => document.getElementById('el-v2');
 
-// Crossing the phone breakpoint redraws the charts in the other variant.
-NARROW_QUERY?.addEventListener?.('change', () => {
-  if (ctx && root()) refreshVisual(ctx);
-});
-
 function rememberFocus(host) {
   const el = document.activeElement;
   const name = el && host.contains(el) ? el.closest('[data-v2-slot]')?.dataset.v2Slot : null;
@@ -269,13 +266,19 @@ function paintLink(host) {
   if (card) card.innerHTML = SLOTS.card();
 }
 
-/** Repaints every chart from a new snapshot, shading, map or replay position; keeps focus and open tables. */
-export function refreshVisual(next) {
-  ctx = next;
-  const host = root();
-  if (!host) return;
+// The replay chart sits inside its panel's padding, so the panel's content box is measured.
+const measured = (host, name) => {
+  const element = host.querySelector(`[data-v2-slot="${name}"]`);
+  return name === 'replay' ? element?.querySelector('.el-v2-replay') : element;
+};
+
+function paint(host, names = null) {
   const focus = rememberFocus(host);
-  for (const element of host.querySelectorAll('[data-v2-slot]')) element.innerHTML = SLOTS[element.dataset.v2Slot]();
+  for (const element of host.querySelectorAll('[data-v2-slot]')) {
+    if (!names || names.includes(element.dataset.v2Slot)) element.innerHTML = SLOTS[element.dataset.v2Slot]();
+  }
+  const replay = measured(host, 'replay');
+  if (replay && (!names || names.includes('replay'))) observer?.observe(replay);
   applyDim(host);
   paintLink(host);
   const target = focus && host.querySelector(focus);
@@ -283,6 +286,35 @@ export function refreshVisual(next) {
     if (target.closest('svg')) rove(target);
     target.focus({ preventScroll: true });
   }
+}
+
+// Redraws a chart when its slot first gets a width, or later changes by RESIZE_STEP px or more.
+function watchWidths(host) {
+  observer?.disconnect();
+  observer = null;
+  if (typeof ResizeObserver !== 'function') return;
+  observer = new ResizeObserver((entries) => {
+    const changed = [];
+    for (const entry of entries) {
+      const name = entry.target.closest('[data-v2-slot]')?.dataset.v2Slot;
+      const width = Math.round(entry.contentRect.width);
+      if (!name || !width || (widths[name] !== undefined && Math.abs(width - widths[name]) < RESIZE_STEP)) continue;
+      widths[name] = width;
+      changed.push(name);
+    }
+    if (changed.length && ctx && root() === host) paint(host, changed);
+  });
+  for (const name of MEASURED) {
+    const element = measured(host, name);
+    if (element) observer.observe(element);
+  }
+}
+
+/** Repaints every chart from a new snapshot, shading, map or replay position; keeps focus and open tables. */
+export function refreshVisual(next) {
+  ctx = next;
+  const host = root();
+  if (host) paint(host);
 }
 
 /** Highlights one seat in every chart and shows it on the card; null goes back to the selected seat. */
@@ -382,7 +414,10 @@ export function bindVisual(host, { onSelect, onShade, onReplay, onPlay, selected
   };
   for (const [type, handler] of Object.entries(handlers)) host.addEventListener(type, handler);
   applyDim(host);
+  watchWidths(host);
   return () => {
+    observer?.disconnect();
+    observer = null;
     for (const [type, handler] of Object.entries(handlers)) host.removeEventListener(type, handler);
   };
 }

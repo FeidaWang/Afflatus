@@ -38,9 +38,10 @@ const inkFor = (hex) => {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.55 ? '#1A1A1A' : '#FFFFFF';
 };
 
-// Narrow: same geometry, larger letters and caption so they stay legible when the chart is drawn small.
-export function hemicycleSvg(rows, { parties, majority, lang, narrow = false }) {
-  const [tagSize, subSize] = narrow ? [22, 22] : [12, 15];
+// Same geometry at every width; drawn small, the letters and caption grow so they render at 10.5 px or more.
+export function hemicycleSvg(rows, { parties, majority, lang, width = 720 }) {
+  const least = Math.ceil((10.5 * 720) / Math.max(width, 320));
+  const [tagSize, subSize] = [Math.min(22, Math.max(12, least)), Math.min(24, Math.max(15, least))];
   const groups = Object.fromEntries(ORDER.map((id) => [id, []]));
   for (const row of rows) groups[groupOf(row, parties)].push(row);
   // Within a group the tightest seat sits nearest the opposing side.

@@ -3,13 +3,14 @@
    band width = seat count. Node order is fixed (no re-sorting).
    ============================================================ */
 import { sankey, sankeyLinkHorizontal } from 'd3-sankey';
-import { NARROW, NEUTRAL, esc, num, partyOf, pick } from './shared.js';
+import { NEUTRAL, fitWidth, esc, num, partyOf, pick } from './shared.js';
 
 const ORDER = ['greens', 'labor', 'teal', 'other', 'none', 'onenation', 'coalition', 'na'];
 const rank = (id) => (ORDER.includes(id) ? ORDER.indexOf(id) : ORDER.length - 1);
 
-export function seatFlowSvg(rows, { parties, lang, narrow = false }) {
-  const [W, H, SIDE, size] = narrow ? [NARROW, 400, 122, 12] : [720, 440, 118, 13];
+export function seatFlowSvg(rows, { parties, lang, width }) {
+  const W = fitWidth(width, 720);
+  const [H, SIDE, size] = W < 420 ? [400, 122, 12] : [440, 118, 13];
   const nameOf = (id) => {
     if (id === 'na') return pick(lang, 'No 2022 baseline', '无 2022 对比');
     if (id === 'none') return pick(lang, 'No leader yet', '未领先');

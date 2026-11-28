@@ -216,40 +216,45 @@ describe('timeline chart', () => {
   });
 });
 
-describe('narrow (phone) variants', () => {
-  // A 360-unit viewBox in a ~332 px phone column draws 11-unit text at about 10 px.
-  const width = (svg) => Number(parse(svg).documentElement.getAttribute('viewBox').split(' ')[2]);
+describe('charts drawn for their rendered width', () => {
+  // A chart narrower than its default viewBox uses a viewBox as wide as it is drawn,
+  // so 11-unit text renders at 11 px; at or above the default nothing changes.
+  const viewWidth = (svg) => Number(parse(svg).documentElement.getAttribute('viewBox').split(' ')[2]);
   const fonts = (svg) => [...parse(svg).querySelectorAll('text')].map((text) => Number(text.getAttribute('font-size')));
   const doc = {
     entries: [0, 1, 2].map((i) => ({ snapshotId: `s${i}`, publishedAt: new Date(Date.UTC(2026, 10, 28, 8) + i * 3600000).toISOString(), seats: { labor: 10 * i, none: 88 - 10 * i }, lead: [] })),
   };
-  const narrow = {
-    strip: seatStripSvg(rows88, { ...opts, narrow: true }),
-    dumbbell: dumbbellSvg(statewide, { ...opts, narrow: true }),
-    flow: seatFlowSvg(rows88, { ...opts, narrow: true }),
-    scatter: scatterSvg(rows88, { ...opts, narrow: true }),
-    timeline: timelineSvg(doc, { ...opts, index: 1, narrow: true }),
+  const charts = {
+    strip: [1200, (width) => seatStripSvg(rows88, { ...opts, width })],
+    dumbbell: [1000, (width) => dumbbellSvg(statewide, { ...opts, width })],
+    flow: [720, (width) => seatFlowSvg(rows88, { ...opts, width })],
+    scatter: [560, (width) => scatterSvg(rows88, { ...opts, width })],
+    timeline: [720, (width) => timelineSvg(doc, { ...opts, index: 1, width })],
   };
 
-  it('draws strip, dumbbell, flow, scatter and timeline 360 wide with text of 11 units or more', () => {
-    for (const [name, svg] of Object.entries(narrow)) {
-      expect(width(svg), name).toBe(360);
-      expect(Math.min(...fonts(svg)), name).toBeGreaterThanOrEqual(11);
-      expect(svg, name).not.toContain('NaN');
+  it('uses the rendered width (floor 320, cap the default) and never names text under 11 units', () => {
+    for (const [name, [max, draw]] of Object.entries(charts)) {
+      for (const width of [300, 332, 470, 760, 1170, 1500]) {
+        const svg = draw(width);
+        expect(viewWidth(svg), `${name} ${width}`).toBe(Math.min(max, Math.max(320, width)));
+        expect(Math.min(...fonts(svg)), `${name} ${width}`).toBeGreaterThanOrEqual(11);
+        expect(svg, `${name} ${width}`).not.toContain('NaN');
+      }
+      expect(draw(max), name).toBe(draw(undefined));
     }
   });
 
-  it('keeps every strip bar visible and inside the view box', () => {
-    const bars = [...parse(narrow.strip).querySelectorAll('.el-v2-mark')];
+  it('keeps every strip bar visible and inside the view box on a phone', () => {
+    const bars = [...parse(charts.strip[1](332)).querySelectorAll('.el-v2-mark')];
     expect(bars).toHaveLength(88);
     for (const bar of bars) {
       expect(Number(bar.getAttribute('width'))).toBeGreaterThan(2.5);
-      expect(Number(bar.getAttribute('x')) + Number(bar.getAttribute('width'))).toBeLessThanOrEqual(360);
+      expect(Number(bar.getAttribute('x')) + Number(bar.getAttribute('width'))).toBeLessThanOrEqual(332);
     }
   });
 
-  it('puts dumbbell shares and changes in a right-aligned column inside the view box', () => {
-    const rows = [...parse(narrow.dumbbell).querySelectorAll('.el-v2-dumb-row')];
+  it('puts dumbbell shares and changes in a right-aligned column below 640', () => {
+    const rows = [...parse(charts.dumbbell[1](360)).querySelectorAll('.el-v2-dumb-row')];
     expect(rows).toHaveLength(statewide.length);
     for (const row of rows) {
       const [, share, change] = row.querySelectorAll('text');
@@ -258,12 +263,20 @@ describe('narrow (phone) variants', () => {
     }
   });
 
-  it('draws hemicycle letters and the majority line larger, with the same marks', () => {
-    const wide = parse(hemicycleSvg(rows88, opts));
-    const small = parse(hemicycleSvg(rows88, { ...opts, narrow: true }));
-    expect(small.querySelectorAll('.el-v2-mark')).toHaveLength(88);
-    expect(Number(small.querySelector('.el-v2-mark text').getAttribute('font-size'))).toBe(22);
-    expect(Number(small.querySelector('.el-v2-hemi-sub').getAttribute('font-size'))).toBe(22);
-    expect(small.querySelector('.el-v2-hemi-n').textContent).toBe(wide.querySelector('.el-v2-hemi-n').textContent);
+  it('grows hemicycle letters and caption so they render at 10.5 px or more, same marks', () => {
+    const rendered = (width) => {
+      const xml = parse(hemicycleSvg(rows88, { ...opts, width }));
+      return { xml, tag: Number(xml.querySelector('.el-v2-mark text').getAttribute('font-size')), sub: Number(xml.querySelector('.el-v2-hemi-sub').getAttribute('font-size')) };
+    };
+    const wide = rendered(720);
+    expect([wide.tag, wide.sub]).toEqual([12, 15]);
+    expect(hemicycleSvg(rows88, { ...opts, width: 720 })).toBe(hemicycleSvg(rows88, opts));
+    for (const width of [360, 470]) {
+      const { xml, tag, sub } = rendered(width);
+      expect((tag * width) / 720).toBeGreaterThanOrEqual(10.5);
+      expect((sub * width) / 720).toBeGreaterThanOrEqual(10.5);
+      expect(xml.querySelectorAll('.el-v2-mark')).toHaveLength(88);
+      expect(xml.querySelector('.el-v2-hemi-n').textContent).toBe(wide.xml.querySelector('.el-v2-hemi-n').textContent);
+    }
   });
 });

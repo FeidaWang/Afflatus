@@ -4,13 +4,14 @@
    ============================================================ */
 import { extent, max } from 'd3-array';
 import { scaleLinear } from 'd3-scale';
-import { NARROW, NEUTRAL, esc, num, partyOf, pick } from './shared.js';
+import { NEUTRAL, fitWidth, esc, num, partyOf, pick } from './shared.js';
 import { signed } from './dumbbell.js';
 
 const M = { l: 44, r: 14, t: 12, b: 40 };
 
-export function scatterSvg(rows, { parties, lang, narrow = false }) {
-  const [W, H, ticks] = narrow ? [NARROW, 300, 4] : [560, 380, 5];
+export function scatterSvg(rows, { parties, lang, width }) {
+  const W = fitWidth(width, 560);
+  const [H, ticks] = W < 450 ? [300, 4] : [380, 5];
   const seats = rows.filter((row) => row.laborDelta !== null && row.laborDelta !== undefined);
   const [lo, hi] = extent(seats, (row) => row.laborDelta);
   const x = scaleLinear(seats.length ? [lo, hi] : [-1, 1], [M.l, W - M.r]).nice();

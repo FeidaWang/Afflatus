@@ -2,7 +2,7 @@
    Seat strip: one bar per seat, ascending by the leader's two-candidate share,
    with the 2022 winner's colour in a small block underneath.
    ============================================================ */
-import { NARROW, NEUTRAL, esc, num, partyOf, pick } from './shared.js';
+import { NEUTRAL, fitWidth, esc, num, partyOf, pick } from './shared.js';
 
 const LEFT = 40;
 const BASE = 140;
@@ -13,9 +13,10 @@ const SCALE_MAX = 70;
 const height = (pct) => Math.max(2, num(((Math.min(pct, SCALE_MAX) - 50) / (SCALE_MAX - 50)) * MAX_H));
 const hasLead = (row) => Boolean(row.party) && row.leadPct !== null && row.status !== 'none' && row.status !== 'unavailable';
 
-export function seatStripSvg(rows, { parties, lang, narrow = false }) {
-  const W = narrow ? NARROW : 1200;
-  const gap = narrow ? 0.6 : 2;
+export function seatStripSvg(rows, { parties, lang, width }) {
+  const W = fitWidth(width, 1200);
+  const narrow = W < 560;
+  const gap = W < 500 ? 0.6 : 2;
   const sorted = rows.map((row) => ({ row, lead: hasLead(row) }))
     .sort((a, b) => (a.lead ? a.row.leadPct : -Infinity) - (b.lead ? b.row.leadPct : -Infinity) || a.row.index - b.row.index);
   const step = (W - LEFT) / Math.max(sorted.length, 1);

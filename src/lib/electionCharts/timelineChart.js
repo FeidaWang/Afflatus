@@ -5,7 +5,7 @@
    ============================================================ */
 import { scaleLinear } from 'd3-scale';
 import { area, curveStepAfter, stack } from 'd3-shape';
-import { NARROW, NEUTRAL, esc, num, partyOf, pick } from './shared.js';
+import { NEUTRAL, fitWidth, esc, num, partyOf, pick } from './shared.js';
 
 const M = { l: 34, r: 14, t: 14, b: 30 };
 const TOTAL = 88;
@@ -16,8 +16,9 @@ const STEPS_MIN = [10, 30, 60, 120, 240];
 const clock = new Intl.DateTimeFormat('en-AU', { timeZone: 'Australia/Melbourne', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 const hhmm = (ms) => clock.format(ms);
 
-export function timelineSvg(doc, { parties, lang, majority, index, narrow = false }) {
-  const [W, H] = narrow ? [NARROW, 220] : [720, 260];
+export function timelineSvg(doc, { parties, lang, majority, index, width }) {
+  const W = fitWidth(width, 720);
+  const H = W < 500 ? 220 : 260;
   const entries = doc.entries;
   const times = entries.map((entry) => Date.parse(entry.publishedAt));
   const t0 = times[0] ?? 0;
