@@ -10,15 +10,17 @@ import { renderPartyBadge } from '../lib/electionPartyMarkup.js';
 import { shadeFill, visualTally } from '../lib/electionVisual.js';
 import { atlasBoxes, atlasSvg } from '../lib/electionCharts/atlas.js';
 import { dumbbellSvg, signed } from '../lib/electionCharts/dumbbell.js';
-import { equalSeatLayout, equalSeatsSvg } from '../lib/electionCharts/equalSeats.js';
+import { EQUAL_SIZE, equalSeatLayout, equalSeatsSvg } from '../lib/electionCharts/equalSeats.js';
 import { hemicycleSvg } from '../lib/electionCharts/hemicycle.js';
 import { scatterSvg } from '../lib/electionCharts/scatter.js';
 import { seatFlowSvg } from '../lib/electionCharts/seatFlow.js';
 import { seatStripSvg } from '../lib/electionCharts/seatStrip.js';
 import { NEUTRAL, esc, num } from '../lib/electionCharts/shared.js';
 import { timelineSvg } from '../lib/electionCharts/timelineChart.js';
+import { VIC_EQUAL_SEATS } from '../config/vicEqualSeats.generated.js';
 
-const EQUAL = { width: 520, height: 400, r: 12.5 };
+export { VIC_2022_WINNERS, visualRows } from '../lib/electionVisual.js';
+
 const SHADES = ['result', 'labor', 'onenation'];
 const ORDERED = new Set(['el-v2-hemi', 'el-v2-strip']);
 const STEPS = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] };
@@ -49,10 +51,15 @@ function luminance(hex) {
 // White or ink, whichever reads better on the fill.
 const textOn = (hex) => (1.05 / (luminance(hex) + 0.05) >= (luminance(hex) + 0.05) / 0.0603 ? '#FFFFFF' : '#16191A');
 
+// The layout built ahead of time for this map and seat list; anything else is laid out here.
+const presetLayout = (map, rows) => (map.id === VIC_EQUAL_SEATS.mapId && map.version === VIC_EQUAL_SEATS.version
+  && rows.length === VIC_EQUAL_SEATS.layout.length && rows.every((row, i) => row.seatId === VIC_EQUAL_SEATS.layout[i].seatId)
+  ? VIC_EQUAL_SEATS.layout : null);
+
 function mapParts() {
   if (cache.map !== ctx.map) {
     cache.map = ctx.map;
-    cache.layout = ctx.map ? equalSeatLayout(ctx.map, ctx.rows, EQUAL) : null;
+    cache.layout = ctx.map ? presetLayout(ctx.map, ctx.rows) ?? equalSeatLayout(ctx.map, ctx.rows, EQUAL_SIZE) : null;
     cache.boxes = ctx.map ? atlasBoxes(ctx.map, ctx.rows) : null;
   }
   return cache;
@@ -102,7 +109,7 @@ function atlasHtml() {
 
 function equalHtml() {
   if (!ctx.map) return ctx.mapFailed ? '' : `<p class="el-note">${T('Loading the map…', '正在加载地图…')}</p>`;
-  return equalSeatsSvg(mapParts().layout, ctx.rows, { shade: ctx.state.shade, parties: ctx.parties, lang: ctx.lang, r: EQUAL.r });
+  return equalSeatsSvg(mapParts().layout, ctx.rows, { shade: ctx.state.shade, parties: ctx.parties, lang: ctx.lang, r: EQUAL_SIZE.r });
 }
 
 const rowFor = (seatId) => ctx.rows.find((row) => row.seatId === seatId) ?? null;
@@ -288,8 +295,18 @@ function paint(host, names = null) {
   }
 }
 
+// WebKit reports "ResizeObserver loop completed with undelivered notifications" when a redraw resizes an
+// observed slot; the notification is simply delivered next frame. Only that message is silenced.
+function quietLoop(event) {
+  if (/^ResizeObserver loop/.test(event.message ?? '')) {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  }
+}
+
 // Redraws a chart when its slot first gets a width, or later changes by RESIZE_STEP px or more.
 function watchWidths(host) {
+  window.addEventListener('error', quietLoop, true);
   observer?.disconnect();
   observer = null;
   if (typeof ResizeObserver !== 'function') return;
@@ -419,6 +436,7 @@ export function bindVisual(host, { onSelect, onShade, onReplay, onPlay, selected
   return () => {
     observer?.disconnect();
     observer = null;
+    window.removeEventListener('error', quietLoop, true);
     for (const [type, handler] of Object.entries(handlers)) host.removeEventListener(type, handler);
   };
 }

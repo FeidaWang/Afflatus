@@ -4,10 +4,11 @@
    decide that. Party colours come only from PARTIES.
    ============================================================ */
 import { interpolateRgb } from 'd3-interpolate';
-import { displayPartyId, eventById, officeById } from './electionRules.js';
+import { displayPartyId } from './electionRules.js';
 import { raceIndex } from './electionResults.js';
 
 export { VIC_2022_WINNERS } from '../config/vicPriorWinners.generated.js';
+export { visualEnabled } from './electionState.js';
 
 const NEUTRAL = '#C7C8C4';
 const PAPER = '#FAF8F4';
@@ -32,12 +33,6 @@ function twoCandidateRows(race) {
 function leaderShare(tcp, party) {
   const shares = party && tcp ? tcp.filter((entry) => entry.party === party).map((entry) => entry.pct) : [];
   return shares.length ? Math.max(...shares) : null;
-}
-
-export function visualEnabled(state, snapshot) {
-  if (state?.layout !== 'v2' || !officeById(eventById(state.event), state.office) || !snapshot?.comparison?.offices?.[state.office]) return false;
-  const races = (snapshot.races || []).filter((race) => race.office === state.office);
-  return races.length > 0 && races.every((race) => (race.positions ?? race.seatIds.length) === 1);
 }
 
 export function visualRows(seats, snapshot, states, priorWinners) {

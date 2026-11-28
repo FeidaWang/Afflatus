@@ -8,6 +8,8 @@ import { shadeFill } from '../electionVisual.js';
 import { esc, num, pick } from './shared.js';
 
 const STEPS = 400;
+// The canvas the page draws the equal-size map on (also the precomputed layout's canvas).
+export const EQUAL_SIZE = Object.freeze({ width: 520, height: 400, r: 12.5 });
 
 const clamp = (value, lo, hi) => Math.min(hi, Math.max(lo, value));
 

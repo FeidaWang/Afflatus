@@ -8,7 +8,10 @@ import { seatFlowSvg } from '../src/lib/electionCharts/seatFlow.js';
 import { dumbbellSvg } from '../src/lib/electionCharts/dumbbell.js';
 import { scatterSvg } from '../src/lib/electionCharts/scatter.js';
 import { atlasSvg, atlasBoxes } from '../src/lib/electionCharts/atlas.js';
-import { equalSeatLayout, equalSeatsSvg } from '../src/lib/electionCharts/equalSeats.js';
+import { EQUAL_SIZE, equalSeatLayout, equalSeatsSvg } from '../src/lib/electionCharts/equalSeats.js';
+import { seatCatalogue } from '../src/lib/electionCatalogue.js';
+import { GEOGRAPHY_VERSION } from '../src/lib/electionGeography.js';
+import { VIC_EQUAL_SEATS } from '../src/config/vicEqualSeats.generated.js';
 import { timelineSvg } from '../src/lib/electionCharts/timelineChart.js';
 import { rows88, statewide } from './helpers/vicVisualFixture.js';
 
@@ -177,6 +180,12 @@ describe('atlas and equal-size seat map', () => {
     expect(doc.querySelectorAll('circle.el-v2-mark')).toHaveLength(88);
     expect(doc.documentElement.getAttribute('role')).toBe('img');
     expect(doc.querySelectorAll('.el-v2-mark[tabindex="0"]')).toHaveLength(1);
+  });
+  it('the precomputed layout is what equalSeatLayout gives for the current map (rerun build-equal-seats.mjs if not)', () => {
+    expect(GEOGRAPHY_VERSION).toBe(map.version);
+    expect({ mapId: VIC_EQUAL_SEATS.mapId, version: VIC_EQUAL_SEATS.version, width: VIC_EQUAL_SEATS.width, height: VIC_EQUAL_SEATS.height, r: VIC_EQUAL_SEATS.r })
+      .toEqual({ mapId: map.id, version: map.version, ...EQUAL_SIZE });
+    expect(VIC_EQUAL_SEATS.layout).toEqual(equalSeatLayout(map, seatCatalogue('vic-2026', 'assembly'), EQUAL_SIZE));
   });
 });
 

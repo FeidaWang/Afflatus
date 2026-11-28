@@ -101,6 +101,26 @@ test('early in the count most seats have no leader and the page does not break',
   expect(errors).toEqual([]);
 });
 
+test('only the ResizeObserver loop report is silenced; other page errors still surface', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await serveVicFeed(page, { stage: 'counting', timeline });
+  await page.goto(V2);
+  await expect(page.locator('#el-v2')).toBeVisible();
+  const silenced = await page.evaluate(() => ['ResizeObserver loop completed with undelivered notifications.', 'a real failure'].map((message) => {
+    const event = new ErrorEvent('error', { message, cancelable: true });
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+  }));
+  expect(silenced).toEqual([true, false]);
+  await page.evaluate(() => {
+    const script = document.createElement('script');
+    script.textContent = 'throw new Error("a real failure")';
+    document.head.append(script);
+  });
+  await expect.poll(() => errors).toEqual(['a real failure']);
+});
+
 test('a declared seat is drawn with its ring and marker', async ({ page }) => {
   await serveVicFeed(page, { stage: 'declared', timeline });
   await page.goto(V2);

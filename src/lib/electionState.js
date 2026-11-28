@@ -68,3 +68,10 @@ export function serializeState(state) {
   }
   return `?${params}`;
 }
+
+/** The chart layout shows only for layout=v2, a single-seat office and a snapshot that carries its comparison. */
+export function visualEnabled(state, snapshot) {
+  if (state?.layout !== 'v2' || !officeById(eventById(state.event), state.office) || !snapshot?.comparison?.offices?.[state.office]) return false;
+  const races = (snapshot.races || []).filter((race) => race.office === state.office);
+  return races.length > 0 && races.every((race) => (race.positions ?? race.seatIds.length) === 1);
+}
