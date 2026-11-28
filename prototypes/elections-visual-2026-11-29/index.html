@@ -1,0 +1,353 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+</head>
+<body style="margin:0">
+<meta name="claude:viewport-fit-sides" content="cover">
+<title>VIC 2026 视觉方案</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;700&display=swap">
+<style>
+/* Layout: one review bar on top, then a full-page mock per direction; charts carry the data, text is reduced to small mono captions. Single light look on purpose: it mirrors the live feida.au elections page, which is light only. */
+:root{
+  --bg:#F5F3EE;--surface:#E8E5DD;--card:#FAF8F4;--ink:#16191A;--muted:#575B5E;--rule:#BFC0B9;--rule-soft:#DDDBD3;--unknown:#C7C8C4;--focus:#175AC7;
+  --sans:'Hanken Grotesk','PingFang SC','Microsoft YaHei','Noto Sans SC',system-ui,sans-serif;
+  --mono:'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,'PingFang SC',monospace;
+}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:15px;line-height:1.45}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.wrap{max-width:1320px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.review{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--ink);color:#F5F3EE}
+.review .wrap{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;padding-block:10px}
+.seg{display:flex;border:1px solid #5d6163;border-radius:6px;overflow:hidden}
+.seg button{background:transparent;border:0;color:#cfd0cb;padding:7px 14px;font-weight:600;font-size:14px;white-space:nowrap}
+.seg button[aria-pressed=true]{background:#F5F3EE;color:var(--ink)}
+.review p{margin:0;flex:1 1 320px;min-width:0;font-size:13px;color:#cfd0cb}
+main.wrap{padding-block:18px 48px;display:flex;flex-direction:column;gap:16px}
+.head{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 16px}
+.head h1{margin:0;font-size:clamp(26px,4vw,40px);font-weight:800;letter-spacing:-.02em}
+.head span{font-family:var(--mono);font-size:12px;color:var(--muted)}
+.grid{display:grid;gap:16px}
+.g-a{grid-template-columns:1.25fr 1fr}.g-b{grid-template-columns:1.6fr 1fr}.g-b2{grid-template-columns:1fr 1fr}.g-c{grid-template-columns:1.5fr 1fr}
+@media(max-width:900px){.g-a,.g-b,.g-b2,.g-c{grid-template-columns:1fr}}
+.panel{background:var(--card);border:1px solid var(--rule);border-radius:6px;padding:16px;min-width:0}
+.cap{margin:0 0 10px;font-family:var(--mono);font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);display:flex;flex-wrap:wrap;gap:6px 14px;justify-content:space-between}
+.cap b{color:var(--ink);font-weight:700}
+svg{display:block;width:100%;height:auto;overflow:visible}
+svg text{font-family:var(--mono);fill:var(--muted);font-size:11px}
+svg text.name{font-family:var(--sans);fill:var(--ink);font-weight:600;font-size:13px}
+svg text.big{font-family:var(--sans);fill:var(--ink);font-weight:800}
+.mark{cursor:pointer;transition:stroke-width .1s}
+.mark.hl{stroke:var(--ink)!important;stroke-width:2.6px!important}
+path.mark{stroke:var(--card);stroke-width:.8px;vector-effect:non-scaling-stroke}
+.chips{display:flex;flex-wrap:wrap;gap:6px 20px;align-items:baseline}
+.chip{display:flex;align-items:baseline;gap:7px;font-weight:600}
+.chip i{inline-size:11px;block-size:11px;border-radius:50%;align-self:center}
+.chip b{font-size:26px;font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.chip.lead b{font-size:44px}
+.seatbar{position:relative;display:flex;gap:2px;block-size:30px;margin-block:22px 14px}
+.seatbar div{border-radius:3px;min-width:0}
+.seatbar::after{content:attr(data-maj);position:absolute;inset-inline-start:50%;inset-block:-16px -6px;border-inline-start:2px solid var(--ink);padding-inline-start:5px;font-family:var(--mono);font-size:11px;line-height:1}
+.modes{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.modes button{background:var(--card);border:1px solid var(--rule);border-radius:999px;padding:6px 14px;font-size:13px;font-weight:600}
+.modes button[aria-pressed=true]{background:var(--ink);color:var(--card);border-color:var(--ink)}
+.ramp{display:flex;align-items:center;gap:6px;font-family:var(--mono);font-size:11px;color:var(--muted);margin-inline-start:auto}
+.ramp i{inline-size:110px;block-size:9px;border-radius:5px}
+.maps svg{overflow:hidden}.maps>div{min-width:0}
+.maps{display:grid;grid-template-columns:1.5fr 1fr;gap:12px;align-items:center}
+@media(max-width:560px){.maps{grid-template-columns:1fr}}
+.card h2{margin:0;font-size:22px;font-weight:800;letter-spacing:-.01em}
+.card small{font-family:var(--mono);font-size:11px;color:var(--muted)}
+.tcp{display:flex;gap:2px;block-size:26px;margin-block:10px 4px}
+.tcp div{border-radius:3px;color:#fff;font-family:var(--mono);font-size:12px;font-weight:700;display:flex;align-items:center;padding-inline:7px;white-space:nowrap;overflow:hidden}
+.tcp div+div{justify-content:flex-end}
+.names{display:flex;justify-content:space-between;gap:10px;font-size:12px;color:var(--muted)}
+.pv{display:grid;grid-template-columns:auto 1fr auto;gap:5px 9px;align-items:center;margin-block-start:12px;font-size:12px}
+.pv .tr{display:flex;flex-direction:column;gap:2px}.pv .tr i{display:block;block-size:6px;border-radius:3px}.pv .tr i:first-child{background:var(--unknown);block-size:4px}
+.pv em{font-style:normal;font-family:var(--mono);font-variant-numeric:tabular-nums}
+.regions{display:grid;grid-template-columns:auto 1fr;gap:9px 12px;align-items:center;font-size:13px}
+.regions .sq{display:flex;gap:3px}.regions .sq i{flex:1;max-inline-size:26px;aspect-ratio:1;border-radius:3px;cursor:pointer}
+.regions .sq i.hl{outline:2.5px solid var(--ink);outline-offset:1px}
+.play{display:flex;align-items:center;gap:12px;margin-block-start:8px}
+.play button{background:var(--ink);color:var(--card);border:0;border-radius:999px;inline-size:38px;block-size:38px;font-size:14px;flex:none}
+.play input{flex:1;min-width:0;accent-color:var(--ink)}
+.play output{font-family:var(--mono);font-size:13px;font-variant-numeric:tabular-nums;min-inline-size:5ch}
+.key{display:flex;flex-wrap:wrap;gap:4px 14px;font-family:var(--mono);font-size:11px;color:var(--muted)}
+.key i{display:inline-block;inline-size:10px;block-size:10px;border-radius:50%;margin-inline-end:5px;vertical-align:-1px}
+#tip{position:fixed;z-index:9;pointer-events:none;background:var(--card);border:1px solid var(--ink);border-radius:6px;padding:10px 12px;inline-size:250px;box-shadow:0 6px 20px rgba(22,25,26,.16)}
+#tip h2{font-size:16px}
+</style>
+
+<div class="review"><div class="wrap">
+  <div class="seg" id="views" role="group" aria-label="方案"></div>
+  <p id="pitch"></p>
+  <div class="seg" id="langs" role="group" aria-label="Language"><button data-lang="zh">中文</button><button data-lang="en">EN</button></div>
+</div></div>
+<main class="wrap" id="app"></main>
+<div id="tip" class="card" hidden></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/echarts/5.5.0/echarts.min.js"></script>
+<script src="data.js"></script>
+<script>
+const D = window.VIC, S = D.seats, P = Object.fromEntries(D.parties.map(p => [p.id, p]));
+const ORDER = ['labor','coalition','greens','onenation','teal','other'];
+const ARC = ['greens','labor','teal','other',null,'onenation','coalition'];
+const CARD = '#FAF8F4', UNK = '#C7C8C4', INK = '#16191A', MUTED = '#575B5E';
+const REG = {'southern-metropolitan':['Southern Metro','南部都会'],'eastern-victoria':['Eastern Victoria','维州东部'],'north-eastern-metropolitan':['North-Eastern Metro','东北都会'],'western-victoria':['Western Victoria','维州西部'],'northern-victoria':['Northern Victoria','维州北部'],'south-eastern-metropolitan':['South-Eastern Metro','东南都会'],'northern-metropolitan':['Northern Metro','北部都会'],'western-metropolitan':['Western Metro','西部都会']};
+let lang = 'zh', view = 'a', mode = 'result', timer = null, charts = [], focusId = null;
+try { lang = localStorage.getItem('vicmock-lang') || lang; } catch (e) {}
+const T = (en, zh) => lang === 'zh' ? zh : en;
+const pn = id => id ? T(P[id].en, P[id].zh) : T('No lead', '未领先');
+const col = id => id ? P[id].color : UNK;
+const esc = v => String(v ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
+S.forEach((s, i) => { s.i = i; s.m = s.tcp ? s.tcp[0][1] : 50; s.flip = Boolean(s.p22.w && s.lead && s.p22.w !== s.lead); s.dLab = +(s.prim.labor - s.p22.prim.labor).toFixed(1); });
+const byId = Object.fromEntries(S.map(s => [s.id, s]));
+const tint = (color, t) => d3.interpolateRgb(CARD, color)(Math.max(0, Math.min(1, t)));
+const shade = s => s.lead ? tint(col(s.lead), .42 + .58 * (s.m - 50) / 12) : UNK;
+const tally = leads => { const c = {}; leads.forEach(l => { c[l] = (c[l] || 0) + 1; }); return c; };
+const NOW = tally(S.map(s => s.lead));
+const fmtTime = iso => new Intl.DateTimeFormat('en-AU', { timeZone: 'Australia/Melbourne', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(iso));
+const pct = v => v.toFixed(1) + '%', pp = v => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(1);
+const cap = (a, b = '') => `<p class="cap"><b>${a}</b><span>${b}</span></p>`;
+
+const VIEWS = {
+  a: { en: 'A · Chamber', zh: 'A · 议席厅', pe: 'Parliament-first. The hemicycle is the headline, a flow shows which seats changed hands, and one strip replaces the 88-row table.', pz: '以议会为主角：半圆议席图就是头条，流向图交代哪些席位易主，一条席位带取代 88 行表格。' },
+  b: { en: 'B · Atlas', zh: 'B · 地图册', pe: 'Map-first linked dashboard. Hover any seat and the map, the equal-size seat map, the scatter and the region strips light up together.', pz: '以地图为主的联动面板：悬停任一选区，地图、等大席位图、散点图和大区色带同时点亮。' },
+  c: { en: 'C · The Night', zh: 'C · 开票夜', pe: 'Story-first. The 51 recorded snapshots become the main chart; drag or play to watch the seats fall, then read the margins and the swing.', pz: '以叙事为主：51 份计票快照成为主图，拖动或播放看席位如何倒向，再看差距和摆动。' },
+};
+
+/* ---------- shared pieces ---------- */
+function chips(counts, lead = true) {
+  const ids = ORDER.filter(id => counts[id]).sort((a, b) => counts[b] - counts[a]);
+  return `<div class="chips">${ids.map((id, i) => `<span class="chip${lead && !i ? ' lead' : ''}"><i style="background:${col(id)}"></i>${pn(id)}<b>${counts[id]}</b></span>`).join('')}</div>`;
+}
+function seatCard(s) {
+  const tcp = s.tcp ? `<div class="tcp">${s.tcp.map(c => `<div style="flex:${c[1]};background:${col(c[0])}">${pct(c[1])}</div>`).join('')}</div><div class="names">${s.tcp.map(c => `<span>${esc(c[2])}</span>`).join('')}</div>` : '';
+  const rows = ORDER.filter(id => s.prim[id] || s.p22.prim[id]).sort((a, b) => s.prim[b] - s.prim[a]).map(id => `<span>${pn(id)}</span><span class="tr"><i style="inline-size:${s.p22.prim[id] * 1.6}%"></i><i style="inline-size:${s.prim[id] * 1.6}%;background:${col(id)}"></i></span><em>${pp(s.prim[id] - s.p22.prim[id])}</em>`).join('');
+  return `<h2>${esc(s.n)}</h2><small>${T(...REG[s.rg])} · ${s.pr[0]}/${s.pr[1]} ${T('places', '投票站')} · 2022 ${s.p22.w ? pn(s.p22.w) : '—'} → ${pn(s.lead)}</small>${tcp}<div class="pv">${rows}</div>`;
+}
+function focusSeat(id) {
+  if (id === focusId) return;
+  focusId = id;
+  document.querySelectorAll('.hl').forEach(el => el.classList.remove('hl'));
+  if (!id) return;
+  document.querySelectorAll(`[data-seat="${id}"]`).forEach(el => { el.classList.add('hl'); if (el.tagName !== 'I' && el.tagName !== 'path') el.parentNode.appendChild(el); });
+  const card = document.getElementById('detail'); if (card) card.innerHTML = seatCard(byId[id]);
+}
+const tip = document.getElementById('tip');
+document.addEventListener('pointermove', e => {
+  const el = e.target.closest && e.target.closest('[data-seat]');
+  if (!el) { tip.hidden = true; if (view !== 'b') focusSeat(null); return; }
+  focusSeat(el.dataset.seat);
+  tip.innerHTML = seatCard(byId[el.dataset.seat]); tip.hidden = false;
+  const w = 250, x = e.clientX + 16 + w > innerWidth ? Math.max(8, e.clientX - w - 16) : e.clientX + 16;
+  tip.style.left = x + 'px'; tip.style.top = Math.min(e.clientY + 14, innerHeight - tip.offsetHeight - 8) + 'px';
+});
+function svg(host, w, h) { return d3.select(host).append('svg').attr('viewBox', `0 0 ${w} ${h}`).attr('role', 'img'); }
+let dorlCache = {};
+function dorling(w, h, r) {
+  const key = [w, h, r].join(); if (dorlCache[key]) return dorlCache[key];
+  // Half geography, half rank: keeps west-east and north-south order while opening up the Melbourne cluster.
+  const pos = (k, lo, hi) => { const lin = d3.scaleLinear(d3.extent(S, s => s.c[k]), [lo, hi]), sorted = S.map(s => s.c[k]).sort(d3.ascending); return s => .5 * lin(s.c[k]) + .5 * (lo + (hi - lo) * d3.bisectLeft(sorted, s.c[k]) / 87); };
+  const x = pos(0, r * 2, w - r * 2), y = pos(1, r * 2, h - r * 2);
+  const nodes = S.map(s => ({ id: s.id, tx: x(s), ty: y(s), x: x(s), y: y(s) }));
+  const sim = d3.forceSimulation(nodes).force('x', d3.forceX(n => n.tx).strength(.1)).force('y', d3.forceY(n => n.ty).strength(.1)).force('c', d3.forceCollide(r + 1.5).iterations(4)).stop();
+  for (let i = 0; i < 400; i += 1) { sim.tick(); nodes.forEach(n => { n.x = Math.max(r + 1, Math.min(w - r - 1, n.x)); n.y = Math.max(r + 1, Math.min(h - r - 1, n.y)); }); }
+  return (dorlCache[key] = nodes);
+}
+function drawDorling(host, w, h, r, fill) {
+  return svg(host, w, h).selectAll('circle').data(dorling(w, h, r)).join('circle').attr('class', 'mark').attr('data-seat', n => n.id)
+    .attr('cx', n => n.x).attr('cy', n => n.y).attr('r', r).attr('fill', n => fill(byId[n.id])).attr('stroke', CARD).attr('stroke-width', 1.5);
+}
+
+/* ---------- A · Chamber ---------- */
+function hemicycle(host) {
+  const W = 720, R = 330, r0 = 156, rows = 5, H = R + 28, cx = W / 2, cy = R + 14;
+  const radii = d3.range(rows).map(j => r0 + (R - r0) * j / (rows - 1)), sum = d3.sum(radii);
+  const n = radii.map(r => Math.round(88 * r / sum)); n[rows - 1] += 88 - d3.sum(n);
+  const pts = []; radii.forEach((r, j) => d3.range(n[j]).forEach(k => { const a = Math.PI - Math.PI * k / (n[j] - 1); pts.push({ a, r, x: cx + r * Math.cos(a), y: cy - r * Math.sin(a) }); }));
+  pts.sort((p, q) => q.a - p.a || p.r - q.r);
+  const seats = S.slice().sort((a, b) => ARC.indexOf(a.lead) - ARC.indexOf(b.lead) || (a.lead === 'coalition' ? a.m - b.m : b.m - a.m));
+  const g = svg(host, W, H);
+  g.selectAll('circle').data(seats).join('circle').attr('class', 'mark').attr('data-seat', s => s.id)
+    .attr('cx', (s, i) => pts[i].x).attr('cy', (s, i) => pts[i].y).attr('r', 14).attr('fill', shade).attr('stroke', CARD).attr('stroke-width', 1.5);
+  const top = ORDER.slice().sort((a, b) => (NOW[b] || 0) - (NOW[a] || 0))[0];
+  g.append('text').attr('class', 'big').attr('x', cx).attr('y', cy - 34).attr('text-anchor', 'middle').style('font-size', '92px').style('fill', col(top)).text(NOW[top]);
+  g.append('text').attr('x', cx).attr('y', cy - 8).attr('text-anchor', 'middle').style('font-size', '13px').text(`${pn(top)} · ${T('45 for a majority', '过半需 45 席')}`);
+}
+function sankey(host) {
+  const flows = d3.rollups(S, v => v.length, s => s.p22.w || 'na', s => s.lead || 'none');
+  const name = k => k === 'na' ? T('No 2022 baseline', '无 2022 对比') : pn(k === 'none' ? null : k);
+  const color = k => (k === 'na' || k === 'none') ? UNK : col(k);
+  const side = (keys, pre) => ARC.map(k => k || 'none').concat('na').filter(k => keys.has(k)).map(k => ({ name: pre + k, itemStyle: { color: color(k), borderWidth: 0 }, label: { position: pre === 'L' ? 'left' : 'right' } }));
+  const chart = echarts.init(host); charts.push(chart);
+  chart.setOption({
+    textStyle: { fontFamily: 'Hanken Grotesk, PingFang SC, sans-serif' },
+    tooltip: { trigger: 'item', formatter: p => p.dataType === 'edge' ? `${name(p.data.source.slice(1))} → ${name(p.data.target.slice(1))} · <b>${p.data.value}</b>` : `${name(p.name.slice(1))} · <b>${p.value}</b>` },
+    series: [{ type: 'sankey', left: 118, right: 118, top: 30, bottom: 8, nodeWidth: 14, nodeGap: 16, layoutIterations: 0, draggable: false, emphasis: { focus: 'adjacency' },
+      lineStyle: { color: 'gradient', opacity: .42, curveness: .5 },
+      label: { color: INK, fontSize: 13, fontWeight: 600, width: 106, overflow: 'break', formatter: p => `${name(p.name.slice(1))}  ${p.value}` },
+      data: [...side(new Set(flows.map(f => f[0])), 'L'), ...side(new Set(flows.flatMap(f => f[1].map(t => t[0]))), 'R')],
+      links: flows.flatMap(([a, ts]) => ts.map(([b, v]) => ({ source: 'L' + a, target: 'R' + b, value: v }))) }],
+    graphic: [{ type: 'text', left: 118, top: 4, style: { text: '2022', font: '700 12px JetBrains Mono, monospace', fill: MUTED } }, { type: 'text', right: 118, top: 4, style: { text: '2026', font: '700 12px JetBrains Mono, monospace', fill: MUTED } }],
+  });
+}
+function dumbbell(host) {
+  const rows = D.statewide.parties.slice().sort((a, b) => b.currentPct - a.currentPct), W = 1000, rh = 46, H = rows.length * rh + 34;
+  const x = d3.scaleLinear([0, 40], [150, 900]), g = svg(host, W, H);
+  g.selectAll('line.g').data(x.ticks(4)).join('line').attr('x1', x).attr('x2', x).attr('y1', 20).attr('y2', H - 6).attr('stroke', '#DDDBD3');
+  g.selectAll('text.t').data(x.ticks(4)).join('text').attr('x', x).attr('y', 12).attr('text-anchor', 'middle').text(d => d + '%');
+  const r = g.selectAll('g.r').data(rows).join('g').attr('transform', (d, i) => `translate(0,${i * rh + 46})`);
+  r.append('text').attr('class', 'name').attr('x', 0).attr('y', 5).style('font-size', '15px').text(d => pn(d.party));
+  r.append('line').attr('x1', d => x(d.priorPct)).attr('x2', d => x(d.currentPct)).attr('stroke', d => col(d.party)).attr('stroke-width', 4).attr('stroke-linecap', 'round').attr('opacity', .45);
+  r.append('circle').attr('cx', d => x(d.priorPct)).attr('r', 7).attr('fill', CARD).attr('stroke', d => col(d.party)).attr('stroke-width', 2.5);
+  r.append('circle').attr('cx', d => x(d.currentPct)).attr('r', 10).attr('fill', d => col(d.party)).attr('stroke', CARD).attr('stroke-width', 2);
+  r.append('text').attr('class', 'name').attr('y', 5).style('font-size', '15px').attr('x', d => x(Math.max(d.currentPct, d.priorPct)) + 18).text(d => pct(d.currentPct));
+  r.append('text').attr('y', 5).style('font-size', '12px').attr('x', d => x(Math.max(d.currentPct, d.priorPct)) + 76).text(d => pp(d.deltaPp));
+}
+function strip(host) {
+  const seats = S.slice().sort((a, b) => a.m - b.m), W = 1200, H = 210, base = 168, bw = (W - 40) / 88;
+  const y = d3.scaleLinear([50, d3.max(seats, s => s.m)], [0, 150]), g = svg(host, W, H);
+  [55, 60, 70].forEach(v => { g.append('line').attr('x1', 40).attr('x2', W).attr('y1', base - y(v)).attr('y2', base - y(v)).attr('stroke', '#DDDBD3'); g.append('text').attr('x', 32).attr('y', base - y(v) + 4).attr('text-anchor', 'end').text(v); });
+  g.append('text').attr('x', 32).attr('y', base + 4).attr('text-anchor', 'end').text('50');
+  g.selectAll('rect.v').data(seats).join('rect').attr('class', 'mark').attr('data-seat', s => s.id).attr('x', (s, i) => 40 + i * bw + 1).attr('width', bw - 2).attr('y', s => base - Math.max(2, y(s.m))).attr('height', s => Math.max(2, y(s.m))).attr('rx', 2).attr('fill', s => col(s.lead));
+  g.selectAll('rect.p').data(seats).join('rect').attr('data-seat', s => s.id).attr('class', 'mark').attr('x', (s, i) => 40 + i * bw + 1).attr('width', bw - 2).attr('y', base + 5).attr('height', 9).attr('rx', 2).attr('fill', s => s.p22.w ? col(s.p22.w) : UNK);
+  g.append('text').attr('x', 40).attr('y', base + 32).text(`← ${seats[0].n} ${pct(seats[0].m)}`);
+  g.append('text').attr('x', W).attr('y', base + 32).attr('text-anchor', 'end').text(`${seats[87].n} ${pct(seats[87].m)} →`);
+}
+function viewA(root) {
+  root.insertAdjacentHTML('beforeend', `<div class="grid g-a"><section class="panel">${cap(T('88 seats · ahead on current count', '88 席 · 按当前计票领先'), T('paler = closer', '颜色越浅越胶着'))}<div id="hemi"></div>${chips(NOW, false)}</section>
+  <section class="panel">${cap(T('Where the seats went', '席位去向'))}<div id="sankey" style="block-size:440px"></div></section></div>
+  <section class="panel">${cap(T('First-preference vote', '首选票得票率'), T('○ 2022  ● 2026 counted · change in points', '○ 2022  ● 2026 已计 · 变化（百分点）'))}<div id="dumb"></div></section>
+  <section class="panel">${cap(T('Every seat by two-candidate lead', '全部席位 · 按两党对比领先幅度排序'), T('bar = leader’s share · square = 2022 holder', '柱 = 领先者得票率 · 方块 = 2022 当选方'))}<div id="strip"></div></section>`);
+  hemicycle('#hemi'); sankey(document.getElementById('sankey')); dumbbell('#dumb'); strip('#strip');
+}
+
+/* ---------- B · Atlas ---------- */
+const MODES = {
+  result: { en: 'Who is ahead', zh: '谁领先', fill: shade, ramp: () => `<span>50%</span><i style="background:linear-gradient(90deg,${tint('#1F4E9C', .42)},#1F4E9C)"></i><span>62%+</span>` },
+  labor: { en: 'Labor swing', zh: '工党摆动', fill: s => tint('#C8302E', -s.dLab / 36), ramp: () => `<span>0</span><i style="background:linear-gradient(90deg,${CARD},#C8302E)"></i><span>−36 ${T('pts', '点')}</span>` },
+  on: { en: 'One Nation vote', zh: '一国党得票', fill: s => tint('#F36C21', s.prim.onenation / 40), ramp: () => `<span>0%</span><i style="background:linear-gradient(90deg,${CARD},#F36C21)"></i><span>40%</span>` },
+};
+function geoMap(host, box, fill) {
+  const g = d3.select(host).append('svg').attr('viewBox', box.join(' ')).attr('role', 'img');
+  g.selectAll('path').data(S).join('path').attr('class', 'mark').attr('data-seat', s => s.id).attr('d', s => s.d).attr('fill', fill);
+}
+function scatter(host) {
+  const W = 560, H = 380, m = { l: 44, r: 14, t: 12, b: 40 };
+  const x = d3.scaleLinear(d3.extent(S, s => s.dLab), [m.l, W - m.r]).nice(), y = d3.scaleLinear([0, d3.max(S, s => s.prim.onenation)], [H - m.b, m.t]).nice(), g = svg(host, W, H);
+  x.ticks(5).forEach(v => { g.append('line').attr('x1', x(v)).attr('x2', x(v)).attr('y1', m.t).attr('y2', H - m.b).attr('stroke', '#DDDBD3'); g.append('text').attr('x', x(v)).attr('y', H - m.b + 16).attr('text-anchor', 'middle').text(pp(v)); });
+  y.ticks(4).forEach(v => { g.append('line').attr('x1', m.l).attr('x2', W - m.r).attr('y1', y(v)).attr('y2', y(v)).attr('stroke', '#DDDBD3'); g.append('text').attr('x', m.l - 8).attr('y', y(v) + 4).attr('text-anchor', 'end').text(v + '%'); });
+  g.append('text').attr('x', W - m.r).attr('y', H - 4).attr('text-anchor', 'end').text(T('Labor first-preference change, points →', '工党首选票变化（百分点）→'));
+  g.append('text').attr('x', m.l).attr('y', m.t + 2).text(T('↑ One Nation first preferences', '↑ 一国党首选票'));
+  g.selectAll('circle').data(S).join('circle').attr('class', 'mark').attr('data-seat', s => s.id).attr('cx', s => x(s.dLab)).attr('cy', s => y(s.prim.onenation)).attr('r', 6.5).attr('fill', s => col(s.lead)).attr('stroke', CARD).attr('stroke-width', 1.5);
+}
+function viewB(root) {
+  const metro = S.filter(s => s.rg.includes('metropolitan')), all = [d3.min(S, s => s.b[0]), d3.min(S, s => s.b[1]), d3.max(S, s => s.b[2]), d3.max(S, s => s.b[3])];
+  const mb = [d3.min(metro, s => s.b[0]), d3.min(metro, s => s.b[1]), d3.max(metro, s => s.b[2]), d3.max(metro, s => s.b[3])];
+  const box = b => [b[0] - 30, b[1] - 30, b[2] - b[0] + 60, b[3] - b[1] + 60];
+  const bar = ARC.filter(k => NOW[k]).map(k => `<div style="flex:${NOW[k]};background:${col(k)}" title="${pn(k)} ${NOW[k]}"></div>`).join('');
+  const regions = Object.keys(REG).map(rg => `<span>${T(...REG[rg])}</span><span class="sq">${S.filter(s => s.rg === rg).sort((a, b) => ARC.indexOf(a.lead) - ARC.indexOf(b.lead)).map(s => `<i data-seat="${s.id}" style="background:${shade(s)}"></i>`).join('')}</span>`).join('');
+  const M = MODES[mode];
+  root.insertAdjacentHTML('beforeend', `<section class="panel">${chips(NOW)}<div class="seatbar" data-maj="45">${bar}</div></section>
+  <div class="modes">${Object.entries(MODES).map(([k, v]) => `<button data-mode="${k}" aria-pressed="${k === mode}">${T(v.en, v.zh)}</button>`).join('')}<span class="ramp">${M.ramp()}</span></div>
+  <div class="grid g-b"><section class="panel">${cap(T('Victoria', '维多利亚州'), T('Greater Melbourne', '大墨尔本'))}<div class="maps"><div id="state"></div><div id="metro"></div></div></section>
+  <section class="panel card" id="detail"></section></div>
+  <div class="grid g-b2"><section class="panel">${cap(T('Every seat the same size', '每席等大'))}<div id="dorl"></div></section>
+  <section class="panel">${cap(T('Labor’s loss against One Nation’s vote', '工党失票与一国党得票'), T('dot = seat, coloured by leader', '点 = 选区，按领先方着色'))}<div id="scat"></div></section></div>
+  <section class="panel">${cap(T('Eight regions, eleven seats each', '八个大区，各 11 席'))}<div class="regions">${regions}</div></section>`);
+  geoMap('#state', box(all), M.fill); geoMap('#metro', box(mb), M.fill); drawDorling('#dorl', 560, 380, 13.5, M.fill); scatter('#scat');
+  const keep = focusId || S.slice().sort((a, b) => a.m - b.m)[0].id; focusId = null; focusSeat(keep);
+  root.querySelectorAll('[data-mode]').forEach(b => b.addEventListener('click', () => { mode = b.dataset.mode; render(); }));
+}
+
+/* ---------- C · The Night ---------- */
+function timeline(host, onPick) {
+  const TL = D.timeline, stack = ['coalition', 'onenation', 'teal', 'greens', 'labor', 'none'];
+  const chart = echarts.init(host); charts.push(chart);
+  chart.setOption({
+    textStyle: { fontFamily: 'JetBrains Mono, monospace' }, animation: false, grid: { left: 34, right: 16, top: 14, bottom: 28 },
+    tooltip: { trigger: 'axis', axisPointer: { type: 'line', lineStyle: { color: INK } }, formatter: ps => `<b>${fmtTime(ps[0].value[0])}</b><br>` + ps.filter(p => p.value[1]).map(p => `${p.marker}${p.seriesName} ${p.value[1]}`).join('<br>') },
+    xAxis: { type: 'time', axisLine: { lineStyle: { color: '#BFC0B9' } }, axisLabel: { color: MUTED, formatter: v => fmtTime(v) }, splitLine: { show: false } },
+    yAxis: { type: 'value', max: 88, interval: 22, axisLabel: { color: MUTED }, splitLine: { lineStyle: { color: '#DDDBD3' } } },
+    series: stack.map((k, i) => ({ name: k === 'none' ? T('No lead yet', '尚无领先') : pn(k), type: 'line', step: 'end', stack: 's', symbol: 'none', lineStyle: { width: 0 }, areaStyle: { color: k === 'none' ? UNK : col(k), opacity: 1 }, itemStyle: { color: k === 'none' ? UNK : col(k) },
+      data: TL.map(t => [t.t, t.seats[k] || 0]),
+      markLine: i ? undefined : { symbol: 'none', silent: true, lineStyle: { color: INK, width: 2, type: 'solid' }, label: { color: INK, fontWeight: 700, formatter: p => p.value === 45 ? '45' : '' , position: 'insideEndTop' }, data: [{ yAxis: 45 }, { xAxis: TL[TL.length - 1].t }] } })),
+  });
+  chart.getZr().on('click', e => { const t = chart.convertFromPixel({ xAxisIndex: 0 }, e.offsetX); onPick(d3.leastIndex(TL, a => Math.abs(Date.parse(a.t) - t))); });
+  return i => chart.setOption({ series: [{ markLine: { data: [{ yAxis: 45 }, { xAxis: TL[i].t }] } }] });
+}
+function beeswarm(host) {
+  const W = 1200, H = 290, r = 8.5, x = d3.scaleLinear([0, d3.max(S, s => s.m) - 50], [50, W - 30]).nice();
+  const nodes = S.map(s => ({ s, x: x(s.m - 50), y: H / 2 + 22 }));
+  d3.forceSimulation(nodes).force('x', d3.forceX(n => x(n.s.m - 50)).strength(1)).force('y', d3.forceY(H / 2 + 22).strength(.06)).force('c', d3.forceCollide(r + 1.5)).stop().tick(260);
+  const g = svg(host, W, H);
+  x.ticks(6).forEach(v => { g.append('line').attr('x1', x(v)).attr('x2', x(v)).attr('y1', 70).attr('y2', H - 26).attr('stroke', '#DDDBD3'); g.append('text').attr('x', x(v)).attr('y', H - 8).attr('text-anchor', 'middle').text(v ? '+' + v : T('level', '持平')); });
+  g.selectAll('circle').data(nodes).join('circle').attr('class', 'mark').attr('data-seat', n => n.s.id).attr('cx', n => n.x).attr('cy', n => n.y).attr('r', n => n.s.flip ? r : r - 1.25)
+    .attr('fill', n => n.s.flip ? col(n.s.lead) : CARD).attr('stroke', n => n.s.flip ? CARD : col(n.s.lead)).attr('stroke-width', n => n.s.flip ? 1.5 : 2.5);
+  nodes.slice().sort((a, b) => a.s.m - b.s.m).slice(0, 4).sort((a, b) => a.y - b.y).forEach((n, i) => g.append('text').attr('class', 'name').style('font-size', '12px').attr('x', n.x + 14).attr('y', 14 + i * 15).text(`${n.s.n} +${(n.s.m - 50).toFixed(1)}`));
+}
+function arrows(host) {
+  const seats = S.slice().sort((a, b) => a.dLab - b.dLab), W = 1200, H = 280, m = { l: 40, b: 22, t: 10 }, bw = (W - m.l) / 88;
+  const y = d3.scaleLinear([0, d3.max(S, s => Math.max(s.p22.prim.labor, s.prim.onenation, s.prim.labor))], [H - m.b, m.t]).nice(), g = svg(host, W, H);
+  y.ticks(5).forEach(v => { g.append('line').attr('x1', m.l).attr('x2', W).attr('y1', y(v)).attr('y2', y(v)).attr('stroke', '#DDDBD3'); g.append('text').attr('x', m.l - 8).attr('y', y(v) + 4).attr('text-anchor', 'end').text(v + '%'); });
+  const cx = (s, i) => m.l + i * bw + bw / 2;
+  const s = g.selectAll('g').data(seats).join('g').attr('data-seat', d => d.id).style('cursor', 'pointer');
+  s.append('rect').attr('x', (d, i) => m.l + i * bw).attr('width', bw).attr('y', m.t).attr('height', H - m.b - m.t).attr('fill', 'transparent');
+  s.append('line').attr('x1', cx).attr('x2', cx).attr('y1', d => y(d.p22.prim.labor)).attr('y2', d => y(d.prim.labor)).attr('stroke', '#C8302E').attr('stroke-width', 2.5);
+  s.append('path').attr('d', (d, i) => { const X = cx(d, i), Y = y(d.prim.labor), k = d.dLab < 0 ? 1 : -1; return `M${X - 4.5},${Y - 6 * k}L${X},${Y + 1.5 * k}L${X + 4.5},${Y - 6 * k}Z`; }).attr('fill', '#C8302E');
+  s.append('circle').attr('cx', cx).attr('cy', d => y(d.prim.onenation)).attr('r', 3.6).attr('fill', '#F36C21').attr('stroke', CARD).attr('stroke-width', 1);
+  g.append('text').attr('x', m.l).attr('y', H - 4).text(`← ${seats[0].n} ${pp(seats[0].dLab)}`);
+  g.append('text').attr('x', W).attr('y', H - 4).attr('text-anchor', 'end').text(`${seats[87].n} ${pp(seats[87].dLab)} →`);
+}
+function viewC(root) {
+  const TL = D.timeline, last = TL.length - 1;
+  root.insertAdjacentHTML('beforeend', `<section class="panel"><div id="count"></div>
+  <div class="grid g-c" style="margin-block-start:12px;align-items:center"><div><div id="tl" style="block-size:330px"></div>
+  <div class="play"><button id="pl" aria-label="${T('Play the night', '播放开票夜')}">▶</button><input id="sl" type="range" min="0" max="${last}" value="${last}" aria-label="${T('Snapshot', '快照')}"><output id="ck"></output></div></div><div id="replay"></div></div></section>
+  <section class="panel">${cap(T('How safe is each lead', '每席领先多少'), T('two-candidate lead in points · ● changed hands  ○ held', '两党对比领先（百分点）· ● 易主  ○ 守住'))}<div id="bee"></div></section>
+  <section class="panel">${cap(T('Labor’s first-preference vote, seat by seat', '逐席看工党首选票'), `<span class="key"><span><i style="background:#C8302E"></i>${T('Labor 2022 → 2026', '工党 2022 → 2026')}</span><span><i style="background:#F36C21"></i>${T('One Nation 2026', '一国党 2026')}</span></span>`)}<div id="arr"></div></section>`);
+  const circles = drawDorling('#replay', 520, 400, 12.5, () => UNK);
+  const sl = root.querySelector('#sl'), pl = root.querySelector('#pl');
+  let mark;
+  const show = i => {
+    sl.value = i; const t = TL[i];
+    root.querySelector('#ck').textContent = fmtTime(t.t);
+    root.querySelector('#count').innerHTML = chips(t.seats) + `<p class="cap" style="margin:8px 0 0"><span>${(t.formal / 1e6).toFixed(2)}M ${T('formal votes counted', '张有效票已计')}</span></p>`;
+    circles.attr('fill', n => { const k = t.lead[byId[n.id].i]; return k < 0 ? UNK : col(ORDER[k]); });
+    mark(i);
+  };
+  const stop = () => { clearInterval(timer); timer = null; pl.textContent = '▶'; };
+  mark = timeline(root.querySelector('#tl'), i => { stop(); show(i); });
+  sl.addEventListener('input', () => { stop(); show(+sl.value); });
+  pl.addEventListener('click', () => {
+    if (timer) return stop();
+    let i = +sl.value >= last ? 0 : +sl.value; pl.textContent = '❚❚'; show(i);
+    timer = setInterval(() => { i += 1; show(i); if (i >= last) stop(); }, 320);
+  });
+  show(last); beeswarm('#bee'); arrows('#arr');
+}
+
+/* ---------- shell ---------- */
+function render() {
+  clearInterval(timer); timer = null; charts.forEach(c => c.dispose()); charts = [];
+  const root = document.getElementById('app'), keep = focusId; focusId = keep && view === 'b' ? keep : null;
+  root.innerHTML = `<div class="head"><h1>${T('VIC 2026 · Legislative Assembly', '维州 2026 · 立法议会')}</h1><span>${T('Unofficial · 88/88 districts reporting · VEC feed', '非正式结果 · 88/88 选区已报 · VEC 数据')} · ${fmtTime(D.publishedAt)} AEDT</span></div>`;
+  ({ a: viewA, b: viewB, c: viewC })[view](root);
+  document.getElementById('views').innerHTML = Object.entries(VIEWS).map(([k, v]) => `<button data-view="${k}" aria-pressed="${k === view}">${T(v.en, v.zh)}</button>`).join('');
+  document.getElementById('pitch').textContent = T(VIEWS[view].pe, VIEWS[view].pz);
+  document.querySelectorAll('#langs button').forEach(b => b.setAttribute('aria-pressed', b.dataset.lang === lang));
+}
+document.getElementById('views').addEventListener('click', e => { const b = e.target.closest('[data-view]'); if (b) { location.hash = b.dataset.view; } });
+document.getElementById('langs').addEventListener('click', e => { const b = e.target.closest('[data-lang]'); if (!b) return; lang = b.dataset.lang; try { localStorage.setItem('vicmock-lang', lang); } catch (err) {} render(); });
+const route = () => { const h = location.hash.slice(1); view = VIEWS[h] ? h : 'a'; render(); scrollTo(0, 0); };
+addEventListener('hashchange', route);
+addEventListener('resize', () => charts.forEach(c => c.resize()));
+(document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve()).then(route, route);
+</script>
+</body>
+</html>
