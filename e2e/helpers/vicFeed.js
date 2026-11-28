@@ -1,6 +1,6 @@
 /* A Victorian 2026 Assembly feed for browser tests, served by a test route.
-   The seats, shares and two-candidate counts come from the real snapshot kept in
-   prototypes/elections-visual-2026-11-29/data.js; they are turned into VEC-shaped
+   The seats, shares and two-candidate counts come from a real snapshot, copied to
+   e2e/fixtures/vic-2026-assembly.json; they are turned into VEC-shaped
    files and run through the real collector, then served the way the official
    route serves them (copied from serveOfficial in e2e/elections.spec.js, which
    stays unchanged). Nothing here leaves the test run. */
@@ -18,8 +18,7 @@ export const VIC_CHECKED = '2026-11-28T10:30:00.000Z';
 const FEED = '/elections-feed/';
 const SOURCE_ID = 'vec-2026';
 
-const source = readFileSync(resolve(process.cwd(), 'prototypes/elections-visual-2026-11-29/data.js'), 'utf8');
-const vic = JSON.parse(source.slice(source.indexOf('=') + 1).trim().replace(/;$/, ''));
+const vic = JSON.parse(readFileSync(resolve(process.cwd(), 'e2e/fixtures/vic-2026-assembly.json'), 'utf8'));
 
 const REGISTERED = {
   labor: 'Australian Labor Party - Victorian Branch',
@@ -31,7 +30,7 @@ const REGISTERED = {
 };
 const PARTY_ORDER = Object.keys(REGISTERED);
 
-function contestXml(seat, index, { counted, withTcp, share }) {
+function contestXml(seat, index, { counted, withTcp, share, declared = false }) {
   const updated = '2026-11-28T20:55:00+11:00';
   const formal = counted ? Math.round(seat.formal * share) : 0;
   const names = Object.fromEntries((seat.tcp || []).map(([party, , name]) => [party, name]));
@@ -42,18 +41,20 @@ function contestXml(seat, index, { counted, withTcp, share }) {
   }));
   const total = people.reduce((sum, item) => sum + item.votes, 0);
   const [returned, expected] = counted ? [share < 1 ? 1 : seat.pr[0], seat.pr[1]] : [0, seat.pr[1]];
-  const candidates = people.map(({ person, votes }, k) => candidateXml(person, votes, { position: k + 1 })).join('');
+  const candidates = people.map(({ party, person, votes }, k) => candidateXml(person, votes, { position: k + 1, elected: declared && party === seat.lead })).join('');
   // A share rounded to 50.0 / 50.0 (Mill Park) still had a leader; one vote keeps it.
   const pair = counted && withTcp && seat.tcp ? seat.tcp.map(([party, pct]) => [people.find((item) => item.party === party).person, Math.round(total * pct / 100) + (party === seat.lead && pct === 50 ? 1 : 0)]) : null;
   const tcp = pair ? `<TwoCandidatePreferred PollingPlacesReturned="${returned}" PollingPlacesExpected="${expected}" Updated="${updated}">${pair.map(([person, votes]) => `<Candidate><eml:CandidateIdentifier Id="${person.id}"><eml:CandidateName>${person.name}</eml:CandidateName></eml:CandidateIdentifier><Votes>${votes}</Votes></Candidate>`).join('')}</TwoCandidatePreferred>` : '';
   const id = 100 + index;
-  return `<Contest Updated="${updated}"><eml:ContestIdentifier Id="${id}"><eml:ContestName>${seat.n} District</eml:ContestName></eml:ContestIdentifier><PollingDistrictIdentifier Id="${id}"><Name>${seat.n} District</Name></PollingDistrictIdentifier><Declared>false</Declared><NumberOfPositions>1</NumberOfPositions><Enrolment>${seat.enr}</Enrolment><FirstPreferences PollingPlacesReturned="${returned}" PollingPlacesExpected="${expected}" Updated="${updated}">${candidates}<Formal><Votes>${total}</Votes></Formal><Informal><Votes>${counted ? 10 : 0}</Votes></Informal><Total><Votes>${total + (counted ? 10 : 0)}</Votes></Total></FirstPreferences>${tcp}</Contest>`;
+  return `<Contest Updated="${updated}"><eml:ContestIdentifier Id="${id}"><eml:ContestName>${seat.n} District</eml:ContestName></eml:ContestIdentifier><PollingDistrictIdentifier Id="${id}"><Name>${seat.n} District</Name></PollingDistrictIdentifier><Declared>${declared}</Declared><NumberOfPositions>1</NumberOfPositions><Enrolment>${seat.enr}</Enrolment><FirstPreferences PollingPlacesReturned="${returned}" PollingPlacesExpected="${expected}" Updated="${updated}">${candidates}<Formal><Votes>${total}</Votes></Formal><Informal><Votes>${counted ? 10 : 0}</Votes></Informal><Total><Votes>${total + (counted ? 10 : 0)}</Votes></Total></FirstPreferences>${tcp}</Contest>`;
 }
 
 // early: eight seats have a first batch, three of them a two-candidate count. counting: every seat as recorded.
+// declared: as counting, with the first seat (Albert Park) declared for its leader.
 const STAGES = [
   ['early', '193000', (seat, index) => contestXml(seat, index, { counted: index < 8, withTcp: index < 3, share: 0.1 })],
   ['counting', '210000', (seat, index) => contestXml(seat, index, { counted: true, withTcp: true, share: 1 })],
+  ['declared', '213000', (seat, index) => contestXml(seat, index, { counted: true, withTcp: true, share: 1, declared: index === 0 })],
 ];
 
 const official = (snapshot) => withVicSwing({
@@ -66,7 +67,7 @@ const official = (snapshot) => withVicSwing({
 
 let built;
 
-/** Builds both stages once per worker: { pointers: { early, counting }, snapshots: Map<path, snapshot>, timeline }. */
+/** Builds every stage once per worker: { pointers: { early, counting, declared }, snapshots: Map<path, snapshot>, timeline }. */
 export function vicFeedFixture() {
   built ??= (async () => {
     const root = mkdtempSync(join(tmpdir(), 'el-v2-e2e-'));

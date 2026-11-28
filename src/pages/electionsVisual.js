@@ -302,7 +302,8 @@ function watchWidths(host) {
       widths[name] = width;
       changed.push(name);
     }
-    if (changed.length && ctx && root() === host) paint(host, changed);
+    // Painting inside the callback resizes observed slots again, which WebKit reports as a "ResizeObserver loop" error.
+    if (changed.length) requestAnimationFrame(() => ctx && root() === host && paint(host, changed));
   });
   for (const name of MEASURED) {
     const element = measured(host, name);

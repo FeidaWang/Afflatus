@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 import { serveVicFeed, vicFeedFixture } from './helpers/vicFeed.js';
 
@@ -35,4 +36,140 @@ test('switching to the Council returns to the current layout and keeps layout in
   await expect(page.locator('#el-v2')).toHaveCount(0);
   await expect(page.locator('#el-tally')).toBeVisible();
   expect(page.url()).toContain('layout=v2');
+});
+
+test('pointing at a seat highlights it in every chart and shows it on the card', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'hover needs a pointer');
+  await serveVicFeed(page, { stage: 'counting', timeline });
+  await page.goto(V2);
+  await page.locator('.el-v2-strip [data-seat="brunswick"]').first().hover();
+  const all = await page.locator('#el-v2 [data-seat="brunswick"]').count();
+  expect(all).toBeGreaterThan(3);
+  await expect(page.locator('#el-v2 [data-seat="brunswick"].is-linked')).toHaveCount(all);
+  await expect(page.locator('#el-v2-card h2')).toHaveText('Brunswick');
+});
+
+test('clicking a seat writes it to the URL and it stays selected after a reload', async ({ page }) => {
+  await serveVicFeed(page, { stage: 'counting', timeline });
+  await page.goto(V2);
+  await page.locator('.el-v2-hemi [data-seat="brunswick"]').click();
+  await expect(page).toHaveURL(/race=brunswick/);
+  await expect(page.locator('#el-v2-card h2')).toHaveText('Brunswick');
+  await page.reload();
+  await expect(page.locator('#el-v2')).toBeVisible();
+  await expect(page.locator('#el-v2-card h2')).toHaveText('Brunswick');
+});
+
+test('the shade switch writes to the URL and recolours the map', async ({ page }) => {
+  await serveVicFeed(page, { stage: 'counting', timeline });
+  await page.goto(V2);
+  const seat = page.locator('.el-v2-atlas [data-seat="brunswick"]').first();
+  const before = await seat.getAttribute('fill');
+  await page.getByRole('button', { name: 'One Nation vote' }).click();
+  await expect(page).toHaveURL(/shade=onenation/);
+  await expect.poll(() => seat.getAttribute('fill')).not.toBe(before);
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'One Nation vote' })).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('dragging the timeline shows the party count at that moment', async ({ page }) => {
+  await serveVicFeed(page, { stage: 'counting', timeline });
+  await page.goto(V2);
+  const { none, ...first } = timeline.entries[0].seats;
+  const atStart = Math.max(...Object.values(first));
+  expect(atStart).not.toBe(expectedTop);
+  await page.locator('.el-v2-range').fill('0');
+  await expect(page.locator('.el-v2-hemi-n')).toHaveText(String(atStart));
+});
+
+test('without timeline.json the old replay bar is used', async ({ page }) => {
+  await serveVicFeed(page, { stage: 'counting', timeline: null });
+  await page.goto(V2);
+  await expect(page.locator('#el-v2')).toBeVisible();
+  await expect(page.locator('.el-v2-replay')).toHaveCount(0);
+  await expect(page.locator('#el-replay')).toBeAttached();
+});
+
+test('early in the count most seats have no leader and the page does not break', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await serveVicFeed(page, { stage: 'early', timeline });
+  await page.goto(V2);
+  await expect(page.locator('.el-v2-hemi-n')).toBeVisible();
+  await expect(page.locator('.el-v2-hemi .el-v2-mark')).toHaveCount(88);
+  expect(await page.locator('#el-v2').innerHTML()).not.toContain('NaN');
+  expect(errors).toEqual([]);
+});
+
+test('a declared seat is drawn with its ring and marker', async ({ page }) => {
+  await serveVicFeed(page, { stage: 'declared', timeline });
+  await page.goto(V2);
+  const hemi = page.locator('.el-v2-hemi [data-seat="albert-park"]');
+  await expect(hemi.locator('circle')).toHaveCount(2);
+  await expect(hemi.locator('circle').first()).toHaveAttribute('stroke', '#1A1A1A');
+  await expect(page.locator('.el-v2-atlas [data-seat="albert-park"]').first()).toHaveClass(/is-declared/);
+  await expect(page.locator('.el-v2-equal [data-seat="albert-park"]')).toHaveClass(/is-declared/);
+  // A seat that is only leading has neither.
+  await expect(page.locator('.el-v2-hemi [data-seat="ashwood"] circle')).toHaveCount(1);
+  await expect(page.locator('.el-v2-atlas [data-seat="ashwood"]').first()).not.toHaveClass(/is-declared/);
+});
+
+test('keyboard: Tab into the seat chart, arrows move, Enter selects, Esc clears', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'needs a keyboard');
+  await serveVicFeed(page, { stage: 'counting', timeline });
+  await page.goto(V2);
+  await expect(page.locator('.el-v2-hemi .el-v2-mark')).toHaveCount(88);
+  const inHemi = () => page.evaluate(() => Boolean(document.activeElement?.closest('.el-v2-hemi')));
+  for (let i = 0; i < 80 && !(await inHemi()); i += 1) await page.keyboard.press('Tab');
+  expect(await inHemi()).toBe(true);
+  const focused = () => page.evaluate(() => document.activeElement?.closest('.el-v2-hemi') && document.activeElement.dataset.seat);
+  const start = await focused();
+  await page.keyboard.press('ArrowRight');
+  const next = await focused();
+  expect(next).toBeTruthy();
+  expect(next).not.toBe(start);
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(new RegExp(`race=${next}`));
+  await page.keyboard.press('Escape');
+  await expect(page).not.toHaveURL(/race=/);
+  expect(await focused()).toBe(next);
+});
+
+test('the Chinese page at 390 px does not scroll sideways and its copy is Chinese', async ({ page }) => {
+  await serveVicFeed(page, { stage: 'counting', timeline });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`${V2.replace('/en/', '/zh/')}&race=narre-warren-north`);
+  await expect(page.locator('#el-v2')).toBeAttached();
+  await expect(page.locator('.el-v2-hemi')).toContainText('过半需 45 席');
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(0);
+});
+
+test('has no serious axe violations', async ({ page }) => {
+  await serveVicFeed(page, { stage: 'counting', timeline });
+  await page.goto(`${V2}&race=brunswick`);
+  await expect(page.locator('.el-v2-timeline')).toBeAttached();
+  await page.evaluate(() => Promise.all((document.getElementById('el-drawer')?.getAnimations() || []).map((animation) => animation.finished)));
+  const { violations } = await new AxeBuilder({ page }).include('main').analyze();
+  expect(violations.filter((item) => ['serious', 'critical'].includes(item.impact)).map((item) => `${item.id}: ${item.nodes[0]?.target}`)).toEqual([]);
+});
+
+test('the calendar page does not download D3', async ({ page }) => {
+  // alphaDecay is a d3-force method name, so it survives minification.
+  const scriptsOf = async (url) => {
+    const scripts = [];
+    page.on('response', (response) => response.url().endsWith('.js') && scripts.push(response.url()));
+    await page.goto(url);
+    await page.waitForLoadState('networkidle');
+    page.removeAllListeners('response');
+    return Promise.all(scripts.map(async (script) => (await page.request.get(script)).text()));
+  };
+  const calendar = await scriptsOf('/en/elections.html');
+  expect(calendar.length).toBeGreaterThan(0);
+  for (const text of calendar) expect(text).not.toContain('alphaDecay');
+  // The marker is real: the results page with the visual layout does download it.
+  await serveVicFeed(page, { stage: 'counting', timeline });
+  const visual = await scriptsOf(V2);
+  await expect(page.locator('#el-v2')).toBeVisible();
+  expect(visual.some((text) => text.includes('alphaDecay'))).toBe(true);
 });
