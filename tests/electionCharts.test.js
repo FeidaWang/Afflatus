@@ -9,6 +9,7 @@ import { dumbbellSvg } from '../src/lib/electionCharts/dumbbell.js';
 import { scatterSvg } from '../src/lib/electionCharts/scatter.js';
 import { atlasSvg, atlasBoxes } from '../src/lib/electionCharts/atlas.js';
 import { equalSeatLayout, equalSeatsSvg } from '../src/lib/electionCharts/equalSeats.js';
+import { timelineSvg } from '../src/lib/electionCharts/timelineChart.js';
 import { rows88, statewide } from './helpers/vicVisualFixture.js';
 
 const parse = (svg) => new DOMParser().parseFromString(svg, 'image/svg+xml');
@@ -176,5 +177,41 @@ describe('atlas and equal-size seat map', () => {
     expect(doc.querySelectorAll('circle.el-v2-mark')).toHaveLength(88);
     expect(doc.documentElement.getAttribute('role')).toBe('img');
     expect(doc.querySelectorAll('.el-v2-mark[tabindex="0"]')).toHaveLength(1);
+  });
+});
+
+describe('timeline chart', () => {
+  // 51 snapshots, one every 10 minutes from 19:00 Melbourne time; labor climbs from 0 to 50 seats.
+  const lead = (labor) => Array.from({ length: 88 }, (_, i) => (i < labor ? 4 : i < labor + 20 ? 1 : -1));
+  const entries = Array.from({ length: 51 }, (_, i) => {
+    const labor = Math.round((i * 50) / 50);
+    const coalition = i < 20 ? 0 : 20;
+    const seats = { labor, coalition, greens: 0, onenation: 0, teal: 0, other: 0, none: 88 - labor - coalition };
+    return { snapshotId: `s${i}`, publishedAt: new Date(Date.UTC(2026, 10, 28, 8, 0) + i * 600000).toISOString(), formal: i * 1000, seats, lead: lead(labor) };
+  });
+  const doc = { schemaVersion: 1, eventId: 'vic-2026', office: 'assembly', entries };
+  const svg = timelineSvg(doc, { parties: PARTIES.au, lang: 'en', majority: 45, index: 10 });
+  const xml = parse(svg);
+  it('has the majority line, the current-position line and a Melbourne-time axis', () => {
+    expect(xml.documentElement.getAttribute('class')).toBe('el-v2-timeline');
+    expect(xml.documentElement.getAttribute('role')).toBe('img');
+    expect(xml.documentElement.getAttribute('aria-label')).toContain('45');
+    expect(xml.querySelector('.el-v2-timeline-now')).not.toBeNull();
+    expect(xml.querySelector('.el-v2-timeline-majority')).not.toBeNull();
+    expect(xml.documentElement.textContent).toContain('45');
+    // 08:00 UTC on 28 Nov is 19:00 AEDT
+    expect(xml.documentElement.textContent).toContain('19:00');
+    expect(svg).not.toContain('NaN');
+  });
+  it('stacks the six areas in the given order, bottom to top', () => {
+    const order = [...xml.querySelectorAll('.el-v2-timeline-area')].map((area) => area.getAttribute('data-party'));
+    expect(order).toEqual(['coalition', 'onenation', 'teal', 'greens', 'labor', 'other', 'none']);
+    expect(xml.querySelector('.el-v2-timeline-area[data-party="labor"]').getAttribute('fill')).toBe('#C8302E');
+  });
+  it('speaks Chinese and survives one entry or an index outside the range', () => {
+    expect(timelineSvg(doc, { parties: PARTIES.au, lang: 'zh', majority: 45, index: 10 })).toContain('过半');
+    const one = timelineSvg({ ...doc, entries: entries.slice(0, 1) }, { parties: PARTIES.au, lang: 'en', majority: 45, index: 0 });
+    expect(one).not.toContain('NaN');
+    expect(timelineSvg(doc, { parties: PARTIES.au, lang: 'en', majority: 45, index: 99 })).not.toContain('NaN');
   });
 });
