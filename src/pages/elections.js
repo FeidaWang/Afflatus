@@ -41,13 +41,16 @@ import {
   seatFeature,
   zoomViewBox,
 } from '../lib/electionGeography.js';
-import { parseState, serializeState, withEvent, withGeography, withOffice, withRace } from '../lib/electionState.js';
+import { parseState, serializeState, withEvent, withGeography, withOffice, withRace, withShade } from '../lib/electionState.js';
 import { ELECTION_FEED_BASE, VEC_POLLS_CLOSE, VEC_PUBLIC_FEED_BASE, isVecElectionNight, sourceById } from '../config/electionSources.js';
 import { CIVIC_BASE, createCivicReader } from '../lib/civicApi.js';
 import { renderCandidatePartyBadge, renderPartyBadge } from '../lib/electionPartyMarkup.js';
 import { ageSeconds, contestLeader, coveredSeats, isLocalHost, partyTally, primaryLeader, raceFreshness, raceIndex, seatStates, snapshotErrors, vicOfficeCount } from '../lib/electionResults.js';
 import { VISIBLE_CHECK_MS, createFeedController, fetchFeedJson } from '../lib/electionFeed.js';
 import { electionLabel, electionLocale, renderElectionHub, setElectionText, stopElectionHub } from './electionsHub.js';
+import { VIC_2022_WINNERS, visualEnabled, visualRows } from '../lib/electionVisual.js';
+import { validTimeline } from '../../scripts/elections/timeline.mjs';
+import { bindVisual, focusVisualSeat, refreshVisual, renderVisual } from './electionsVisual.js';
 
 const $ = (id) => document.getElementById(id);
 const DASH = '—';
@@ -93,6 +96,13 @@ let replayIndex = null;
 const REPLAY_STEP_MS = 1400;
 let replayPlaying = false;
 let replayTimer = null;
+// The chart layout (?layout=v2): its map, the compact count timeline and the rows for the shown snapshot.
+let feedBase = null;
+let timeline = null;
+let timelineRequested = false;
+let visualMap = null;
+let visualCache = null;
+let unbindVisual = null;
 const TICKER_STEP_MS = 4200;
 let tickerTimer = null;
 const tickerTime = new Intl.DateTimeFormat('en-AU', {
@@ -258,6 +268,10 @@ function renderConsole(now) {
   renderConsoleStrip(event, office, seats);
   document.body.dataset.view = 'console';
   stagePrimary = defaultStagePrimary(event, office);
+  if (visualEnabled(state, shown?.snapshot)) {
+    renderVisualConsole(event, office, seats);
+    return;
+  }
 
   const hasExplore = seats.length > 0;
   const mapOpen = isAssemblyElectionNight();
@@ -311,6 +325,123 @@ function renderConsole(now) {
   syncSelection();
   showMap();
   maybeStartTimelineSweep();
+}
+
+/* ---------- Chart layout (?layout=v2) ---------- */
+
+function renderVisualConsole(event, office, seats) {
+  ensureTimeline(event);
+  $('el-view').innerHTML = `
+    ${renderFeedBanner()}
+    ${renderChangeTicker()}
+    ${renderVisual(visualContext())}
+    <section class="el-panel el-sources" id="el-sources" popover="auto" aria-labelledby="el-sources-title">${renderSourcesInner(event, seats)}</section>
+    <p class="el-foot" id="el-foot">${footText()}</p>
+    <p class="el-sr" id="el-live" role="status"></p>`;
+  unbindVisual?.();
+  unbindVisual = bindVisual($('el-v2'), {
+    onSelect: (seatId, trigger) => (seatId ? selectSeat(seatId, trigger) : go(withRace(state, null), { push: false })),
+    onShade: (shade) => go(withShade(state, shade), { push: false }),
+    onReplay: replayToTimeline,
+    onPlay: playVisualReplay,
+    selected: () => state.raceId,
+  });
+  syncChangeTicker();
+  renderRaces();
+  syncSelection();
+  loadVisualMap(event, office);
+}
+
+function visualContext() {
+  const event = eventById(state.event);
+  const office = officeById(event, state.office);
+  const seats = seatCatalogue(event.id, office.id);
+  if (visualCache?.shown !== shown || visualCache.office !== office.id) {
+    visualCache = { shown, office: office.id, rows: visualRows(seats, shown.snapshot, shown.states, event.id === 'vic-2026' ? VIC_2022_WINNERS : null) };
+  }
+  const map = visualMap?.key === `${event.id}/${office.id}` ? visualMap : null;
+  return {
+    event,
+    office,
+    seats,
+    rows: visualCache.rows,
+    snapshot: shown.snapshot,
+    map: map?.map ?? null,
+    mapFailed: Boolean(map?.failed),
+    state,
+    lang,
+    parties: partiesOf(event),
+    timeline,
+    replayIndex,
+    playing: replayPlaying,
+    status: renderVicContext(event, office),
+    primaryTable: renderVicPrimary(event, office, true),
+    replayBar: renderReplay(),
+    facts: (seatId) => visualFacts(event, office, seatId),
+  };
+}
+
+// The seat card's lower half: the drawer's decision, progress and source time.
+function visualFacts(event, office, seatId) {
+  const race = currentRaces().get(seatId);
+  if (!race) return '';
+  const stale = raceFreshness(race, shown.pointer) === 'stale';
+  return `${stale ? `<p class="el-drawer-flag">${T(`Stale: last updated ${formatTime(race.provenance.sourceUpdatedAt)}. The source has not refreshed this contest since.`, `已过时：最后更新于 ${formatTime(race.provenance.sourceUpdatedAt)}，来源此后未刷新这场比赛。`)}</p>` : ''}<dl class="el-kv">
+      <dt>${T('Decided by', '判定方')}</dt><dd>${decisionText(event, race)}</dd>
+      <dt>${T('Progress', '进度')}</dt><dd>${progressText(race) || DASH}</dd>
+      <dt>${T('Source time', '来源时间')}</dt><dd>${formatTime(race.provenance.sourceUpdatedAt)}</dd>
+    </dl>`;
+}
+
+function loadVisualMap(event, office) {
+  const geography = geographyFor(event.id, office.id);
+  const key = `${event.id}/${office.id}`;
+  if (!geography || visualMap?.key === key) return;
+  const done = (entry) => {
+    visualMap = entry;
+    if ($('el-v2') && `${state.event}/${state.office}` === key) refreshVisual(visualContext());
+  };
+  loadMap(geography.map).then((map) => done({ key, map }), () => done({ key, map: null, failed: true }));
+}
+
+// Read once per feed. A missing or malformed file leaves the existing replay bar in place.
+function ensureTimeline(event) {
+  if (timelineRequested || !feedBase) return;
+  timelineRequested = true;
+  const owner = feed;
+  fetchFeedJson(`${feedBase}${event.id}/timeline.json`).then((doc) => {
+    if (feed !== owner || !validTimeline(doc)) return;
+    timeline = doc;
+    if ($('el-v2')) refreshVisual(visualContext());
+  }).catch(() => {});
+}
+
+function replayToTimeline(index) {
+  const snapshotId = timeline?.entries[index]?.snapshotId;
+  const at = replayHistory().findIndex((entry) => entry.snapshotId === snapshotId);
+  if (at < 0) {
+    $('el-live').textContent = T('That snapshot could not be read. Replay did not move.', '无法读取该快照，回放没有移动。');
+    refreshVisual(visualContext());
+    return;
+  }
+  stopReplayPlay();
+  stepReplay(at);
+}
+
+function playVisualReplay() {
+  if (isReplay()) {
+    toggleReplayPlay();
+    return;
+  }
+  replayPlaying = true;
+  stepReplay(0).then(scheduleReplay);
+}
+
+// The old replay bar when it is on the page; otherwise the chart layout's own replay controls.
+function syncReplayBar() {
+  const bar = $('el-replay');
+  if (bar) bar.outerHTML = renderReplay();
+  else if ($('el-v2')) refreshVisual(visualContext());
 }
 
 function renderStageSwitcher(event, office) {
@@ -1216,6 +1347,9 @@ function syncFeed(event) {
   feed = null;
   shown = null;
   replayIndex = null;
+  feedBase = null;
+  timeline = null;
+  timelineRequested = false;
   feedEventId = event?.id ?? null;
   const direct = browserFeed(event);
   const local = localFeedBase();
@@ -1240,6 +1374,7 @@ function syncFeed(event) {
     }
     return;
   }
+  feedBase = direct ? null : base;
   feed = createFeedController({
     base,
     eventId: event.id,
@@ -1354,12 +1489,17 @@ function refreshFeedStatus() {
     const summary = $('el-vic-summary');
     if (summary) summary.outerHTML = renderVicContext(event, office);
     refreshSources(event, seats);
-    if (isReplay()) $('el-replay').outerHTML = renderReplay();
+    if (isReplay()) syncReplayBar();
   });
 }
 
 function refreshResults() {
   stopTimelineSweep(true);
+  const visual = visualEnabled(state, shown?.snapshot);
+  if (visual !== Boolean($('el-v2'))) {
+    renderConsole(new Date());
+    return;
+  }
   const event = eventById(state.event);
   const office = officeById(event, state.office);
   const seats = seatCatalogue(event.id, office.id);
@@ -1373,8 +1513,12 @@ function refreshResults() {
       ticker.outerHTML = renderChangeTicker();
       syncChangeTicker();
     }
-    const primaryOpen = $('el-tally').querySelector('.el-vic-primary')?.open;
-    $('el-tally').outerHTML = renderTally(event, office, seats, unit, Date.now(), primaryOpen);
+    if (visual) {
+      refreshVisual(visualContext());
+    } else {
+      const primaryOpen = $('el-tally').querySelector('.el-vic-primary')?.open;
+      $('el-tally').outerHTML = renderTally(event, office, seats, unit, Date.now(), primaryOpen);
+    }
     if (office.geometry) repaintMarks(document.querySelector('.el-chamber-svg'), chamberMarkup(event, office, seats));
     if (activeMap) updateMapMarks(partiesOf(event));
     for (const tile of document.querySelectorAll('.el-tile')) {
@@ -1389,7 +1533,7 @@ function refreshResults() {
     }
     renderRaces();
     refreshSources(event, seats);
-    $('el-replay').outerHTML = renderReplay();
+    if (!visual) $('el-replay').outerHTML = renderReplay();
     $('el-foot').textContent = footText();
     const drawer = $('el-drawer');
     const seat = seats.find((item) => item.seatId === state.raceId);
@@ -1649,7 +1793,7 @@ function scheduleReplay() {
   const history = replayHistory();
   if (replayIndex >= history.length - 1) {
     replayPlaying = false;
-    $('el-replay').outerHTML = renderReplay();
+    syncReplayBar();
     return;
   }
   feed.loadSnapshot(history[replayIndex + 1].snapshotId).catch(() => {});
@@ -1664,12 +1808,12 @@ function scheduleReplay() {
 async function toggleReplayPlay() {
   if (replayPlaying) {
     stopReplayPlay();
-    $('el-replay').outerHTML = renderReplay();
+    syncReplayBar();
     return;
   }
   replayPlaying = true;
   if (replayIndex >= replayHistory().length - 1) await stepReplay(0);
-  else $('el-replay').outerHTML = renderReplay();
+  else syncReplayBar();
   scheduleReplay();
 }
 
@@ -1894,6 +2038,7 @@ function syncSelection() {
   const event = eventById(state.event);
   const office = officeById(event, state.office);
   syncMarks();
+  if ($('el-v2')) focusVisualSeat(null);
   const drawer = $('el-drawer');
   const seat = seatCatalogue(event.id, office.id).find((item) => item.seatId === state.raceId);
   if (!seat) {
@@ -1959,6 +2104,7 @@ function applyState(next) {
       stopTimelineSweep(true);
       refreshExplore();
     }
+    if ($('el-v2') && (next.shade !== previous.shade || next.geographyArea !== previous.geographyArea)) refreshVisual(visualContext());
     if (!document.querySelector(`[data-row="${state.raceId}"]`) && state.raceId) renderRaces();
     syncSelection();
     showAreaSummary();
