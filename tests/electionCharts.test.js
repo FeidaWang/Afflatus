@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { PARTIES } from '../src/lib/electionRules.js';
 import { hemicycleSvg } from '../src/lib/electionCharts/hemicycle.js';
@@ -6,6 +7,8 @@ import { seatStripSvg } from '../src/lib/electionCharts/seatStrip.js';
 import { seatFlowSvg } from '../src/lib/electionCharts/seatFlow.js';
 import { dumbbellSvg } from '../src/lib/electionCharts/dumbbell.js';
 import { scatterSvg } from '../src/lib/electionCharts/scatter.js';
+import { atlasSvg, atlasBoxes } from '../src/lib/electionCharts/atlas.js';
+import { equalSeatLayout, equalSeatsSvg } from '../src/lib/electionCharts/equalSeats.js';
 import { rows88, statewide } from './helpers/vicVisualFixture.js';
 
 const parse = (svg) => new DOMParser().parseFromString(svg, 'image/svg+xml');
@@ -126,5 +129,52 @@ describe('scatter', () => {
     expect(marks[0].getAttribute('fill')).not.toBe('#C7C8C4');
     expect(scatterSvg(rows88, opts)).not.toContain('NaN');
     expect(scatterSvg([], opts)).not.toContain('NaN');
+  });
+});
+
+describe('atlas and equal-size seat map', () => {
+  const map = JSON.parse(readFileSync('public/assets/elections/maps/2026-11-04/vic-assembly.json', 'utf8'));
+  const aopts = { ...opts, label: 'Map' };
+  it('atlas draws one path per seat and shading follows the shade', () => {
+    const box = atlasBoxes(map, rows88).state;
+    const a = parse(atlasSvg(map, rows88, { ...aopts, shade: 'result', box }));
+    expect(a.querySelectorAll('path.el-v2-mark')).toHaveLength(88);
+    expect(a.documentElement.getAttribute('role')).toBe('img');
+    expect(a.documentElement.getAttribute('viewBox')).toBe(box.join(' '));
+    expect(a.querySelectorAll('.el-v2-mark[tabindex="0"]')).toHaveLength(1);
+    const b = parse(atlasSvg(map, rows88, { ...aopts, shade: 'onenation', box }));
+    expect(b.querySelector('[data-seat="brunswick"]').getAttribute('fill')).not.toBe(a.querySelector('[data-seat="brunswick"]').getAttribute('fill'));
+  });
+  it('atlas marks declared seats and stale seats', () => {
+    const rows = rows88.map((row, i) => (i === 0 ? { ...row, status: 'called', stale: true } : row));
+    const a = parse(atlasSvg(map, rows, { ...aopts, shade: 'result', box: atlasBoxes(map, rows).state }));
+    expect(a.querySelector(`[data-seat="${rows[0].seatId}"]`).getAttribute('class')).toBe('el-v2-mark is-declared is-stale');
+    expect(a.querySelectorAll('.is-declared')).toHaveLength(1);
+  });
+  it('metro box sits inside the state box', () => {
+    const { state, metro } = atlasBoxes(map, rows88);
+    expect(metro[2]).toBeLessThan(state[2]);
+    expect(metro[0]).toBeGreaterThan(state[0]);
+  });
+  it('equal-size layout does not overlap, stays inside, and repeats', () => {
+    const o = { width: 560, height: 380, r: 13.5 };
+    const l = equalSeatLayout(map, rows88, o);
+    expect(l).toHaveLength(88);
+    expect(l).toEqual(equalSeatLayout(map, rows88, o));
+    for (const p of l) {
+      expect(p.x).toBeGreaterThanOrEqual(13.5);
+      expect(p.x).toBeLessThanOrEqual(546.5);
+      expect(p.y).toBeGreaterThanOrEqual(13.5);
+      expect(p.y).toBeLessThanOrEqual(366.5);
+    }
+    const close = l.flatMap((p, i) => l.slice(i + 1).map((q) => Math.hypot(p.x - q.x, p.y - q.y))).filter((d) => d < 24);
+    expect(close).toHaveLength(0);
+  });
+  it('equal-size svg draws one circle per seat', () => {
+    const o = { width: 560, height: 380, r: 13.5 };
+    const doc = parse(equalSeatsSvg(equalSeatLayout(map, rows88, o), rows88, { ...opts, shade: 'result', r: 13.5 }));
+    expect(doc.querySelectorAll('circle.el-v2-mark')).toHaveLength(88);
+    expect(doc.documentElement.getAttribute('role')).toBe('img');
+    expect(doc.querySelectorAll('.el-v2-mark[tabindex="0"]')).toHaveLength(1);
   });
 });
