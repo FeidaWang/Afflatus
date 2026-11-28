@@ -737,8 +737,8 @@ a.el-btn:not(.el-btn-o){color:var(--el-bg)}
 .el-v2-table > summary{min-block-size:32px;padding-block:6px;cursor:pointer;font:600 12px/1.4 var(--el-mono);color:var(--el-muted)}
 .el-v2-table > summary:hover{color:var(--el-ink)}
 
-.el-v2 svg.el-v2-timeline{max-inline-size:820px}
-.el-v2-play{display:flex;flex-wrap:wrap;align-items:center;gap:10px 12px;margin-block-start:8px}
+.el-v2 svg.el-v2-timeline{max-inline-size:720px}
+.el-v2-play{display:flex;flex-wrap:wrap;align-items:center;gap:10px 12px;max-inline-size:720px;margin-block-start:8px}
 .elections-body .el-v2-play-btn{flex:none;inline-size:38px;block-size:38px;border-radius:50%;background:var(--el-ink);color:var(--el-card);font-size:14px}
 .el-v2-range{flex:1 1 160px;min-inline-size:0;min-block-size:32px;accent-color:var(--el-ink)}
 .el-v2-play output{font:13px/1 var(--el-mono);font-variant-numeric:tabular-nums}

@@ -215,3 +215,55 @@ describe('timeline chart', () => {
     expect(timelineSvg(doc, { parties: PARTIES.au, lang: 'en', majority: 45, index: 99 })).not.toContain('NaN');
   });
 });
+
+describe('narrow (phone) variants', () => {
+  // A 360-unit viewBox in a ~332 px phone column draws 11-unit text at about 10 px.
+  const width = (svg) => Number(parse(svg).documentElement.getAttribute('viewBox').split(' ')[2]);
+  const fonts = (svg) => [...parse(svg).querySelectorAll('text')].map((text) => Number(text.getAttribute('font-size')));
+  const doc = {
+    entries: [0, 1, 2].map((i) => ({ snapshotId: `s${i}`, publishedAt: new Date(Date.UTC(2026, 10, 28, 8) + i * 3600000).toISOString(), seats: { labor: 10 * i, none: 88 - 10 * i }, lead: [] })),
+  };
+  const narrow = {
+    strip: seatStripSvg(rows88, { ...opts, narrow: true }),
+    dumbbell: dumbbellSvg(statewide, { ...opts, narrow: true }),
+    flow: seatFlowSvg(rows88, { ...opts, narrow: true }),
+    scatter: scatterSvg(rows88, { ...opts, narrow: true }),
+    timeline: timelineSvg(doc, { ...opts, index: 1, narrow: true }),
+  };
+
+  it('draws strip, dumbbell, flow, scatter and timeline 360 wide with text of 11 units or more', () => {
+    for (const [name, svg] of Object.entries(narrow)) {
+      expect(width(svg), name).toBe(360);
+      expect(Math.min(...fonts(svg)), name).toBeGreaterThanOrEqual(11);
+      expect(svg, name).not.toContain('NaN');
+    }
+  });
+
+  it('keeps every strip bar visible and inside the view box', () => {
+    const bars = [...parse(narrow.strip).querySelectorAll('.el-v2-mark')];
+    expect(bars).toHaveLength(88);
+    for (const bar of bars) {
+      expect(Number(bar.getAttribute('width'))).toBeGreaterThan(2.5);
+      expect(Number(bar.getAttribute('x')) + Number(bar.getAttribute('width'))).toBeLessThanOrEqual(360);
+    }
+  });
+
+  it('puts dumbbell shares and changes in a right-aligned column inside the view box', () => {
+    const rows = [...parse(narrow.dumbbell).querySelectorAll('.el-v2-dumb-row')];
+    expect(rows).toHaveLength(statewide.length);
+    for (const row of rows) {
+      const [, share, change] = row.querySelectorAll('text');
+      expect(share.getAttribute('text-anchor')).toBe('end');
+      expect(Number(change.getAttribute('x'))).toBe(360);
+    }
+  });
+
+  it('draws hemicycle letters and the majority line larger, with the same marks', () => {
+    const wide = parse(hemicycleSvg(rows88, opts));
+    const small = parse(hemicycleSvg(rows88, { ...opts, narrow: true }));
+    expect(small.querySelectorAll('.el-v2-mark')).toHaveLength(88);
+    expect(Number(small.querySelector('.el-v2-mark text').getAttribute('font-size'))).toBe(22);
+    expect(Number(small.querySelector('.el-v2-hemi-sub').getAttribute('font-size'))).toBe(22);
+    expect(small.querySelector('.el-v2-hemi-n').textContent).toBe(wide.querySelector('.el-v2-hemi-n').textContent);
+  });
+});

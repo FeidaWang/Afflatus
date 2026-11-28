@@ -38,7 +38,9 @@ const inkFor = (hex) => {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.55 ? '#1A1A1A' : '#FFFFFF';
 };
 
-export function hemicycleSvg(rows, { parties, majority, lang }) {
+// Narrow: same geometry, larger letters and caption so they stay legible when the chart is drawn small.
+export function hemicycleSvg(rows, { parties, majority, lang, narrow = false }) {
+  const [tagSize, subSize] = narrow ? [22, 22] : [12, 15];
   const groups = Object.fromEntries(ORDER.map((id) => [id, []]));
   for (const row of rows) groups[groupOf(row, parties)].push(row);
   // Within a group the tightest seat sits nearest the opposing side.
@@ -66,12 +68,12 @@ export function hemicycleSvg(rows, { parties, majority, lang }) {
     const name = esc(pick(lang, row.name.en, row.name.zh));
     return `<g class="el-v2-mark${row.stale ? ' is-stale' : ''}" data-seat="${esc(row.seatId)}" data-x="${num(x)}" tabindex="${i === 0 ? 0 : -1}" aria-label="${name}">`
       + `<circle cx="${num(x)}" cy="${num(y)}" r="${MARK_R}" fill="${fill}"${ring ? ' stroke="#1A1A1A" stroke-opacity="0.55" stroke-width="1"' : ''}/>`
-      + (tag ? `<text x="${num(x)}" y="${num(y + 4)}" text-anchor="middle" font-size="12" font-weight="700" fill="${inkFor(fill)}">${tag}</text>` : '')
+      + (tag ? `<text x="${num(x)}" y="${num(y + tagSize / 3)}" text-anchor="middle" font-size="${tagSize}" font-weight="700" fill="${inkFor(fill)}">${tag}</text>` : '')
       + (announced ? `<circle cx="${num(x + 9)}" cy="${num(y - 9)}" r="3" fill="#1A1A1A"/>` : '')
       + '</g>';
   }).join('');
 
   return `<svg class="el-v2-hemi" viewBox="0 0 720 358" role="img" aria-label="${esc(label)}">${marks}`
     + `<text class="el-v2-hemi-n" x="${CX}" y="${CY - 36}" text-anchor="middle" font-size="64" font-weight="700">${topCount}</text>`
-    + `<text class="el-v2-hemi-sub" x="${CX}" y="${CY - 8}" text-anchor="middle" font-size="15">${esc(pick(lang, `${majority} for a majority`, `过半需 ${majority} 席`))}</text></svg>`;
+    + `<text class="el-v2-hemi-sub" x="${CX}" y="${CY - 8}" text-anchor="middle" font-size="${subSize}">${esc(pick(lang, `${majority} for a majority`, `过半需 ${majority} 席`))}</text></svg>`;
 }

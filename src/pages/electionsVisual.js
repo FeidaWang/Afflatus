@@ -22,6 +22,8 @@ const EQUAL = { width: 520, height: 400, r: 12.5 };
 const SHADES = ['result', 'labor', 'onenation'];
 const ORDERED = new Set(['el-v2-hemi', 'el-v2-strip']);
 const STEPS = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] };
+// Phones (the site's 640 px breakpoint) get the charts' narrow variants so their text stays legible.
+const NARROW_QUERY = typeof window !== 'undefined' && typeof window.matchMedia === 'function' ? window.matchMedia('(max-width: 640px)') : null;
 const clock = new Intl.DateTimeFormat('en-AU', { timeZone: 'Australia/Melbourne', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 
 let ctx = null;
@@ -29,6 +31,7 @@ let preview = null;
 let selected = () => null;
 const cache = { map: null, layout: null, boxes: null };
 
+const narrow = () => Boolean(NARROW_QUERY?.matches);
 const T = (en, zh) => (ctx.lang === 'zh' ? zh : en);
 const L = (pair) => (ctx.lang === 'zh' ? pair.zh : pair.en);
 const cap = (title, note = '') => `<p class="el-v2-cap"><b>${title}</b>${note ? `<span>${note}</span>` : ''}</p>`;
@@ -145,7 +148,7 @@ function replayHtml() {
   const playLabel = ctx.playing ? T('Pause', '暂停') : T('Play the count', '播放开票过程');
   return `<section class="el-panel el-v2-replay" aria-label="${T('Replay the count', '回放开票')}">
     ${cap(T('Seats ahead through the count', '开票过程中的领先席位'), T(`${entries.length} snapshots · Melbourne time`, `${entries.length} 个快照 · 墨尔本时间`))}
-    ${timelineSvg(ctx.timeline, { parties: ctx.parties, lang: ctx.lang, majority: ctx.office.majority, index })}
+    ${timelineSvg(ctx.timeline, { parties: ctx.parties, lang: ctx.lang, majority: ctx.office.majority, index, narrow: narrow() })}
     <div class="el-v2-play">
       <button type="button" class="el-v2-play-btn" data-v2-play aria-pressed="${ctx.playing}" aria-label="${playLabel}"><span aria-hidden="true">${ctx.playing ? '❚❚' : '▶'}</span></button>
       <input type="range" class="el-v2-range" min="0" max="${entries.length - 1}" value="${index}" aria-label="${T('Snapshot', '快照')}" aria-valuetext="${time}">
@@ -157,17 +160,17 @@ function replayHtml() {
 
 const SLOTS = {
   status: () => ctx.status,
-  hemi: () => hemicycleSvg(ctx.rows, { parties: ctx.parties, majority: ctx.office.majority, lang: ctx.lang }),
+  hemi: () => hemicycleSvg(ctx.rows, { parties: ctx.parties, majority: ctx.office.majority, lang: ctx.lang, narrow: narrow() }),
   chips: chipsHtml,
-  flow: () => seatFlowSvg(ctx.rows, { parties: ctx.parties, lang: ctx.lang }),
+  flow: () => seatFlowSvg(ctx.rows, { parties: ctx.parties, lang: ctx.lang, narrow: narrow() }),
   shades: shadesHtml,
   atlas: atlasHtml,
   card: () => cardHtml(rowFor(preview ?? selected()) ?? defaultRow()),
   equal: equalHtml,
-  scatter: () => scatterSvg(ctx.rows, { parties: ctx.parties, lang: ctx.lang }),
-  dumb: () => dumbbellSvg(ctx.snapshot.comparison.offices[ctx.office.id].parties, { parties: ctx.parties, lang: ctx.lang }),
+  scatter: () => scatterSvg(ctx.rows, { parties: ctx.parties, lang: ctx.lang, narrow: narrow() }),
+  dumb: () => dumbbellSvg(ctx.snapshot.comparison.offices[ctx.office.id].parties, { parties: ctx.parties, lang: ctx.lang, narrow: narrow() }),
   primary: () => ctx.primaryTable,
-  strip: () => seatStripSvg(ctx.rows, { parties: ctx.parties, lang: ctx.lang }),
+  strip: () => seatStripSvg(ctx.rows, { parties: ctx.parties, lang: ctx.lang, narrow: narrow() }),
   replay: replayHtml,
 };
 const slot = (name, tag = 'div', attrs = '') => `<${tag} data-v2-slot="${name}"${attrs}>${SLOTS[name]()}</${tag}>`;
@@ -231,6 +234,11 @@ export function renderVisual(next) {
 }
 
 const root = () => document.getElementById('el-v2');
+
+// Crossing the phone breakpoint redraws the charts in the other variant.
+NARROW_QUERY?.addEventListener?.('change', () => {
+  if (ctx && root()) refreshVisual(ctx);
+});
 
 function rememberFocus(host) {
   const el = document.activeElement;

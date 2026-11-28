@@ -3,7 +3,7 @@
    one row per party, sorted by current share.
    ============================================================ */
 import { scaleLinear } from 'd3-scale';
-import { NEUTRAL, esc, num, partyOf, pick } from './shared.js';
+import { NARROW, NEUTRAL, esc, num, partyOf, pick } from './shared.js';
 
 const W = 1000;
 const ROW = 46;
@@ -13,10 +13,12 @@ const TICKS = [0, 10, 20, 30, 40];
 
 export const signed = (value) => `${value < 0 ? '−' : '+'}${Math.abs(value).toFixed(1)}`;
 
-export function dumbbellSvg(partyRows, { parties, lang }) {
+// Narrow: share and change sit in a right-aligned column instead of after the dots.
+export function dumbbellSvg(partyRows, { parties, lang, narrow = false }) {
   const rows = [...partyRows].sort((a, b) => b.currentPct - a.currentPct);
   const H = rows.length * ROW + 34;
-  const x = scaleLinear([0, 40], [X0, X1]).clamp(true);
+  const width = narrow ? NARROW : W;
+  const x = scaleLinear([0, 40], narrow ? [96, NARROW - 104] : [X0, X1]).clamp(true);
   const colour = (id) => partyOf(parties, id)?.color ?? NEUTRAL;
   const nameOf = (id) => { const party = partyOf(parties, id); return party ? pick(lang, party.en, party.zh) : id; };
 
@@ -32,11 +34,13 @@ export function dumbbellSvg(partyRows, { parties, lang }) {
       + `<line x1="${prior}" x2="${now}" stroke="${c}" stroke-width="4" stroke-linecap="round" opacity="0.45"/>`
       + `<circle class="el-v2-dumb-prior" cx="${prior}" r="7" fill="#fff" stroke="${c}" stroke-width="2.5"/>`
       + `<circle class="el-v2-dumb-now" cx="${now}" r="10" fill="${c}" stroke="#fff" stroke-width="2"/>`
-      + `<text x="${end}" y="5" font-size="15" font-weight="600">${row.currentPct.toFixed(1)}%</text>`
-      + `<text x="${num(end + 58)}" y="5" font-size="12">${signed(row.deltaPp)}</text></g>`;
+      + (narrow
+        ? `<text x="${NARROW - 44}" y="5" text-anchor="end" font-size="15" font-weight="600">${row.currentPct.toFixed(1)}%</text><text x="${NARROW}" y="5" text-anchor="end" font-size="12">${signed(row.deltaPp)}</text></g>`
+        : `<text x="${end}" y="5" font-size="15" font-weight="600">${row.currentPct.toFixed(1)}%</text>`
+          + `<text x="${num(end + 58)}" y="5" font-size="12">${signed(row.deltaPp)}</text></g>`);
   }).join('');
   const label = rows.length
     ? pick(lang, `First-preference vote: ${nameOf(rows[0].party)} leads on ${rows[0].currentPct.toFixed(1)}% (${signed(rows[0].deltaPp)} points on 2022)`, `首选票：${nameOf(rows[0].party)} 领先，得票率 ${rows[0].currentPct.toFixed(1)}%（较 2022 ${signed(rows[0].deltaPp)} 个百分点）`)
     : pick(lang, 'First-preference vote: no data yet', '首选票：暂无数据');
-  return `<svg class="el-v2-dumb" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}">${grid}${body}</svg>`;
+  return `<svg class="el-v2-dumb" viewBox="0 0 ${width} ${H}" role="img" aria-label="${esc(label)}">${grid}${body}</svg>`;
 }
