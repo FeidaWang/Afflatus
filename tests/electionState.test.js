@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseState, serializeState, withEvent, withGeography, withOffice, withRace, withShade } from '../src/lib/electionState.js';
+import { parseState, serializeState, visualPossible, withEvent, withGeography, withOffice, withRace, withShade } from '../src/lib/electionState.js';
 
 describe('election view state', () => {
   it('has exactly the agreed fields', () => {
@@ -95,16 +95,29 @@ describe('election view state', () => {
     expect(withGeography(state, { view: 'schematic' })).toMatchObject({ raceId: 'NY-12', geographyView: 'schematic' });
   });
 
-  it('layout 和 shade 往返', () => {
-    const s = parseState('?event=vic-2026&office=assembly&layout=v2&shade=labor');
+  it('维州默认图表版面，网址不带 layout；layout=classic 往返', () => {
+    const s = parseState('?event=vic-2026&office=assembly&shade=labor');
     expect(s).toMatchObject({ layout: 'v2', shade: 'labor' });
-    expect(serializeState(s)).toBe('?event=vic-2026&office=assembly&layout=v2&shade=labor');
+    expect(serializeState(s)).toBe('?event=vic-2026&office=assembly&shade=labor');
+    expect(serializeState(parseState('?event=vic-2026&office=assembly&layout=v2'))).toBe('?event=vic-2026&office=assembly');
+    const classic = parseState('?event=vic-2026&office=assembly&layout=classic&shade=labor');
+    expect(classic).toMatchObject({ layout: 'classic' });
+    expect(serializeState(classic)).toBe('?event=vic-2026&office=assembly&layout=classic');
+    expect(visualPossible(classic)).toBe(false);
+  });
+
+  it('其他选举只在 layout=v2 时用图表版面', () => {
+    expect(parseState('?event=us-2026')).toMatchObject({ layout: null });
+    expect(parseState('?event=us-2026&layout=classic')).toMatchObject({ layout: null });
+    const s = parseState('?event=nsw-2027&layout=v2&shade=labor');
+    expect(s).toMatchObject({ layout: 'v2', shade: 'labor' });
+    expect(serializeState(s)).toBe('?event=nsw-2027&office=assembly&layout=v2&shade=labor');
   });
 
   it('未知值被丢弃，默认网址不变', () => {
-    expect(parseState('?event=vic-2026&layout=v9&shade=rainbow')).toMatchObject({ layout: null, shade: 'result' });
+    expect(parseState('?event=vic-2026&layout=v9&shade=rainbow')).toMatchObject({ layout: 'v2', shade: 'result' });
     expect(serializeState(parseState('?event=vic-2026&office=assembly'))).toBe('?event=vic-2026&office=assembly');
-    expect(serializeState(parseState('?event=vic-2026&office=assembly&shade=labor'))).toBe('?event=vic-2026&office=assembly');
+    expect(serializeState(parseState('?event=us-2026&office=house&shade=labor'))).toBe('?event=us-2026&office=house');
   });
 
   it('换议院保留 layout、复位 shade；选席位两者都保留', () => {

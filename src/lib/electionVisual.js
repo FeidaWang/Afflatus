@@ -1,11 +1,12 @@
 /* ============================================================
    Per-seat view data and shading for the chart layout. Who leads and whether a
-   seat is called come only from seatStates(); nothing here compares votes to
-   decide that. Party colours come only from PARTIES.
+   seat is called come only from seatStates(), and whether RSI AI projects it only
+   from activeVicProjection(); nothing here compares votes to decide that. Party
+   colours come only from PARTIES.
    ============================================================ */
 import { interpolateRgb } from 'd3-interpolate';
 import { displayPartyId } from './electionRules.js';
-import { raceIndex } from './electionResults.js';
+import { activeVicProjection, raceIndex } from './electionResults.js';
 
 export { VIC_2022_WINNERS } from '../config/vicPriorWinners.generated.js';
 export { visualEnabled } from './electionState.js';
@@ -35,7 +36,7 @@ function leaderShare(tcp, party) {
   return shares.length ? Math.max(...shares) : null;
 }
 
-export function visualRows(seats, snapshot, states, priorWinners) {
+export function visualRows(seats, snapshot, states, priorWinners, pointer = null) {
   const races = raceIndex(snapshot);
   return seats.map((seat, index) => {
     const race = races.get(seat.seatId);
@@ -45,6 +46,8 @@ export function visualRows(seats, snapshot, states, priorWinners) {
     const tcp = twoCandidateRows(race);
     const party = state?.party ?? null;
     const winner = priorWinners?.[seat.seatId] ?? null;
+    const projection = state?.status === 'leading' ? activeVicProjection(race, pointer) : null;
+    const projected = projection ? race.candidates.find(({ candidateId }) => candidateId === projection.candidateId) : null;
     return {
       seatId: seat.seatId,
       name: seat.label,
@@ -53,6 +56,7 @@ export function visualRows(seats, snapshot, states, priorWinners) {
       status: state?.status ?? 'none',
       stale: Boolean(state?.stale),
       party,
+      projected: projected ? { name: projected.name } : null,
       leadPct: leaderShare(tcp, party),
       tcp,
       primary: Object.fromEntries(Object.entries(primary).map(([id, row]) => [id, row.currentPct])),
@@ -80,6 +84,8 @@ export function shadeFill(row, shade, parties) {
   const color = row.party && row.status !== 'none' && row.status !== 'unavailable' ? colorOf(parties, row.party) : null;
   if (!color) return { fill: NEUTRAL, ring: false };
   if (row.status === 'called' || row.status === 'final') return { fill: color, ring: true };
+  // An RSI AI projection is drawn at full colour like a result, with its own (dashed) outline.
+  if (row.projected) return { fill: color, ring: false, projected: true };
   return { fill: ramp(color, 0.42 + 0.58 * clamp(((row.leadPct ?? 50) - 50) / 12)), ring: false };
 }
 

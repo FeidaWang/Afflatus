@@ -58,8 +58,8 @@ export function equalSeatsSvg(layout, rows, { shade, parties, lang, r }) {
   const h = Math.max(...layout.map((p) => p.y)) + r;
   const marks = layout.map(({ seatId, x, y }, i) => {
     const row = rowById.get(seatId);
-    const { fill, ring } = shadeFill(row, shade, parties);
-    const cls = `el-v2-mark${ring ? ' is-declared' : ''}${row.stale ? ' is-stale' : ''}`;
+    const { fill, ring, projected } = shadeFill(row, shade, parties);
+    const cls = `el-v2-mark${ring ? ' is-declared' : projected ? ' is-projected' : ''}${row.stale ? ' is-stale' : ''}`;
     return `<circle class="${cls}" data-seat="${esc(seatId)}" tabindex="${i === 0 ? 0 : -1}" role="graphics-symbol" aria-label="${esc(seatLabel(row, parties, lang))}" cx="${x}" cy="${y}" r="${r}" fill="${fill}"/>`;
   }).join('');
   const label = pick(lang, `Equal-size seat map of ${layout.length} seats`, `等大席位图（共 ${layout.length} 席）`);

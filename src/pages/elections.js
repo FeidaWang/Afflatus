@@ -396,7 +396,7 @@ function visualContext() {
   const office = officeById(event, state.office);
   const seats = seatCatalogue(event.id, office.id);
   if (visualCache?.shown !== shown || visualCache.office !== office.id) {
-    visualCache = { shown, office: office.id, rows: visualModule.visualRows(seats, shown.snapshot, shown.states, event.id === 'vic-2026' ? visualModule.VIC_2022_WINNERS : null) };
+    visualCache = { shown, office: office.id, rows: visualModule.visualRows(seats, shown.snapshot, shown.states, event.id === 'vic-2026' ? visualModule.VIC_2022_WINNERS : null, shown.pointer) };
   }
   const map = visualMap?.key === `${event.id}/${office.id}` ? visualMap : null;
   return {

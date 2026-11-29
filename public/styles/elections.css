@@ -710,6 +710,7 @@ a.el-btn:not(.el-btn-o){color:var(--el-bg)}
 .el-v2-mark{cursor:pointer}
 .el-v2-atlas .el-v2-mark{stroke:var(--el-card);stroke-width:.8;vector-effect:non-scaling-stroke}
 .el-v2-mark.is-declared{stroke:var(--el-ink);stroke-width:1.2}
+.el-v2-mark.is-projected{stroke:var(--el-ink);stroke-width:1.2;stroke-dasharray:3 2}
 .el-v2-mark.is-linked{stroke:var(--el-ink);stroke-width:2.6}
 .el-v2-mark.is-dim{opacity:.25}
 .el-v2-mark.is-stale{filter:saturate(.35)}

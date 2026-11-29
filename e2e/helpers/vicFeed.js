@@ -97,8 +97,19 @@ export function vicFeedFixture() {
   return built;
 }
 
-/** Serves the feed at one stage. timeline: undefined = the fixture timeline, null = 404, or a document to serve. */
-export async function serveVicFeed(page, { stage = 'counting', timeline } = {}) {
+// An RSI AI projection for the two-candidate leader of each listed seat, shaped as the publisher writes it.
+const withProjections = (snapshot, seatIds) => (seatIds.length ? {
+  ...snapshot,
+  races: snapshot.races.map((race) => {
+    if (!seatIds.includes(race.seatIds[0]) || race.twoCandidate?.status !== 'available') return race;
+    const [leader] = [...race.twoCandidate.candidates].sort((a, b) => b.votes - a.votes);
+    return { ...race, projection: { version: 'vic-assembly-scenarios-v1', status: 'projected', reason: 'stable-pair', candidateId: leader.candidateId, stressMargin: 1500, decidedAt: VIC_CHECKED } };
+  }),
+} : snapshot);
+
+/** Serves the feed at one stage. timeline: undefined = the fixture timeline, null = 404, or a document to serve.
+    projected: seat ids whose leader RSI AI projects. */
+export async function serveVicFeed(page, { stage = 'counting', timeline, projected = [] } = {}) {
   const { pointers, snapshots, timeline: fixtureTimeline } = await vicFeedFixture();
   const doc = timeline === undefined ? fixtureTimeline : timeline;
   await page.clock.setFixedTime(new Date(VIC_CHECKED));
@@ -116,6 +127,6 @@ export async function serveVicFeed(page, { stage = 'counting', timeline } = {}) 
     }
     if (path === 'vic-2026/timeline.json') return doc ? route.fulfill({ json: doc }) : route.fulfill({ status: 404 });
     const snapshot = snapshots.get(path);
-    return snapshot ? route.fulfill({ json: snapshot }) : route.fulfill({ status: 404 });
+    return snapshot ? route.fulfill({ json: withProjections(snapshot, projected) }) : route.fulfill({ status: 404 });
   });
 }
