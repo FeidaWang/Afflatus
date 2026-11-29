@@ -45,7 +45,7 @@ import { parseState, serializeState, visualEnabled, visualPossible, withEvent, w
 import { ELECTION_FEED_BASE, VEC_POLLS_CLOSE, VEC_PUBLIC_FEED_BASE, isVecElectionNight, sourceById } from '../config/electionSources.js';
 import { CIVIC_BASE, createCivicReader } from '../lib/civicApi.js';
 import { renderCandidatePartyBadge, renderPartyBadge } from '../lib/electionPartyMarkup.js';
-import { ageSeconds, contestLeader, coveredSeats, isLocalHost, partyTally, primaryLeader, raceFreshness, raceIndex, seatStates, snapshotErrors, vicOfficeCount } from '../lib/electionResults.js';
+import { activeVicProjection, ageSeconds, contestLeader, coveredSeats, isLocalHost, partyTally, primaryLeader, raceFreshness, raceIndex, seatStates, snapshotErrors, vicAssemblySeatTally, vicOfficeCount } from '../lib/electionResults.js';
 import { VISIBLE_CHECK_MS, createFeedController, fetchFeedJson } from '../lib/electionFeed.js';
 import { electionLabel, electionLocale, renderElectionHub, setElectionText, stopElectionHub } from './electionsHub.js';
 import { timelineEntry, validTimeline } from '../../scripts/elections/timeline.mjs';
@@ -132,6 +132,8 @@ const COUNTING_WORDS = Object.freeze({
   runoff: { en: 'Runoff', zh: '第二轮' },
 });
 const WITHDRAWN = Object.freeze({ en: 'Decision withdrawn', zh: '判定已撤销' });
+const PROJECTION_WORDS = Object.freeze({ en: 'Projected by AFFLATUS', zh: '本站预测当选' });
+const PROJECTION_WITHDRAWN = Object.freeze({ en: 'Projection withdrawn', zh: '本站预测已撤回' });
 const LATER_CONTEST_WORDS = Object.freeze({
   runoff: { en: 'runoff', zh: '决选' },
   postponed: { en: 'postponed', zh: '延期' },
@@ -149,6 +151,8 @@ function raceStatusWords(seat, race, event) {
   const party = mark.party ? ` · ${L(mark.party)}` : '';
   if (race.decision.status === 'certified') return `${L(words.final)}${party}`;
   if (race.decision.status === 'provider_called') return `${L(words.called)} · ${esc(race.decision.authority)}${party}`;
+  if (activeVicProjection(race, shown.pointer)) return `${L(PROJECTION_WORDS)}${party}`;
+  if (race.projection?.status === 'withdrawn') return L(PROJECTION_WITHDRAWN);
   if (mark.status === 'unavailable') return L(words.unavailable);
   if (race.decision.status === 'call_rescinded') return L(WITHDRAWN);
   if (COUNTING_WORDS[race.counting.status]) return L(COUNTING_WORDS[race.counting.status]);
@@ -176,6 +180,8 @@ function tableRaceStatusWords(seat, race, event) {
   if (race.decision.status === 'provider_called') {
     return `${event.family === 'us' ? T('Called', '已判定') : T('Projected', '预测')}${party}`;
   }
+  if (activeVicProjection(race, shown.pointer)) return `${T('Projected', '预测当选')}${party}`;
+  if (race.projection?.status === 'withdrawn') return L(PROJECTION_WITHDRAWN);
   if (mark.status === 'unavailable') return T('Unavailable', '来源不可用');
   if (race.decision.status === 'call_rescinded') return L(WITHDRAWN);
   if (COUNTING_WORDS[race.counting.status]) return L(COUNTING_WORDS[race.counting.status]);
@@ -402,6 +408,7 @@ function visualContext() {
     replayIndex,
     playing: replayPlaying,
     status: renderVicContext(event, office),
+    projectionTally: hasVicProjectionTally(event, office) ? renderVicProjectionTally(event, seats) : null,
     primaryTable: renderVicPrimary(event, office, true),
     replayBar: renderReplay(),
     facts: (seatId) => visualFacts(event, office, seatId),
@@ -643,7 +650,33 @@ function tallyNumber(partyId, count) {
   return `<span class="el-tally-num" data-party-num="${partyId}"><b>${count.decided + count.leading}</b><small${split ? '' : ' hidden'}>${split}</small></span>`;
 }
 
+function hasVicProjectionTally(event, office) {
+  return event.id === 'vic-2026' && office.id === 'assembly' && hasShownForOffice(office.id) &&
+    shown.snapshot.mode === 'live' && !shown.snapshot.isSynthetic;
+}
+
+function renderVicProjectionTally(event, seats) {
+  const parties = partiesOf(event);
+  const { counts, pending } = vicAssemblySeatTally(seats, currentStates(), parties);
+  const rows = parties.filter(({ id }) => counts[id].projected || counts[id].declared);
+  return `<ul class="el-v2-chips el-projection-tally" aria-label="${T('Assembly seat outcomes', '下议院席位结果')}">${rows.map((party) => {
+    const { projected, declared } = counts[party.id];
+    const details = [
+      ...(projected ? [T(`${projected} projected`, `${projected} 预测`)] : []),
+      ...(declared ? [T(`${declared} declared`, `${declared} 已宣布`)] : []),
+    ].join(' · ');
+    return `<li data-party="${party.id}">${renderPartyBadge(event.family, party.id, 'sm')}<span>${L(party)}</span><span class="el-projection-count">${details}</span></li>`;
+  }).join('')}${pending ? `<li data-party="none"><i aria-hidden="true"></i><span>${T(`${pending} pending`, `${pending} 席待定`)}</span></li>` : ''}</ul>`;
+}
+
 function renderTally(event, office, seats, unit, now = Date.now(), primaryOpen = office.id === 'council' || Boolean(shown?.snapshot.comparison?.offices?.[office.id])) {
+  if (hasVicProjectionTally(event, office)) {
+    return `<section class="el-panel el-tally" id="el-tally" aria-label="${T('Seat tally', '席位统计')}">
+      ${renderVicContext(event, office, now)}
+      <div class="el-tally-main">${renderVicProjectionTally(event, seats)}</div>
+      ${renderVicPrimary(event, office, primaryOpen)}
+    </section>`;
+  }
   const majorityAt = (office.majority / office.seats) * 100;
   const parties = partiesOf(event);
   const hasOfficeData = hasShownForOffice(office.id);
@@ -1163,6 +1196,8 @@ function renderSourcesInner(event, seats) {
 /* ---------- Feed, refresh and replay ---------- */
 
 const CHANGE_WORDS = Object.freeze({
+  projection: PROJECTION_WORDS,
+  projection_withdrawn: PROJECTION_WITHDRAWN,
   new_batch: { en: 'New batch', zh: '新一批' },
   correction: { en: 'Correction', zh: '更正' },
   rcv_transition: { en: 'Round change', zh: '轮次变化' },
@@ -1239,6 +1274,9 @@ function renderFeedBanner() {
 }
 
 function tickerChangeDetail(change, race) {
+  if (change.type === 'projection') {
+    return race.candidates.find(({ candidateId }) => candidateId === change.candidateId)?.name ?? '';
+  }
   if (change.type === 'new_batch' && change.delta === null) {
     const votes = race.totals.formal?.toLocaleString('en-AU');
     return votes ? T(`First report · ${votes} votes`, `首次报票 · ${votes} 票`) : T('First report', '首次报票');
@@ -1916,10 +1954,13 @@ function renderCandidates(race, event) {
   const ordered = [...byBallot].sort((a, b) => (b.votes ?? -1) - (a.votes ?? -1)).map(groupAsCandidate);
   const parties = partiesOf(event);
   const formal = race.totals?.formal ?? null;
+  const projectedId = activeVicProjection(race, shown.pointer)?.candidateId;
   const rows = ordered.map((candidate) => {
     const pct = formal && candidate.votes !== null ? (candidate.votes / formal) * 100 : null;
     const share = pct !== null ? `${pct.toFixed(1)}%` : DASH;
     const won = race.decision.candidateIds?.includes(candidate.candidateId);
+    const outcome = won ? (race.decision.status === 'certified' ? T('Elected', '当选') : T('Called', '已判定'))
+      : candidate.candidateId === projectedId ? T('Projected', '预测当选') : '';
     const listed = parties.find((party) => party.id === displayPartyId(candidate) && party.id !== 'other');
     const tint = candidateTint(candidate, event);
     const barStyle = pct !== null ? ` style="--share:${Math.min(100, Math.max(0, pct)).toFixed(1)}%${tint ? `;--party:${tint}` : ''}"` : '';
@@ -1932,7 +1973,7 @@ function renderCandidates(race, event) {
     // A group row already shows its ticket name, so its party cell repeats only a short major-party name.
     const partyLabel = candidate.isGroup ? shortLabel || (badge ? '' : DASH)
       : shortLabel || esc(candidate.party) || (candidate.independent ? T('Independent', '独立') : DASH);
-    return `<tr${won ? ' class="is-winner"' : ''}${barStyle}><td>${esc(candidate.name) || DASH}${won ? ` <b>${esc(race.decision.status === 'certified' ? T('Elected', '当选') : T('Called', '已判定'))}</b>` : ''}</td><td><span class="el-cand-party">${badge}<span${listed && candidate.party ? ` title="${esc(candidate.party)}"` : ''}>${partyLabel}</span></span></td><td class="el-num">${candidate.votes === null ? DASH : candidate.votes.toLocaleString('en-AU')}</td><td class="el-num">${share}</td></tr>`;
+    return `<tr${won ? ' class="is-winner"' : ''}${barStyle}><td>${esc(candidate.name) || DASH}${outcome ? ` <b>${esc(outcome)}</b>` : ''}</td><td><span class="el-cand-party">${badge}<span${listed && candidate.party ? ` title="${esc(candidate.party)}"` : ''}>${partyLabel}</span></span></td><td class="el-num">${candidate.votes === null ? DASH : candidate.votes.toLocaleString('en-AU')}</td><td class="el-num">${share}</td></tr>`;
   }).join('');
   return `<table class="el-cands">
       <thead><tr><th scope="col">${T('Candidate', '候选人')}</th><th scope="col">${T('Party', '党派')}</th><th scope="col" class="el-num">${T('Votes', '票数')}</th><th scope="col" class="el-num">%</th></tr></thead>
@@ -1976,6 +2017,12 @@ function decisionText(event, race) {
           : T(`first seen in the feed ${formatTime(decision.firstObservedAt)}; the feed gives no declaration date`, `${formatTime(decision.firstObservedAt)} 首次在数据中出现；数据未提供宣布日期`);
     return `${esc(decision.authority)} · ${when} · <a href="${esc(decision.evidenceUrl)}" target="_blank" rel="noopener noreferrer">${T('Evidence', '依据')} ↗</a>`;
   }
+  const projection = activeVicProjection(race, shown.pointer);
+  if (projection) {
+    const candidate = race.candidates.find(({ candidateId }) => candidateId === projection.candidateId);
+    return `${L(PROJECTION_WORDS)} · ${esc(candidate?.name)} · ${formatTime(projection.decidedAt)}`;
+  }
+  if (race.projection?.status === 'withdrawn') return `${L(PROJECTION_WITHDRAWN)} · ${formatTime(race.projection.decidedAt)}`;
   return T('No decision yet.', '尚无判定。');
 }
 

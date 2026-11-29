@@ -6,7 +6,7 @@ const ASSEMBLY_SEATS = 88;
 
 /** One compact row per snapshot: seats by leader, plus each seat's leader as an index into PARTIES.au. */
 export function timelineEntry(snapshot, officeId, seats) {
-  const states = seatStates(snapshot);
+  const states = seatStates(snapshot, null, { projections: false });
   const counts = { ...Object.fromEntries(PARTIES.au.map((party) => [party.id, 0])), none: 0 };
   const lead = seats.map((seat) => {
     const index = PARTIES.au.findIndex((party) => party.id === states[seat.seatId]?.party);

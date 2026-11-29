@@ -51,6 +51,7 @@ export function visualRows(seats, snapshot, states, priorWinners) {
       areaId: seat.area ?? null,
       index,
       status: state?.status ?? 'none',
+      projection: Boolean(state?.projection),
       stale: Boolean(state?.stale),
       party,
       leadPct: leaderShare(tcp, party),

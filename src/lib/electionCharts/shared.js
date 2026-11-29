@@ -14,7 +14,8 @@ export function seatLabel(row, parties, lang) {
   const name = pick(lang, row.name.en, row.name.zh);
   const party = row.party && row.status !== 'none' && row.status !== 'unavailable' ? partyOf(parties, row.party) : null;
   if (!party) return `${name} · ${pick(lang, 'no leader', '未领先')}`;
-  const status = row.status === 'called' || row.status === 'final' ? pick(lang, 'declared', '已宣布') : pick(lang, 'ahead', '领先');
+  const status = row.projection ? pick(lang, 'projected', '预测当选')
+    : row.status === 'called' || row.status === 'final' ? pick(lang, 'declared', '已宣布') : pick(lang, 'ahead', '领先');
   const share = row.leadPct === null || row.leadPct === undefined ? [] : [`${row.leadPct.toFixed(1)}%`];
   return [name, pick(lang, party.en, party.zh), status, ...share].join(' · ');
 }

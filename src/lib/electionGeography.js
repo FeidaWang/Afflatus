@@ -143,7 +143,7 @@ export function featureMark(members, states, parties) {
 export function featureAppearance(mark) {
   const hatch = mark.status === 'leading' ? `;--seat-fill:url(#el-map-hatch-${mark.party.id})` : '';
   return {
-    className: `el-feature is-${mark.status}${mark.stale ? ' is-stale' : ''}`,
+    className: `el-feature is-${mark.status}${mark.projection ? ' is-projected' : ''}${mark.stale ? ' is-stale' : ''}`,
     style: mark.party ? `--seat:${mark.party.color}${hatch}` : null,
   };
 }

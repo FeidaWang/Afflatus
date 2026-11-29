@@ -31,7 +31,7 @@ export function atlasSvg(map, rows, { shade, parties, lang, box, label }) {
   const marks = bound.map(({ feature }, i) => {
     const row = rowById.get(feature.id);
     const { fill, ring } = shadeFill(row, shade, parties);
-    const cls = `el-v2-mark${ring ? ' is-declared' : ''}${row.stale ? ' is-stale' : ''}`;
+    const cls = `el-v2-mark${ring ? (row.projection ? ' is-projected' : ' is-declared') : ''}${row.stale ? ' is-stale' : ''}`;
     return `<path class="${cls}" data-seat="${esc(row.seatId)}" tabindex="${i === 0 ? 0 : -1}" role="graphics-symbol" aria-label="${esc(seatLabel(row, parties, lang))}" d="${esc(feature.d)}" fill="${fill}"/>`;
   }).join('');
   return `<svg class="el-v2-atlas" viewBox="${box.join(' ')}" role="img" aria-label="${esc(label)}">${marks}</svg>`;

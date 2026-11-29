@@ -135,6 +135,40 @@ function twoCandidate(node, candidates) {
   return { status: 'available', candidates: pair, ...base };
 }
 
+function votesByType(node) {
+  const entries = childrenOf(child(node, 'VotesByType'), 'Votes').map((item) => [
+    item.attributes.Type, Number(/^\d+$/.exec(item.text.trim())?.[0]),
+  ]);
+  if (!entries.length || new Set(entries.map(([type]) => type)).size !== entries.length ||
+      entries.some(([type, votes]) => !type || !Number.isSafeInteger(votes))) return null;
+  return Object.fromEntries(entries);
+}
+
+const CENTRE_TYPES = { VotingCentre: 'Ordinary', EarlyVotingCentre: 'EVCEarly', MobileVoting: 'MobileVotingEarly' };
+
+// Preserve only the district's vote-type and centre coverage inputs for the model.
+// Polling place identities and the raw file stay in private storage.
+function projectionEvidence(contest) {
+  const formal = votesByType(child(child(contest, 'FirstPreferences'), 'Formal'));
+  if (!formal) return null;
+  const tcp = Object.fromEntries(childrenOf(child(contest, 'TwoCandidatePreferred'), 'Candidate').map((item) => [
+    `vec-${child(item, 'CandidateIdentifier')?.attributes.Id}`, votesByType(item),
+  ]));
+  const centres = {};
+  for (const place of childrenOf(child(contest, 'PollingPlaces'), 'PollingPlace')) {
+    const type = CENTRE_TYPES[child(place, 'PollingPlaceIdentifier')?.attributes.Classification];
+    if (!type) continue;
+    const count = Number(child(child(child(place, 'FirstPreferences'), 'Formal'), 'Votes')?.text);
+    const record = centres[type] ??= { total: 0, reporting: 0, formal: 0 };
+    record.total += 1;
+    if (Number.isSafeInteger(count) && count > 0) {
+      record.reporting += 1;
+      record.formal += count;
+    }
+  }
+  return { formal, tcp, centres };
+}
+
 function normaliseContest(contest, { office, publishedAt, fetchedAt, payloadHash, snapshotHint, source }) {
   const contestName = child(child(contest, 'ContestIdentifier'), 'ContestName')?.text.trim();
   if (!contestName) throw drift('Contest has no name');
@@ -247,11 +281,15 @@ export function parseVecFeed(xml, { feed, source, fetchedAt, payloadHash, fileNa
   const contests = childrenOf(child(child(election, feed.category === 'UpperHouse' ? 'Senate' : 'House'), 'Contests'), 'Contest');
   if (!contests.length) throw drift('File has no contests');
   const seen = new Set();
+  const evidence = new Map();
   const races = contests.map((contest) => {
     const race = normaliseContest(contest, { office: feed.office, publishedAt, fetchedAt, payloadHash, snapshotHint: fileName, source });
     if (seen.has(race.raceId)) throw drift(`${race.contestName} appears twice`);
     seen.add(race.raceId);
+    if (source.id === 'vec-2026' && !source.synthetic && feed.office === 'assembly') {
+      evidence.set(race.raceId, projectionEvidence(contest));
+    }
     return race;
   });
-  return { eventName, publishedAt, phase, races };
+  return { eventName, publishedAt, phase, races, evidence };
 }

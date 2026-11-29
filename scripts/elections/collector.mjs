@@ -8,6 +8,7 @@ import { dirname, join, resolve, sep } from 'node:path';
 import { FeedError, boundedFetch } from './bounded-fetch.mjs';
 import { readSingleFile } from './safe-zip.mjs';
 import { melbourneToUtc, parseVecFeed } from './vec-adapter.mjs';
+import { updateVicProjection, VIC_PROJECTION_VERSION } from './vic-projection.mjs';
 import { raceChanges, resolveRaces, snapshotErrors, snapshotProblems } from '../../src/lib/electionResults.js';
 
 const HISTORY_LIMIT = 2000;
@@ -73,20 +74,38 @@ const stamp = (name, pattern) => {
 
 /** Transport for a folder of feed ZIPs. asOf limits it to files published by then, for local replays. */
 export function directoryTransport(directory, { asOf = null } = {}) {
+  const read = async (fileName) => {
+    const path = join(directory, fileName);
+    const { size, mtimeMs } = await stat(path);
+    if (size > MAX_ZIP_BYTES) throw new FeedError('too_large', 'Local ZIP exceeds the size limit');
+    return { path, etag: `"local-${size}-${mtimeMs}"` };
+  };
+  const load = async (path) => {
+    const bytes = await readFile(path);
+    if (bytes.length > MAX_ZIP_BYTES) throw new FeedError('too_large', 'Local ZIP exceeds the size limit');
+    return bytes;
+  };
   return async (feed, feedState) => {
     const names = (await readdir(directory))
       .filter((name) => stamp(name, feed.pattern) && (!asOf || stamp(name, feed.pattern) <= asOf))
       .sort((a, b) => stamp(a, feed.pattern).localeCompare(stamp(b, feed.pattern)));
     const latest = names.at(-1);
     if (!latest) throw new FeedError('gone', `No ${feed.key} file in the folder`);
-    const path = join(directory, latest);
-    const { size, mtimeMs } = await stat(path);
-    if (size > MAX_ZIP_BYTES) throw new FeedError('too_large', 'Local ZIP exceeds the size limit');
-    const etag = `"local-${size}-${mtimeMs}"`;
+    const { path, etag } = await read(latest);
     if (latest === feedState?.fileName && etag === feedState.etag) return { status: 304 };
-    const bytes = await readFile(path);
-    if (bytes.length > MAX_ZIP_BYTES) throw new FeedError('too_large', 'Local ZIP exceeds the size limit');
-    return { status: 200, fileName: latest, etag, bytes };
+    return {
+      status: 200, fileName: latest, etag, bytes: await load(path),
+      async *earlier() {
+        for (const fileName of names.slice(-13, -1)) {
+          try {
+            const item = await read(fileName);
+            yield { fileName, bytes: await load(item.path) };
+          } catch (error) {
+            if (!(error instanceof FeedError) && error.code !== 'ENOENT') throw error;
+          }
+        }
+      },
+    };
   };
 }
 
@@ -177,6 +196,31 @@ function withRescission(race, previous) {
   return { ...race, decision: { ...race.decision, status: 'call_rescinded', authority, evidenceUrl, firstObservedAt: seenAt } };
 }
 
+const liveAssembly = (source, feed) => source.id === 'vec-2026' && source.expectedEventId && feed.office === 'assembly';
+
+// Initialise this model version with archived files preceding the live batch, in
+// source order. It does not rewrite published history or expose the input files.
+async function replayVicProjections(source, result, time, now) {
+  const assessments = new Map();
+  if (!result.response.earlier) return assessments;
+  for await (const { fileName, bytes } of result.response.earlier()) {
+    let batch;
+    try {
+      batch = readFeed(bytes, { feed: result.feed, source, fetchedAt: time, fileName });
+      checkPublicationTime(batch, source, now, result.feed, fileName);
+    } catch (error) {
+      if (!(error instanceof FeedError)) throw error;
+      continue;
+    }
+    if (batch.publishedAt >= result.parsed.publishedAt) continue;
+    for (const race of batch.races) {
+      const projection = updateVicProjection(race, batch.evidence.get(race.raceId), assessments.get(race.raceId));
+      assessments.set(race.raceId, projection);
+    }
+  }
+  return assessments;
+}
+
 /**
  * One run. `transport(feed, feedState)` returns { status: 304 } or { status: 200, bytes, ... }.
  * Returns { outcome }: locked, backoff, unchanged, published, or failed.
@@ -212,14 +256,15 @@ export async function collectOnce({ source, store, transport, now = Date.now(), 
       if (!force && now < Date.parse(retries[feed.key]?.until)) continue;
       attempted.add(feed.key);
       try {
-        const response = await transport(feed, feeds[feed.key]);
+        const rebuild = liveAssembly(source, feed) && feeds[feed.key]?.projectionVersion !== VIC_PROJECTION_VERSION;
+        const response = await transport(feed, rebuild ? null : feeds[feed.key]);
         if (response.status === 304) continue;
         const parsed = readFeed(response.bytes, { feed, source, fetchedAt, fileName: response.fileName ?? null });
         checkPublicationTime(parsed, source, now, feed, response.fileName);
         // A cache can serve an older file with a 200. It must not roll anything back.
         const lastPublished = feeds[feed.key]?.publishedAt;
         if (lastPublished && parsed.publishedAt && parsed.publishedAt < lastPublished) continue;
-        results.push({ feed, parsed, response });
+        results.push({ feed, parsed, response, rebuild });
       } catch (error) {
         if (!(error instanceof FeedError)) throw error;
         failures.push({ feed, error });
@@ -283,6 +328,16 @@ export async function collectOnce({ source, store, transport, now = Date.now(), 
     const fresh = results.flatMap(({ parsed }) => parsed.races).filter((race) => !rejected.includes(race.raceId));
 
     if (fresh.length) {
+      const assembly = results.find(({ feed }) => liveAssembly(source, feed));
+      if (assembly) {
+        const archive = assembly.rebuild ? await replayVicProjections(source, assembly, fetchedAt, now) : null;
+        const inputs = assembly.parsed.evidence;
+        races = races.map((race) => {
+          if (!inputs.has(race.raceId) || rejected.includes(race.raceId)) return race;
+          const old = before.get(race.raceId)?.projection;
+          return { ...race, projection: updateVicProjection(race, inputs.get(race.raceId), old, archive?.get(race.raceId)) };
+        });
+      }
       const content = sha256(JSON.stringify(races.map((race) => ({ ...race, provenance: { ...race.provenance, fetchedAt: null, publishedAt: null, snapshotId: null, payloadHash: null } }))));
       const sourcePublishedAt = results.map(({ parsed }) => parsed.publishedAt).filter(Boolean).sort().at(-1) ?? null;
 
@@ -316,6 +371,7 @@ export async function collectOnce({ source, store, transport, now = Date.now(), 
 
     for (const { feed, parsed, response } of results) {
       feeds[feed.key] = { fileName: response.fileName ?? null, etag: response.etag ?? null, lastModified: response.lastModified ?? null, publishedAt: parsed.publishedAt ?? null };
+      if (liveAssembly(source, feed)) feeds[feed.key].projectionVersion = VIC_PROJECTION_VERSION;
     }
     const latestFileAt = Math.max(...Object.values(feeds).map(({ publishedAt }) => Date.parse(publishedAt) || 0));
     const feedStatuses = source.feeds.map(({ key, office }) => {

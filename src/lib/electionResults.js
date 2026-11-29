@@ -15,7 +15,7 @@ const MODES = new Set(['preview', 'live', 'baseline']);
 const isTime = (value) => value === null || (typeof value === 'string' && !Number.isNaN(Date.parse(value)));
 const isCount = (value) => value === null || (Number.isInteger(value) && value >= 0);
 const isUrl = (value) => typeof value === 'string' && /^https?:\/\//.test(value);
-const CHANGE_TYPES = new Set(['new_batch', 'correction', 'rcv_transition', 'count_basis_change', 'call', 'call_rescinded', 'decision_changed', 'certification', 'source_switch', 'tcp_pair_change']);
+const CHANGE_TYPES = new Set(['new_batch', 'correction', 'rcv_transition', 'count_basis_change', 'call', 'call_rescinded', 'decision_changed', 'certification', 'source_switch', 'tcp_pair_change', 'projection', 'projection_withdrawn']);
 
 function decisionErrors(race, ids) {
   const name = race.raceId;
@@ -51,6 +51,14 @@ function raceErrors(race) {
   // A multi-member contest fills its whole region, so part of one cannot count towards a chamber.
   if (Number.isInteger(race.positions) && race.seatIds.length !== race.positions) errors.push(`${name}: seats do not match positions`);
   errors.push(...decisionErrors(race, ids));
+  const projection = race.projection;
+  if (projection && (race.eventId !== 'vic-2026' || race.office !== 'assembly' ||
+      race.provenance?.sourceId !== 'vec-2026' || typeof projection.version !== 'string' ||
+      !['pending', 'projected', 'withdrawn'].includes(projection.status) ||
+      (projection.status === 'projected' && (race.decision?.status !== 'uncalled' ||
+        !ids.has(projection.candidateId) || !Number.isInteger(projection.stressMargin) ||
+        projection.stressMargin <= 0 || !projection.decidedAt || !isTime(projection.decidedAt))) ||
+      (projection.status === 'withdrawn' && (!projection.decidedAt || !isTime(projection.decidedAt))))) errors.push(`${name}: projection`);
   for (const key of ['sourceUpdatedAt', 'fetchedAt', 'publishedAt']) {
     if (!isTime(race.provenance?.[key] ?? null)) errors.push(`${name}: ${key}`);
   }
@@ -215,6 +223,13 @@ export function raceChanges(previous, next, at) {
   if (previous.twoCandidate?.status === 'available' && next.twoCandidate?.status === 'available' && pair(previous) !== pair(next)) {
     changes.push({ ...base, type: 'tcp_pair_change' });
   }
+  const wasProjected = previous.projection?.status === 'projected';
+  const isProjected = next.projection?.status === 'projected';
+  if (wasProjected && next.projection?.status === 'withdrawn') {
+    changes.push({ ...base, type: 'projection_withdrawn', reason: next.projection.reason });
+  } else if (isProjected && (!wasProjected || previous.projection.candidateId !== next.projection.candidateId)) {
+    changes.push({ ...base, type: 'projection', candidateId: next.projection.candidateId, reason: next.projection.reason });
+  }
   return changes;
 }
 
@@ -282,8 +297,13 @@ export function contestLeader(race) {
   return race.candidates.find((candidate) => candidate.candidateId === id) || null;
 }
 
+export function activeVicProjection(race, pointer = null) {
+  return race?.projection?.status === 'projected' && race.decision?.status === 'uncalled' &&
+    raceFreshness(race, pointer) === 'fresh' ? race.projection : null;
+}
+
 /** seatId -> mark state for chamberSvg and mapSvg. A multi-member contest has no per-seat result, so stays neutral. */
-export function seatStates(snapshot, pointer = null) {
+export function seatStates(snapshot, pointer = null, { projections = true } = {}) {
   const states = {};
   for (const race of snapshot?.races || []) {
     if (race.coverage === 'not_covered' || race.coverage === 'source_error') {
@@ -295,6 +315,9 @@ export function seatStates(snapshot, pointer = null) {
         states[race.seatIds[0]] = race.decision.status === 'certified'
           ? { status: 'final', party: displayPartyId(winner), record: race.decision }
           : { status: 'called', party: displayPartyId(winner) };
+      } else if (projections && snapshot.mode === 'live' && !snapshot.isSynthetic && activeVicProjection(race, pointer)) {
+        const candidate = race.candidates.find(({ candidateId }) => candidateId === race.projection.candidateId);
+        if (candidate) states[race.seatIds[0]] = { status: 'called', party: displayPartyId(candidate), projection: true };
       } else {
         const leader = contestLeader(race);
         if (leader) states[race.seatIds[0]] = { status: 'leading', party: displayPartyId(leader) };
@@ -326,6 +349,20 @@ export function partyTally(seats, states, parties) {
     else if (state.status === 'called' || state.status === 'final') entry.decided += 1;
   }
   return tally;
+}
+
+/** Current leads remain visible on the map, outside the Assembly's decision totals. */
+export function vicAssemblySeatTally(seats, states, parties) {
+  const counts = Object.fromEntries(parties.map(({ id }) => [id, { declared: 0, projected: 0 }]));
+  let pending = 0;
+  for (const seat of seats) {
+    if (!seat.onBallot) continue;
+    const state = states[seat.seatId];
+    if (state?.status === 'final' && counts[state.party]) counts[state.party].declared += 1;
+    else if (state?.projection && counts[state.party]) counts[state.party].projected += 1;
+    else pending += 1;
+  }
+  return { counts, pending };
 }
 
 /** Seats with a race in the snapshot. A stale one counts: it says so itself. */
