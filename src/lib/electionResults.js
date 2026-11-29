@@ -246,6 +246,13 @@ export function raceChanges(previous, next, at) {
   const isProjected = next.projection?.status === 'projected';
   if (wasProjected && next.projection?.status === 'withdrawn') {
     changes.push({ ...base, type: 'projection_withdrawn', reason: next.projection.reason });
+  } else if (isProjected && next.office === 'council') {
+    const seats = next.projection.seats;
+    const before = previous.projection?.seats ?? [];
+    if (!wasProjected || before.length !== seats.length || seats.some(({ candidateId, count }) =>
+      !before.some((seat) => seat.candidateId === candidateId && seat.count === count))) {
+      changes.push({ ...base, type: 'projection', seats, reason: next.projection.reason });
+    }
   } else if (isProjected && (!wasProjected || previous.projection.candidateId !== next.projection.candidateId)) {
     changes.push({ ...base, type: 'projection', candidateId: next.projection.candidateId, reason: next.projection.reason });
   }
