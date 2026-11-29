@@ -1,13 +1,13 @@
 /* ============================================================
    Per-seat view data and shading for the chart layout. Who leads and whether a
    seat is called come only from seatStates(), and whether RSI AI projects it only
-   from activeVicProjection(); nothing here compares votes to decide that. Party
-   colours come only from PARTIES.
+   from activeVicProjection() (activeCouncilProjection() for a Council region);
+   nothing here compares votes to decide that. Party colours come only from PARTIES.
    ============================================================ */
 import { interpolateRgb } from 'd3-interpolate';
 import { firstSeatPerArea } from './electionCatalogue.js';
 import { displayPartyId, groupAsCandidate } from './electionRules.js';
-import { activeVicProjection, raceFreshness, raceIndex, regionLeaderParty } from './electionResults.js';
+import { activeCouncilProjection, activeVicProjection, raceFreshness, raceIndex, regionLeaderParty } from './electionResults.js';
 
 export { VIC_2022_WINNERS } from '../config/vicPriorWinners.generated.js';
 export { visualEnabled } from './electionState.js';
@@ -79,7 +79,7 @@ export function regionRows(seats, snapshot, pointer = null) {
     const primary = byParty(snapshot?.comparison?.races?.[race?.raceId]?.primary);
     const party = regionLeaderParty(race);
     const unavailable = race?.coverage === 'not_covered' || race?.coverage === 'source_error';
-    const projection = activeVicProjection(race, pointer);
+    const projection = activeCouncilProjection(race, pointer);
     const projectedSeats = projection ? projection.seats.map(({ candidateId, count }) => {
       const group = groupAsCandidate(race.candidates.find((candidate) => candidate.candidateId === candidateId));
       return { party: displayPartyId(group), name: group.name, count };
