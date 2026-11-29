@@ -19,6 +19,8 @@ const resultsEvent = (now) => {
 
 let hubCount = null;
 let hubCheck = null;
+// True once the first VEC read has answered (with or without a count), so the calendar stops holding its place.
+let hubSettled = false;
 let repaintHubCount = null;
 // The US midterm count on the calendar: civicAPI read in the browser, as the results page does.
 let usCount = null;
@@ -37,6 +39,7 @@ export function stopElectionHub() {
   }
   hubCheck = null;
   usCheck = null;
+  hubSettled = false;
   usSettled = false;
   repaintHubCount = null;
 }
@@ -133,13 +136,18 @@ async function startHubCount(event) {
               results.ageSeconds(pointer.sources[0]?.lastCheckedAt, Date.now()) >= 20 * 60,
           };
         }
+        hubSettled = true;
         repaintHubCount?.();
       },
     });
     document.addEventListener('visibilitychange', check.feed.visibilityChanged, { signal: check.listeners.signal });
     await check.feed.start();
   } catch {
-    if (hubCheck === check) hubCheck = null;
+    if (hubCheck === check) {
+      hubCheck = null;
+      hubSettled = true;
+      repaintHubCount?.();
+    }
   }
 }
 
@@ -231,9 +239,10 @@ export function renderElectionHub(now, lang) {
     .map(([party, count]) => `<li data-party-row="${party.id}">${renderPartyBadge(event.family, party.id, 'sm')}<span>${L(party)}</span><b>${count}</b></li>`).join('');
   function officeLine(event, office, data, reporting) {
     if (!data) {
+      const status = reporting ?? T('reading the count', '正在读取计票');
       return office.heldSeatsUnknown
-        ? T(`${office.seats} seats · reading the count`, `${office.seats} 席 · 正在读取计票`)
-        : T(`${office.majority} for a majority · reading the count`, `${office.majority} 席过半 · 正在读取计票`);
+        ? T(`${office.seats} seats · ${status}`, `${office.seats} 席 · ${status}`)
+        : T(`${office.majority} for a majority · ${status}`, `${office.majority} 席过半 · ${status}`);
     }
     const [leader, seats] = partyTotals(event, data.tally)[0] ?? [];
     const majority = office.heldSeatsUnknown
@@ -318,11 +327,34 @@ export function renderElectionHub(now, lang) {
   }
 
   // The Victorian count: the Assembly drawn as on its results page, seated by party, then both houses' reporting.
+  // After polls close, the same frame stands, grey and empty, until a count fills it in place; it stays (and says so)
+  // if none is published, so the page never grows or shrinks around it.
+  const hubFramed = () => !hubCount && now.getTime() >= Date.parse(VEC_POLLS_CLOSE);
+  const hubAhead = () => T('declared or ahead on the current 2CP count', '已宣布或按当前两候选人计票领先');
+  const hubWaiting = () => (hubSettled ? T('no count published yet', '尚未发布计票') : null);
   function renderHubCount(event) {
-    if (!hubCount) return '';
-    return `${renderOfficeResult(event, event.offices[0], hubCount, T('declared or ahead on the current 2CP count', '已宣布或按当前两候选人计票领先'))}
-      <p class="el-next-facts">${renderHubReporting()}</p>`;
+    if (!hubCount && !hubFramed()) return '';
+    const reporting = hubCount ? renderHubReporting() : T(`Assembly ${DASH}/88 districts reporting<br>Council ${DASH}/8 regions reporting`, `立法议会 ${DASH}/88 个选区已报票<br>立法院 ${DASH}/8 个大区已报票`);
+    return `${renderOfficeResult(event, event.offices[0], hubCount, hubCount ? hubAhead() : hubWaiting())}
+      <p class="el-next-facts" data-hub-reporting>${reporting}</p>`;
   }
+  function paintHubCount(host, event) {
+    const frame = host.querySelector('[data-office]');
+    if (!frame) {
+      host.innerHTML = renderHubCount(event);
+    } else if (hubCount) {
+      fillOfficeResult(frame, event, event.offices[0], hubCount, hubAhead());
+      host.querySelector('[data-hub-reporting]').innerHTML = renderHubReporting();
+    } else frame.querySelector('.el-next-facts').innerHTML = officeLine(event, event.offices[0], null, hubWaiting());
+  }
+  // A held card's own small chamber stands in only while there is no result or frame to show.
+  function setCardChamber(host, event, shown) {
+    const top = host.closest('.el-card')?.querySelector('.el-card-top');
+    const chamber = top?.querySelector(':scope > .el-mini-chamber');
+    if (!shown) chamber?.remove();
+    else if (top && !chamber) top.insertAdjacentHTML('beforeend', renderMiniChamber(event));
+  }
+  const vicPill = () => `<span class="el-pill">${T('Voted · count loading', '已投票 · 正在读取计票')}</span>`;
 
   // The US count: House and Senate seated by party, with how many contests have reported.
   const usReporting = (data) => T(`${data.reported}/${data.contests} reporting`, `${data.reported}/${data.contests} 场已报告`);
@@ -364,7 +396,7 @@ export function renderElectionHub(now, lang) {
       const result = event.id === 'us-2026'
         ? `<div class="el-card-result" id="el-result-us-2026">${renderUsResult(event)}</div>`
         : event.id === 'vic-2026'
-          ? `<div class="el-card-result" id="el-result-vic-2026">${hubCount ? renderHubCount(event) : `<span class="el-pill">${T('Voted · count loading', '已投票 · 正在读取计票')}</span>`}</div>`
+          ? `<div class="el-card-result" id="el-result-vic-2026">${hubCount || hubFramed() ? renderHubCount(event) : vicPill()}</div>`
           : `<span class="el-pill">${T('Voted · no verified results loaded', '已投票 · 未加载经核验的结果')}</span>`;
       return `<li class="el-card el-card-wide el-card-held" data-event="${event.id}">
         <a href="${eventHref(event)}" data-nav>
@@ -373,7 +405,7 @@ export function renderElectionHub(now, lang) {
               <h3>${L(event.name)}</h3>
               <span class="el-card-date">${L(event.dateLabel)} · ${T('voted', '已投票')}</span>
             </div>
-            ${(event.id === 'us-2026' && (usCount || usLoading(event))) || (event.id === 'vic-2026' && hubCount) ? '' : renderMiniChamber(event)}
+            ${(event.id === 'us-2026' && (usCount || usLoading(event))) || (event.id === 'vic-2026' && (hubCount || hubFramed())) ? '' : renderMiniChamber(event)}
           </div>
           ${result}
         </a>
@@ -426,9 +458,14 @@ export function renderElectionHub(now, lang) {
     if (sources.length) setStripFlag({ en: sources.join(' · '), zh: sources.join(' · ') }, lang, SOURCE_PREFIX);
     else setStripFlag({ en: 'Preview', zh: '预览' }, lang);
     const countHost = $('el-hub-count');
-    if (countHost && lead) countHost.innerHTML = renderHubCount(lead);
+    if (countHost && lead) paintHubCount(countHost, lead);
     const vicHost = $('el-result-vic-2026');
-    if (vicHost && hubCount) vicHost.innerHTML = renderHubCount(eventById('vic-2026'));
+    if (vicHost) {
+      const vic = eventById('vic-2026');
+      if (hubCount || hubFramed()) paintHubCount(vicHost, vic);
+      else vicHost.innerHTML = vicPill();
+      setCardChamber(vicHost, vic, !hubCount && !hubFramed());
+    }
     const usHost = $('el-result-us-2026');
     if (usHost) {
       const us = eventById('us-2026');
@@ -436,11 +473,7 @@ export function renderElectionHub(now, lang) {
       if (frames.length === us.offices.length) {
         for (const office of us.offices) fillOfficeResult(usHost.querySelector(`[data-office="${office.id}"]`), us, office, usCount[office.id], usReporting(usCount[office.id]));
       } else usHost.innerHTML = renderUsResult(us);
-      // The card's own small chamber stands in only while there is no result or frame to show.
-      const top = usHost.closest('.el-card')?.querySelector('.el-card-top');
-      const topChamber = top?.querySelector(':scope > .el-mini-chamber');
-      if (usCount || usLoading(us)) topChamber?.remove();
-      else if (top && !topChamber) top.insertAdjacentHTML('beforeend', renderMiniChamber(us));
+      setCardChamber(usHost, us, !usCount && !usLoading(us));
     }
     for (const stop of document.querySelectorAll('[data-rail-stop]')) {
       const event = eventById(stop.dataset.railStop);
