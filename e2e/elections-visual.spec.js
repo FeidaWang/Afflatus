@@ -36,6 +36,40 @@ test('switching to the Council returns to the current layout and keeps layout in
   await expect(page.locator('#el-v2')).toHaveCount(0);
   await expect(page.locator('#el-tally')).toBeVisible();
   expect(page.url()).toContain('layout=v2');
+  // The chart layout's listeners left with it.
+  const silenced = await page.evaluate(() => {
+    const event = new ErrorEvent('error', { message: 'ResizeObserver loop completed with undelivered notifications.', cancelable: true });
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+  });
+  expect(silenced).toBe(false);
+});
+
+test('Council with layout=v2 neither holds the header nor downloads the chart code', async ({ page }) => {
+  const chunks = [];
+  page.on('request', (request) => request.url().includes('electionsVisual') && chunks.push(request.url()));
+  await serveVicFeed(page, { stage: 'counting', timeline });
+  await page.goto('/en/elections.html?event=vic-2026&office=council&layout=v2');
+  await expect(page.locator('#el-hero-controls')).not.toBeEmpty();
+  await expect(page.locator('body')).not.toHaveAttribute('data-layout');
+  await page.waitForLoadState('networkidle');
+  expect(chunks).toEqual([]);
+});
+
+test('if the chart code fails to load after results arrived, the current layout is drawn', async ({ page }) => {
+  await serveVicFeed(page, { stage: 'counting', timeline });
+  let served;
+  const snapshotServed = new Promise((resolve) => { served = resolve; });
+  await page.route('**/elections-feed/vic-2026/snapshots/**', async (route) => { await route.fallback(); served(); });
+  await page.route('**/assets/electionsVisual-*.js', async (route) => {
+    await snapshotServed;
+    await new Promise((resolve) => { setTimeout(resolve, 500); });
+    await route.abort();
+  });
+  await page.goto(V2);
+  // The results are drawn, not just the loading view (which also has #el-tally).
+  await expect(page.locator('#el-tally')).toContainText('88/88');
+  await expect(page.locator('#el-v2')).toHaveCount(0);
 });
 
 test('pointing at a seat highlights it in every chart and shows it on the card', async ({ page, isMobile }) => {

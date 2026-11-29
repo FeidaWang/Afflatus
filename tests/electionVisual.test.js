@@ -4,6 +4,7 @@ import { seatCatalogue } from '../src/lib/electionCatalogue.js';
 import { seatStates } from '../src/lib/electionResults.js';
 import { VIC_2022_WINNERS } from '../src/config/vicPriorWinners.generated.js';
 import { shadeFill, visualEnabled, visualRows, visualTally } from '../src/lib/electionVisual.js';
+import { visualPossible } from '../src/lib/electionState.js';
 
 const candidate = (id, party, votes) => ({ candidateId: id, name: id, party, partyId: party, votes });
 const race = (overrides = {}) => ({
@@ -89,6 +90,13 @@ describe('visualEnabled', () => {
     expect(visualEnabled({ layout: null, event: 'vic-2026', office: 'assembly' }, withComparison)).toBe(false);
     expect(visualEnabled({ layout: 'v2', event: 'vic-2026', office: 'council' }, withComparison)).toBe(false);
     expect(visualEnabled({ layout: 'v2', event: 'vic-2026', office: 'assembly' }, { ...withComparison, comparison: null })).toBe(false);
+  });
+  it('只有单席选区的议院才可能用新版面（不看快照）', () => {
+    expect(visualPossible({ layout: 'v2', event: 'vic-2026', office: 'assembly' })).toBe(true);
+    expect(visualPossible({ layout: null, event: 'vic-2026', office: 'assembly' })).toBe(false);
+    expect(visualPossible({ layout: 'v2', event: 'vic-2026', office: 'council' })).toBe(false);
+    expect(visualPossible({ layout: 'v2', event: 'us-2026', office: 'senate' })).toBe(false);
+    expect(visualPossible({ layout: 'v2', event: 'nsw-2027', office: 'council' })).toBe(false);
   });
 });
 

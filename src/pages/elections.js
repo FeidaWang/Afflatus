@@ -41,7 +41,7 @@ import {
   seatFeature,
   zoomViewBox,
 } from '../lib/electionGeography.js';
-import { parseState, serializeState, visualEnabled, withEvent, withGeography, withOffice, withRace, withShade } from '../lib/electionState.js';
+import { parseState, serializeState, visualEnabled, visualPossible, withEvent, withGeography, withOffice, withRace, withShade } from '../lib/electionState.js';
 import { ELECTION_FEED_BASE, VEC_POLLS_CLOSE, VEC_PUBLIC_FEED_BASE, isVecElectionNight, sourceById } from '../config/electionSources.js';
 import { CIVIC_BASE, createCivicReader } from '../lib/civicApi.js';
 import { renderCandidatePartyBadge, renderPartyBadge } from '../lib/electionPartyMarkup.js';
@@ -241,7 +241,7 @@ function syncFeedButton() {
 }
 
 function renderConsole(now) {
-  if (state.layout === 'v2') loadVisual();
+  if (visualPossible(state)) loadVisual();
   holdVisualHeader();
   const event = eventById(state.event);
   const office = officeById(event, state.office);
@@ -275,6 +275,8 @@ function renderConsole(now) {
     renderVisualConsole(event, office, seats);
     return;
   }
+  unbindVisual?.();
+  unbindVisual = null;
 
   const hasExplore = seats.length > 0;
   const mapOpen = isAssemblyElectionNight();
@@ -336,16 +338,17 @@ const wantVisual = () => visualModule !== false && visualEnabled(state, shown?.s
 
 // With layout=v2 the console header keeps the shape it has with results (elections.css), so their
 // arrival does not push the page down. Once a snapshot rules the chart layout out, the header is the
-// usual one. Without layout=v2 the attribute is never set.
+// usual one. Without layout=v2, or for an office that can never use it, the attribute is never set.
 function holdVisualHeader() {
-  if (state.layout === 'v2' && (!hasShownForOffice() || wantVisual())) document.body.dataset.layout = 'v2';
+  if (visualPossible(state) && (!hasShownForOffice() || wantVisual())) document.body.dataset.layout = 'v2';
   else delete document.body.dataset.layout;
 }
 
-// Once the module arrives (or fails), the console is drawn again if the layout on the page is not the one due.
+// Once the module arrives, the console is drawn again if the layout on the page is not the one due. If it
+// fails, the console is always drawn again: refreshResults may have skipped a snapshot while it loaded.
 function loadVisual() {
-  visualLoad ??= import('./electionsVisual.js').then((module) => { visualModule = module; }, () => { visualModule = false; }).then(() => {
-    if (state.event && document.body.dataset.view === 'console' && wantVisual() !== Boolean($('el-v2'))) renderConsole(new Date());
+  visualLoad ??= import('./electionsVisual.js').then((module) => { visualModule = module; return false; }, () => { visualModule = false; return true; }).then((failed) => {
+    if (state.event && document.body.dataset.view === 'console' && (failed || wantVisual() !== Boolean($('el-v2')))) renderConsole(new Date());
   });
 }
 
