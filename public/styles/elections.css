@@ -49,13 +49,13 @@
 .el-command h1 span:last-child{color:var(--el-muted);font-weight:500;font-size:.82em}
 .el-hero-controls{display:inline-flex;flex-wrap:wrap;align-items:safe center;gap:8px}
 .el-hero-controls:empty{display:none}
-/* A results page keeps the bar on one row: the election switcher scrolls sideways when it runs out of room. */
-body[data-view="console"] :is(.el-command,.el-command-start,.el-command-end,.el-hero-controls,.el-strip,.el-strip-meta){flex-wrap:nowrap}
-body[data-view="console"] .el-command{gap:10px 12px}
-body[data-view="console"] .el-command-start{flex:1 1 auto}
-body[data-view="console"] .el-command-end{flex:none;gap:8px}
+/* Every elections page keeps the bar on one row: the election switcher scrolls sideways when it runs out of room. */
+:is(.el-command,.el-command-start,.el-command-end,.el-hero-controls,.el-strip,.el-strip-meta){flex-wrap:nowrap}
+.el-command{gap:10px 12px}
+.el-command-start{flex:1 1 auto}
+.el-command-end{flex:none;gap:8px}
 body[data-view="console"] .el-command h1{position:absolute;inline-size:1px;block-size:1px;margin:-1px;padding:0;overflow:clip;clip:rect(0,0,0,0);white-space:nowrap;border:0}
-body[data-view="console"] .el-strip{white-space:nowrap}
+.el-strip{white-space:nowrap}
 
 .el-events{display:flex;flex-wrap:wrap;align-items:safe center;gap:6px 10px;min-inline-size:0}
 .el-events[hidden]{display:none}
@@ -608,16 +608,17 @@ a.el-btn:not(.el-btn-o){color:var(--el-bg)}
   .el-drawer .el-cands:not(.el-cands-two) .el-party-badge-sm{--el-icon-h:12px}
   .el-workbench > .el-search{grid-column:1}
   .el-page{padding-inline:14px}
-  .el-command{padding:10px 12px;gap:8px 10px}
-  body[data-view="hub"] :is(.el-command-start,.el-command-end){inline-size:100%;margin-inline-start:0}
-  body[data-view="hub"] .el-strip{inline-size:100%;justify-content:space-between}
   /* Phones: switcher, office and source on one row. Coverage and check time stay in the Sources popover. */
-  body[data-view="console"] .el-command{gap:6px;padding:6px 8px}
-  body[data-view="console"] .el-command-end{gap:6px}
+  .el-command{gap:6px;padding:6px 8px 6px 12px}
+  .el-command-end{gap:6px}
   .elections-body .el-hero-controls .el-seg button{min-block-size:38px;padding:0 7px}
-  body[data-view="console"] .el-strip{gap:4px;padding:2px 2px 2px 7px}
-  body[data-view="console"] :is(.el-strip-prefix,.el-strip-meta > span:not(:has(em)),.el-events small){display:none}
-  body[data-view="console"] .el-source-word{position:absolute;inline-size:1px;block-size:1px;margin:-1px;overflow:clip;clip:rect(0,0,0,0);white-space:nowrap}
+  .el-strip{gap:2px;padding:2px 2px 2px 8px;min-block-size:38px}
+  :is(.el-strip-prefix,.el-strip-meta > span:not(:has(em)),.el-events small){display:none}
+  /* One box for the source: the ⓘ button sits inside the strip without a second border. */
+  .elections-body .el-source-btn{min-inline-size:34px;padding:0 8px;border-color:transparent;background:transparent}
+  /* The switcher fades at its right edge, so a cut-off election reads as "more this way". */
+  .el-events ul{mask-image:linear-gradient(90deg,#000 calc(100% - 22px),transparent)}
+  .el-source-word{position:absolute;inline-size:1px;block-size:1px;margin:-1px;overflow:clip;clip:rect(0,0,0,0);white-space:nowrap}
   .elections-body .el-source-btn{min-block-size:38px}
 
   .el-rail{display:none}
@@ -782,6 +783,9 @@ a.el-btn:not(.el-btn-o){color:var(--el-bg)}
 }
 @media (max-width:560px){
   .el-v2-maps{grid-template-columns:minmax(0,1fr)}
+  /* The party counts under the seat chart: two even columns across the card, counts aligned right. */
+  .el-v2-chips{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 18px}
+  .el-v2-chips b{margin-inline-start:auto}
   .el-v2-ramp{margin-inline-start:0}
   .elections-body .el-v2-shade-seg button{padding:0 10px}
 }

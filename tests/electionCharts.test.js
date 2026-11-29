@@ -107,6 +107,24 @@ describe('seat flow', () => {
     expect(svg).not.toContain('NaN');
     expect(seatFlowSvg([], opts)).not.toContain('NaN');
   });
+  it('on a phone sizes the label room to the labels: none is clipped, and short labels leave wider bands', () => {
+    const band = (rows, lang) => {
+      const nodes = [...parse(seatFlowSvg(rows, { ...opts, lang, width: 320 })).querySelectorAll('.el-v2-flow-node')].map((node) => Number(node.getAttribute('x')));
+      return Math.max(...nodes) - Math.min(...nodes);
+    };
+    for (const lang of ['en', 'zh']) {
+      const doc = parse(seatFlowSvg(rows88, { ...opts, lang, width: 320 }));
+      // Left labels end 8 px before their node: CJK about 12 px a character at this size, Latin about 7.4.
+      for (const text of [...doc.querySelectorAll('text[text-anchor="end"]')].filter((node) => node.textContent !== '2026')) {
+        const width = [...text.textContent].reduce((sum, char) => sum + (/[\u3000-\u9fff]/.test(char) ? 12 : 12 * 0.62), 0);
+        expect(Number(text.getAttribute('x')) - width, text.textContent).toBeGreaterThanOrEqual(-1);
+      }
+    }
+    // The old layout kept 122 px each side whatever the labels, leaving 62 px between the node columns at 320 px.
+    const withBaseline = rows88.map((row) => ({ ...row, prior: row.prior?.winner ? row.prior : { ...row.prior, winner: 'labor' } }));
+    expect(band(withBaseline, 'en')).toBeGreaterThan(85);
+    expect(band(withBaseline, 'zh')).toBeGreaterThan(120);
+  });
 });
 
 describe('dumbbell', () => {

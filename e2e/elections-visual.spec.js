@@ -447,3 +447,23 @@ test('the table header stays in view, and a desktop column can be dragged wider'
   await page.locator('[data-sort="status"]').click();
   await expect.poll(async () => (await page.locator('.el-table thead th').nth(1).boundingBox()).width - before).toBeCloseTo(60, -1);
 });
+
+test('the calendar header is one row too, and the party counts sit in two even columns on a phone', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(VIC_CHECKED));
+  await serveVicFeed(page, { stage: 'counting', timeline });
+  for (const width of [1512, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/zh/elections.html?view=calendar');
+    await expect(page.locator('.el-strip b')).toHaveText('数据来源 · VEC');
+    const [title, strip] = await Promise.all(['#el-title', '#el-strip'].map(async (selector) => {
+      const box = await page.locator(selector).boundingBox();
+      return box.y + box.height / 2;
+    }));
+    expect(Math.abs(title - strip), `${width}`).toBeLessThanOrEqual(2);
+  }
+  await page.goto(V2);
+  await expect(page.locator('.el-v2-chips li').first()).toBeVisible();
+  const chips = await page.locator('.el-v2-chips li').evaluateAll((items) => items.map((item) => item.getBoundingClientRect()).map((box) => [Math.round(box.x), Math.round(box.width)]));
+  expect(new Set(chips.map(([, w]) => w)).size).toBe(1);
+  expect(new Set(chips.map(([x]) => x)).size).toBe(2);
+});

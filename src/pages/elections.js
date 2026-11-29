@@ -260,10 +260,11 @@ function renderConsole(now) {
   eventsNav.hidden = false;
   // One row: the first item goes back to the calendar; the current election, highlighted, is the page's title.
   eventsNav.innerHTML = `<ul><li><a href="${hubHref()}" data-nav>${T('All elections', '全部选举')}</a></li>${ELECTION_EVENTS.map((item) => `<li><a href="${eventHref(item.id)}" data-nav ${item.id === event.id ? 'aria-current="page"' : ''}>${L(item.short)}<small>${phaseLabel(item, now)}</small></a></li>`).join('')}</ul>`;
-  // Scroll the switcher only as far as it takes to show the current election.
+  // The switcher stays at its start unless that hides the current election; then the current one starts the row.
   const list = eventsNav.firstElementChild;
   const current = list.querySelector('[aria-current]').parentElement;
-  list.scrollLeft = Math.max(0, current.offsetLeft - list.firstElementChild.offsetLeft + current.offsetWidth - list.clientWidth + 4);
+  const start = current.offsetLeft - list.firstElementChild.offsetLeft;
+  list.scrollLeft = start + current.offsetWidth > list.clientWidth ? start : 0;
 
   syncFeed(event);
   $('el-hero-controls').innerHTML = event.offices.length > 1 ? `<div class="el-seg" role="group" aria-label="${T('Office', '议院')}">
