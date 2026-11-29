@@ -3,7 +3,7 @@
    comes from each row (seatStates() upstream); this file only draws.
    ============================================================ */
 import { shadeFill } from '../electionVisual.js';
-import { esc, num, partyOf, pick } from './shared.js';
+import { esc, num, partyOf, pick, seatLabel } from './shared.js';
 
 const ORDER = ['greens', 'labor', 'teal', 'other', 'none', 'onenation', 'coalition'];
 const LEFT_BLOC = new Set(['greens', 'labor', 'teal', 'other']);
@@ -66,8 +66,7 @@ export function hemicycleSvg(rows, { parties, majority, lang, width = 720 }) {
     const announced = row.status === 'called' || row.status === 'final';
     const party = partyOf(parties, row.party);
     const tag = party?.tag ? esc(pick(lang, party.tag.en, party.tag.zh)) : '';
-    const name = esc(pick(lang, row.name.en, row.name.zh));
-    return `<g class="el-v2-mark${row.stale ? ' is-stale' : ''}" data-seat="${esc(row.seatId)}" data-x="${num(x)}" tabindex="${i === 0 ? 0 : -1}" aria-label="${name}">`
+    return `<g class="el-v2-mark${row.stale ? ' is-stale' : ''}" data-seat="${esc(row.seatId)}" data-x="${num(x)}" tabindex="${i === 0 ? 0 : -1}" role="graphics-symbol" aria-label="${esc(seatLabel(row, parties, lang))}">`
       + `<circle cx="${num(x)}" cy="${num(y)}" r="${MARK_R}" fill="${fill}"${ring ? ' stroke="#1A1A1A" stroke-opacity="0.55" stroke-width="1"' : ''}/>`
       + (tag ? `<text x="${num(x)}" y="${num(y + tagSize / 3)}" text-anchor="middle" font-size="${tagSize}" font-weight="700" fill="${inkFor(fill)}">${tag}</text>` : '')
       + (announced ? `<circle cx="${num(x + 9)}" cy="${num(y - 9)}" r="3" fill="#1A1A1A"/>` : '')

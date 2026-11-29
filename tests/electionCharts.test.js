@@ -12,7 +12,7 @@ import { EQUAL_SIZE, equalSeatLayout, equalSeatsSvg } from '../src/lib/electionC
 import { seatCatalogue } from '../src/lib/electionCatalogue.js';
 import { GEOGRAPHY_VERSION } from '../src/lib/electionGeography.js';
 import { VIC_EQUAL_SEATS } from '../src/config/vicEqualSeats.generated.js';
-import { timelineSvg } from '../src/lib/electionCharts/timelineChart.js';
+import { labelWidth, timelineSvg } from '../src/lib/electionCharts/timelineChart.js';
 import { rows88, statewide } from './helpers/vicVisualFixture.js';
 
 const parse = (svg) => new DOMParser().parseFromString(svg, 'image/svg+xml');
@@ -67,6 +67,14 @@ describe('seat strip', () => {
     const text = doc.documentElement.textContent;
     for (const tick of ['50', '55', '60', '70']) expect(text).toContain(tick);
     expect(doc.documentElement.getAttribute('viewBox')).toBe('0 0 1200 210');
+  });
+  it('marks declared and stale seats like the maps do', () => {
+    const rows = rows88.map((row, i) => (i === 0 ? { ...row, status: 'called', stale: true } : i === 1 ? { ...row, status: 'final' } : row));
+    const strip = parse(seatStripSvg(rows, opts));
+    expect(strip.querySelector(`rect.el-v2-mark[data-seat="${rows[0].seatId}"]`).getAttribute('class')).toBe('el-v2-mark is-declared is-stale');
+    expect(strip.querySelector(`rect.el-v2-mark[data-seat="${rows[1].seatId}"]`).getAttribute('class')).toBe('el-v2-mark is-declared');
+    expect(strip.querySelectorAll('.is-declared')).toHaveLength(2);
+    expect(strip.querySelectorAll('.is-stale')).toHaveLength(1);
   });
 });
 
@@ -133,6 +141,40 @@ describe('scatter', () => {
     expect(marks[0].getAttribute('fill')).not.toBe('#C7C8C4');
     expect(scatterSvg(rows88, opts)).not.toContain('NaN');
     expect(scatterSvg([], opts)).not.toContain('NaN');
+  });
+  it('marks declared and stale seats like the maps do', () => {
+    const rows = rows88.map((row, i) => (i === 0 ? { ...row, status: 'final', stale: true } : i === 1 ? { ...row, stale: true } : row));
+    const doc = parse(scatterSvg(rows, opts));
+    expect(doc.querySelector(`[data-seat="${rows[0].seatId}"]`).getAttribute('class')).toBe('el-v2-mark is-declared is-stale');
+    expect(doc.querySelector(`[data-seat="${rows[1].seatId}"]`).getAttribute('class')).toBe('el-v2-mark is-stale');
+    expect(doc.querySelectorAll('.is-declared')).toHaveLength(1);
+  });
+});
+
+describe('seat marks name the seat, its leader, status and share', () => {
+  const map = JSON.parse(readFileSync('public/assets/elections/maps/2026-11-04/vic-assembly.json', 'utf8'));
+  const brunswick = byId.brunswick;
+  const rows = rows88.map((row) => (row.seatId === 'albert-park' ? { ...row, status: 'called' } : row.seatId === 'brunswick' ? noLead(row) : row));
+  const charts = {
+    hemicycle: (lang) => hemicycleSvg(rows, { ...opts, lang }),
+    strip: (lang) => seatStripSvg(rows, { ...opts, lang }),
+    scatter: (lang) => scatterSvg(rows, { ...opts, lang }),
+    atlas: (lang) => atlasSvg(map, rows, { ...opts, lang, shade: 'result', label: 'Map', box: atlasBoxes(map, rows).state }),
+    equal: (lang) => equalSeatsSvg(VIC_EQUAL_SEATS.layout, rows, { ...opts, lang, shade: 'result', r: EQUAL_SIZE.r }),
+  };
+  const ashwood = byId.ashwood;
+  const party = PARTIES.au.find((item) => item.id === ashwood.party);
+  it.each(Object.keys(charts))('%s', (name) => {
+    const label = (lang, seat) => parse(charts[name](lang)).querySelector(`.el-v2-mark[data-seat="${seat}"]`).getAttribute('aria-label');
+    expect(label('en', 'ashwood')).toBe(`Ashwood · ${party.en} · ahead · ${ashwood.leadPct.toFixed(1)}%`);
+    expect(label('zh', 'ashwood')).toBe(`Ashwood · ${party.zh} · 领先 · ${ashwood.leadPct.toFixed(1)}%`);
+    expect(label('en', 'albert-park')).toMatch(/^Albert Park · .+ · declared · \d+\.\d%$/);
+    expect(label('zh', 'albert-park')).toContain('已宣布');
+    if (name !== 'scatter' || brunswick.laborDelta !== null) {
+      expect(label('en', 'brunswick')).toBe('Brunswick · no leader');
+      expect(label('zh', 'brunswick')).toBe('Brunswick · 未领先');
+    }
+    expect(parse(charts[name]('en')).querySelector('.el-v2-mark').getAttribute('role')).toBe('graphics-symbol');
   });
 });
 
@@ -208,8 +250,9 @@ describe('timeline chart', () => {
     expect(xml.querySelector('.el-v2-timeline-now')).not.toBeNull();
     expect(xml.querySelector('.el-v2-timeline-majority')).not.toBeNull();
     expect(xml.documentElement.textContent).toContain('45');
-    // 08:00 UTC on 28 Nov is 19:00 AEDT
-    expect(xml.documentElement.textContent).toContain('19:00');
+    // 08:00 UTC on 28 Nov is 19:00 AEDT; two-hour ticks fall on even Melbourne hours.
+    expect(xml.documentElement.getAttribute('aria-label')).toContain('19:00');
+    expect([...xml.querySelectorAll('text')].map((text) => text.textContent).filter((text) => /^\d\d:\d\d$/.test(text))).toEqual(['20:00', '22:00', '00:00', '02:00']);
     expect(svg).not.toContain('NaN');
   });
   it('stacks the six areas in the given order, bottom to top', () => {
@@ -222,6 +265,31 @@ describe('timeline chart', () => {
     const one = timelineSvg({ ...doc, entries: entries.slice(0, 1) }, { parties: PARTIES.au, lang: 'en', majority: 45, index: 0 });
     expect(one).not.toContain('NaN');
     expect(timelineSvg(doc, { parties: PARTIES.au, lang: 'en', majority: 45, index: 99 })).not.toContain('NaN');
+  });
+  it('a two-week count gets dated ticks at Melbourne midnight that do not overlap', () => {
+    // Every 6 hours from 19:00 AEDT 28 Nov to 19:00 AEDT 12 Dec.
+    const t0 = Date.UTC(2026, 10, 28, 8, 0);
+    const long = { ...doc, entries: Array.from({ length: 57 }, (_, i) => ({ ...entries[50], snapshotId: `d${i}`, publishedAt: new Date(t0 + i * 6 * 3600000).toISOString() })) };
+    const t1 = t0 + 56 * 6 * 3600000;
+    for (const lang of ['en', 'zh']) {
+      for (const width of [360, 720]) {
+        const svg = parse(timelineSvg(long, { parties: PARTIES.au, lang, majority: 45, index: 56, width }));
+        const ticks = [...svg.querySelectorAll('text[text-anchor="middle"]')].map((text) => ({ x: Number(text.getAttribute('x')), label: text.textContent }));
+        expect(ticks.length).toBeGreaterThanOrEqual(2);
+        for (const { label } of ticks) expect(label).toMatch(lang === 'zh' ? /^\d+月\d+日$/ : /^\d+ [A-Z][a-z]{2}$/);
+        for (let i = 1; i < ticks.length; i += 1) {
+          expect(ticks[i].x - ticks[i - 1].x).toBeGreaterThan((labelWidth(ticks[i].label, 11) + labelWidth(ticks[i - 1].label, 11)) / 2);
+        }
+        for (const { x: at } of ticks) {
+          // Each tick is a Melbourne midnight: 13:00 UTC the day before, in AEDT.
+          const t = t0 + ((at - 34) / (width - 48)) * (t1 - t0);
+          const local = new Date(t + 11 * 3600000);
+          const minutes = local.getUTCHours() * 60 + local.getUTCMinutes();
+          expect(Math.min(minutes, 1440 - minutes)).toBeLessThanOrEqual(1);
+        }
+        expect(svg.documentElement.getAttribute('aria-label')).toContain(lang === 'zh' ? '12月12日' : '12 Dec');
+      }
+    }
   });
 });
 

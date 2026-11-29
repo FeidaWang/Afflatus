@@ -2,7 +2,8 @@
    Seat strip: one bar per seat, ascending by the leader's two-candidate share,
    with the 2022 winner's colour in a small block underneath.
    ============================================================ */
-import { NEUTRAL, fitWidth, esc, num, partyOf, pick } from './shared.js';
+import { shadeFill } from '../electionVisual.js';
+import { NEUTRAL, fitWidth, esc, num, partyOf, pick, seatLabel } from './shared.js';
 
 const LEFT = 40;
 const BASE = 140;
@@ -31,7 +32,8 @@ export function seatStripSvg(rows, { parties, lang, width }) {
     const x = num(LEFT + i * step + gap / 2);
     const w = num(step - gap);
     const h = lead ? height(row.leadPct) : 2;
-    return `<rect class="el-v2-mark" data-seat="${esc(row.seatId)}" tabindex="${i === 0 ? 0 : -1}" x="${x}" y="${BASE - h}" width="${w}" height="${h}" rx="2" fill="${lead ? colour(row.party) : NEUTRAL}"/>`
+    const cls = `el-v2-mark${shadeFill(row, 'result', parties).ring ? ' is-declared' : ''}${row.stale ? ' is-stale' : ''}`;
+    return `<rect class="${cls}" data-seat="${esc(row.seatId)}" tabindex="${i === 0 ? 0 : -1}" role="graphics-symbol" aria-label="${esc(seatLabel(row, parties, lang))}" x="${x}" y="${BASE - h}" width="${w}" height="${h}" rx="2" fill="${lead ? colour(row.party) : NEUTRAL}"/>`
       + `<rect class="el-v2-prior" data-seat="${esc(row.seatId)}" x="${x}" y="${BASE + 5}" width="${w}" height="9" rx="2" fill="${row.prior?.winner ? colour(row.prior.winner) : NEUTRAL}"/>`;
   }).join('');
 

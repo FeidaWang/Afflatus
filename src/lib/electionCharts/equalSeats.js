@@ -5,7 +5,7 @@
    ============================================================ */
 import { forceCollide, forceSimulation, forceX, forceY } from 'd3-force';
 import { shadeFill } from '../electionVisual.js';
-import { esc, num, pick } from './shared.js';
+import { esc, num, pick, seatLabel } from './shared.js';
 
 const STEPS = 400;
 // The canvas the page draws the equal-size map on (also the precomputed layout's canvas).
@@ -60,7 +60,7 @@ export function equalSeatsSvg(layout, rows, { shade, parties, lang, r }) {
     const row = rowById.get(seatId);
     const { fill, ring } = shadeFill(row, shade, parties);
     const cls = `el-v2-mark${ring ? ' is-declared' : ''}${row.stale ? ' is-stale' : ''}`;
-    return `<circle class="${cls}" data-seat="${esc(seatId)}" tabindex="${i === 0 ? 0 : -1}" role="graphics-symbol" aria-label="${esc(pick(lang, row.name.en, row.name.zh))}" cx="${x}" cy="${y}" r="${r}" fill="${fill}"/>`;
+    return `<circle class="${cls}" data-seat="${esc(seatId)}" tabindex="${i === 0 ? 0 : -1}" role="graphics-symbol" aria-label="${esc(seatLabel(row, parties, lang))}" cx="${x}" cy="${y}" r="${r}" fill="${fill}"/>`;
   }).join('');
   const label = pick(lang, `Equal-size seat map of ${layout.length} seats`, `等大席位图（共 ${layout.length} 席）`);
   return `<svg class="el-v2-equal" viewBox="0 0 ${num(w)} ${num(h)}" role="img" aria-label="${esc(label)}">${marks}</svg>`;

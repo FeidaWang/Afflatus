@@ -4,7 +4,7 @@
    ============================================================ */
 import { bindFeatures } from '../electionGeography.js';
 import { shadeFill } from '../electionVisual.js';
-import { esc, pick } from './shared.js';
+import { esc, seatLabel } from './shared.js';
 
 const PAD = 30;
 
@@ -32,7 +32,7 @@ export function atlasSvg(map, rows, { shade, parties, lang, box, label }) {
     const row = rowById.get(feature.id);
     const { fill, ring } = shadeFill(row, shade, parties);
     const cls = `el-v2-mark${ring ? ' is-declared' : ''}${row.stale ? ' is-stale' : ''}`;
-    return `<path class="${cls}" data-seat="${esc(row.seatId)}" tabindex="${i === 0 ? 0 : -1}" role="graphics-symbol" aria-label="${esc(pick(lang, row.name.en, row.name.zh))}" d="${esc(feature.d)}" fill="${fill}"/>`;
+    return `<path class="${cls}" data-seat="${esc(row.seatId)}" tabindex="${i === 0 ? 0 : -1}" role="graphics-symbol" aria-label="${esc(seatLabel(row, parties, lang))}" d="${esc(feature.d)}" fill="${fill}"/>`;
   }).join('');
   return `<svg class="el-v2-atlas" viewBox="${box.join(' ')}" role="img" aria-label="${esc(label)}">${marks}</svg>`;
 }
