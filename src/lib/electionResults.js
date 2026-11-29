@@ -52,7 +52,9 @@ function raceErrors(race) {
   if (Number.isInteger(race.positions) && race.seatIds.length !== race.positions) errors.push(`${name}: seats do not match positions`);
   errors.push(...decisionErrors(race, ids));
   const projection = race.projection;
-  if (projection && (race.eventId !== 'vic-2026' || race.office !== 'assembly' ||
+  if (projection && race.office === 'council') {
+    if (!validCouncilProjection(race, ids)) errors.push(`${name}: projection`);
+  } else if (projection && (race.eventId !== 'vic-2026' || race.office !== 'assembly' ||
       race.provenance?.sourceId !== 'vec-2026' || typeof projection.version !== 'string' ||
       !['pending', 'projected', 'withdrawn'].includes(projection.status) ||
       (projection.status === 'projected' && (race.decision?.status !== 'uncalled' ||
@@ -63,6 +65,23 @@ function raceErrors(race) {
     if (!isTime(race.provenance?.[key] ?? null)) errors.push(`${name}: ${key}`);
   }
   return errors;
+}
+
+/* An RSI AI projection for a Victorian Council region: how many of its seats each group is projected to win.
+   { version, status: 'pending' | 'projected' | 'withdrawn', reason?, seats: [{ candidateId, count }], decidedAt }
+   `seats` lists only the seats projected so far (none twice, at most the region's positions); the rest stay open. */
+function validCouncilProjection(race, ids) {
+  const { projection } = race;
+  if (race.eventId !== 'vic-2026' || race.provenance?.sourceId !== 'vec-2026' || typeof projection.version !== 'string' ||
+      !['pending', 'projected', 'withdrawn'].includes(projection.status)) return false;
+  if (projection.status === 'pending') return true;
+  if (!projection.decidedAt || !isTime(projection.decidedAt)) return false;
+  if (projection.status === 'withdrawn') return true;
+  const seats = projection.seats;
+  return race.decision?.status === 'uncalled' && Array.isArray(seats) && seats.length > 0 &&
+    new Set(seats.map((seat) => seat?.candidateId)).size === seats.length &&
+    seats.every((seat) => ids.has(seat.candidateId) && Number.isInteger(seat.count) && seat.count > 0) &&
+    seats.reduce((total, seat) => total + seat.count, 0) <= race.positions;
 }
 
 // A runoff or a postponed contest has its own later date, but still belongs to this cycle:
@@ -227,6 +246,13 @@ export function raceChanges(previous, next, at) {
   const isProjected = next.projection?.status === 'projected';
   if (wasProjected && next.projection?.status === 'withdrawn') {
     changes.push({ ...base, type: 'projection_withdrawn', reason: next.projection.reason });
+  } else if (isProjected && next.office === 'council') {
+    const seats = next.projection.seats;
+    const before = previous.projection?.seats ?? [];
+    if (!wasProjected || before.length !== seats.length || seats.some(({ candidateId, count }) =>
+      !before.some((seat) => seat.candidateId === candidateId && seat.count === count))) {
+      changes.push({ ...base, type: 'projection', seats, reason: next.projection.reason });
+    }
   } else if (isProjected && (!wasProjected || previous.projection.candidateId !== next.projection.candidateId)) {
     changes.push({ ...base, type: 'projection', candidateId: next.projection.candidateId, reason: next.projection.reason });
   }
@@ -298,7 +324,9 @@ export function contestLeader(race) {
 }
 
 export function activeVicProjection(race, pointer = null) {
-  return race?.projection?.status === 'projected' && race.decision?.status === 'uncalled' &&
+  // This consumer returns a single Assembly candidate. Council clients read
+  // the region's projection.seats allocation separately.
+  return race?.office === 'assembly' && race.projection?.status === 'projected' && race.decision?.status === 'uncalled' &&
     raceFreshness(race, pointer) === 'fresh' ? race.projection : null;
 }
 

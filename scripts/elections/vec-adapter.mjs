@@ -169,6 +169,23 @@ function projectionEvidence(contest) {
   return { formal, tcp, centres };
 }
 
+// TicketVotes is the legacy XML field name for the ATL first-preference total.
+// GroupVotes includes both ATL and BTL first preferences (VEC feed guide, pp. 26–27).
+function councilProjectionEvidence(contest) {
+  const first = child(contest, 'FirstPreferences');
+  const groups = childrenOf(first, 'Group').map((group) => [
+    `vec-group-${child(group, 'GroupIdentifier')?.attributes.Id}`,
+    {
+      atl: Number(/^\d+$/.exec(child(child(group, 'TicketVotes'), 'Votes')?.text.trim() ?? '')?.[0]),
+      byType: votesByType(child(group, 'GroupVotes')),
+    },
+  ]);
+  const ungrouped = childrenOf(first, 'UngroupedCandidate').map((candidate) => [
+    `vec-${child(candidate, 'CandidateIdentifier')?.attributes.Id}`, { byType: votesByType(candidate) },
+  ]);
+  return { formal: votesByType(child(first, 'Formal')), firstPreferences: Object.fromEntries([...groups, ...ungrouped]) };
+}
+
 function normaliseContest(contest, { office, publishedAt, fetchedAt, payloadHash, snapshotHint, source }) {
   const contestName = child(child(contest, 'ContestIdentifier'), 'ContestName')?.text.trim();
   if (!contestName) throw drift('Contest has no name');
@@ -187,7 +204,7 @@ function normaliseContest(contest, { office, publishedAt, fetchedAt, payloadHash
   const candidates = office === 'assembly' ? assemblyCandidates(first, nothingCounted, Boolean(source.expectedEventId)) : councilCandidates(first, nothingCounted);
   if (!candidates.length) throw drift(`${contestName} has no candidates`);
   const ids = new Set(candidates.map((item) => item.candidateId));
-  if (ids.size !== candidates.length || ids.has('vec-undefined')) throw drift(`${contestName} repeats a candidate`);
+  if (ids.size !== candidates.length || ids.has('vec-undefined') || ids.has('vec-group-undefined')) throw drift(`${contestName} has a missing or repeated candidate identifier`);
 
   // The source's own total is used and never recomputed. A sum that disagrees means the shape changed.
   const formal = nothingCounted ? null : sourceFormal;
@@ -286,8 +303,8 @@ export function parseVecFeed(xml, { feed, source, fetchedAt, payloadHash, fileNa
     const race = normaliseContest(contest, { office: feed.office, publishedAt, fetchedAt, payloadHash, snapshotHint: fileName, source });
     if (seen.has(race.raceId)) throw drift(`${race.contestName} appears twice`);
     seen.add(race.raceId);
-    if (source.id === 'vec-2026' && !source.synthetic && feed.office === 'assembly') {
-      evidence.set(race.raceId, projectionEvidence(contest));
+    if (source.id === 'vec-2026' && !source.synthetic) {
+      evidence.set(race.raceId, feed.office === 'assembly' ? projectionEvidence(contest) : councilProjectionEvidence(contest));
     }
     return race;
   });

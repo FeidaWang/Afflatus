@@ -9,6 +9,7 @@ import { FeedError, boundedFetch } from './bounded-fetch.mjs';
 import { readSingleFile } from './safe-zip.mjs';
 import { melbourneToUtc, parseVecFeed } from './vec-adapter.mjs';
 import { updateVicProjection, VIC_PROJECTION_VERSION } from './vic-projection.mjs';
+import { updateVicCouncilProjection, VIC_COUNCIL_PROJECTION_VERSION } from './vic-council-projection.mjs';
 import { raceChanges, resolveRaces, snapshotErrors, snapshotProblems } from '../../src/lib/electionResults.js';
 
 const HISTORY_LIMIT = 2000;
@@ -196,7 +197,26 @@ function withRescission(race, previous) {
   return { ...race, decision: { ...race.decision, status: 'call_rescinded', authority, evidenceUrl, firstObservedAt: seenAt } };
 }
 
-const liveAssembly = (source, feed) => source.id === 'vec-2026' && source.expectedEventId && feed.office === 'assembly';
+const PROJECTION_MODELS = {
+  assembly: {
+    version: VIC_PROJECTION_VERSION,
+    update: (race, evidence, previous, earlier) => ({
+      projection: updateVicProjection(race, evidence, previous.projection, earlier?.projection),
+    }),
+  },
+  council: {
+    version: VIC_COUNCIL_PROJECTION_VERSION,
+    update: (race, evidence, previous, earlier) => updateVicCouncilProjection(
+      race, evidence,
+      previous.projection?.version === VIC_COUNCIL_PROJECTION_VERSION ? previous.projection : earlier?.projection,
+      earlier?.state ?? previous.state,
+    ),
+    privateState: true,
+  },
+};
+
+const projectionModel = (source, feed) => source.id === 'vec-2026' && source.expectedEventId && !source.synthetic
+  ? PROJECTION_MODELS[feed.office] : null;
 
 // Initialise this model version with archived files preceding the live batch, in
 // source order. It does not rewrite published history or expose the input files.
@@ -214,8 +234,8 @@ async function replayVicProjections(source, result, time, now) {
     }
     if (batch.publishedAt >= result.parsed.publishedAt) continue;
     for (const race of batch.races) {
-      const projection = updateVicProjection(race, batch.evidence.get(race.raceId), assessments.get(race.raceId));
-      assessments.set(race.raceId, projection);
+      const previous = assessments.get(race.raceId) ?? {};
+      assessments.set(race.raceId, result.model.update(race, batch.evidence.get(race.raceId), previous));
     }
   }
   return assessments;
@@ -256,7 +276,8 @@ export async function collectOnce({ source, store, transport, now = Date.now(), 
       if (!force && now < Date.parse(retries[feed.key]?.until)) continue;
       attempted.add(feed.key);
       try {
-        const rebuild = liveAssembly(source, feed) && feeds[feed.key]?.projectionVersion !== VIC_PROJECTION_VERSION;
+        const model = projectionModel(source, feed);
+        const rebuild = model && feeds[feed.key]?.projectionVersion !== model.version;
         const response = await transport(feed, rebuild ? null : feeds[feed.key]);
         if (response.status === 304) continue;
         const parsed = readFeed(response.bytes, { feed, source, fetchedAt, fileName: response.fileName ?? null });
@@ -264,7 +285,7 @@ export async function collectOnce({ source, store, transport, now = Date.now(), 
         // A cache can serve an older file with a 200. It must not roll anything back.
         const lastPublished = feeds[feed.key]?.publishedAt;
         if (lastPublished && parsed.publishedAt && parsed.publishedAt < lastPublished) continue;
-        results.push({ feed, parsed, response, rebuild });
+        results.push({ feed, parsed, response, model, rebuild });
       } catch (error) {
         if (!(error instanceof FeedError)) throw error;
         failures.push({ feed, error });
@@ -278,11 +299,15 @@ export async function collectOnce({ source, store, transport, now = Date.now(), 
     // takes the failure path: old values stay and the page says so.
     let races = [];
     let rejected = [];
+    const candidateSnapshot = (contests) => ({
+      schemaVersion: 1, eventId: source.eventId, snapshotId: 'candidate',
+      mode: source.synthetic ? 'preview' : 'live', isSynthetic: Boolean(source.synthetic), races: contests,
+    });
     if (results.length) {
       races = mergeRaces(previous, { [source.id]: results.flatMap(({ parsed }) => parsed.races) }, source.id)
         .map((race) => confirmRecount(withRescission(keepFirstObserved(race, before.get(race.raceId)), before.get(race.raceId)), before.get(race.raceId)))
         .sort((a, b) => a.raceId.localeCompare(b.raceId));
-      const problems = snapshotProblems({ schemaVersion: 1, eventId: source.eventId, snapshotId: 'candidate', mode: source.synthetic ? 'preview' : 'live', isSynthetic: Boolean(source.synthetic), races });
+      const problems = snapshotProblems(candidateSnapshot(races));
       const freshIds = results.flatMap(({ parsed }) => parsed.races.map((race) => race.raceId));
       if (problems.errors.length || freshIds.every((id) => problems.races.has(id))) {
         const errors = [...problems.errors, ...[...problems.races.values()].flat()];
@@ -328,15 +353,31 @@ export async function collectOnce({ source, store, transport, now = Date.now(), 
     const fresh = results.flatMap(({ parsed }) => parsed.races).filter((race) => !rejected.includes(race.raceId));
 
     if (fresh.length) {
-      const assembly = results.find(({ feed }) => liveAssembly(source, feed));
-      if (assembly) {
-        const archive = assembly.rebuild ? await replayVicProjections(source, assembly, fetchedAt, now) : null;
-        const inputs = assembly.parsed.evidence;
+      for (const result of results.filter(({ model }) => model)) {
+        const archive = result.rebuild ? await replayVicProjections(source, result, fetchedAt, now) : null;
+        const { feed, model, parsed: { evidence } } = result;
+        const states = result.rebuild ? {} : { ...feeds[feed.key]?.projectionState };
+        const updates = new Map();
+        for (const race of races) {
+          if (!evidence.has(race.raceId) || rejected.includes(race.raceId)) continue;
+          updates.set(race.raceId, model.update(race, evidence.get(race.raceId), {
+            projection: before.get(race.raceId)?.projection, state: states[race.raceId],
+          }, archive?.get(race.raceId)));
+        }
+        // Reuse the public Council validator. A malformed estimate must never
+        // prevent an otherwise valid VEC contest from entering the snapshot.
+        const checked = model.privateState ? snapshotProblems(candidateSnapshot(races.flatMap((race) => {
+          const projection = updates.get(race.raceId)?.projection;
+          return projection ? [{ ...race, projection }] : [];
+        }))).races : null;
         races = races.map((race) => {
-          if (!inputs.has(race.raceId) || rejected.includes(race.raceId)) return race;
-          const old = before.get(race.raceId)?.projection;
-          return { ...race, projection: updateVicProjection(race, inputs.get(race.raceId), old, archive?.get(race.raceId)) };
+          const update = updates.get(race.raceId);
+          if (!update) return race;
+          if (update.state && !checked?.has(race.raceId)) states[race.raceId] = update.state;
+          else delete states[race.raceId];
+          return update.projection && !checked?.has(race.raceId) ? { ...race, projection: update.projection } : race;
         });
+        if (model.privateState) result.projectionState = states;
       }
       const content = sha256(JSON.stringify(races.map((race) => ({ ...race, provenance: { ...race.provenance, fetchedAt: null, publishedAt: null, snapshotId: null, payloadHash: null } }))));
       const sourcePublishedAt = results.map(({ parsed }) => parsed.publishedAt).filter(Boolean).sort().at(-1) ?? null;
@@ -369,9 +410,11 @@ export async function collectOnce({ source, store, transport, now = Date.now(), 
       }
     }
 
-    for (const { feed, parsed, response } of results) {
+    for (const { feed, parsed, response, model, projectionState } of results) {
+      const previousState = feeds[feed.key]?.projectionState;
       feeds[feed.key] = { fileName: response.fileName ?? null, etag: response.etag ?? null, lastModified: response.lastModified ?? null, publishedAt: parsed.publishedAt ?? null };
-      if (liveAssembly(source, feed)) feeds[feed.key].projectionVersion = VIC_PROJECTION_VERSION;
+      if (model) feeds[feed.key].projectionVersion = model.version;
+      if (model?.privateState) feeds[feed.key].projectionState = projectionState ?? previousState ?? {};
     }
     const latestFileAt = Math.max(...Object.values(feeds).map(({ publishedAt }) => Date.parse(publishedAt) || 0));
     const feedStatuses = source.feeds.map(({ key, office }) => {
