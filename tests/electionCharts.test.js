@@ -48,6 +48,17 @@ describe('hemicycle', () => {
     expect(sides).toEqual([['Government · Coalition', expect.any(Number)], ['Opposition · Labor', expect.any(Number)]]);
     expect(sides[0][1]).toBeGreaterThan(sides[1][1]);
   });
+  it('seats the Council by party side even though each region\'s five seats share its id', () => {
+    const region = (id, parties) => parties.map((party) => ({ seatId: `${id}-1`, name: { en: id, zh: id }, status: party ? 'leading' : 'none', party, projected: party ? { name: party } : null, leadPct: null, prior: { primary: {} }, primary: {} }));
+    const rows = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].flatMap((id) => region(id, ['coalition', 'coalition', 'labor', 'onenation', null]));
+    const doc = parse(hemicycleSvg(rows, { ...opts, majority: 21, officeId: 'council' }));
+    const marks = [...doc.querySelectorAll('.el-v2-mark')].map((mark) => ({ x: +mark.querySelector('circle').getAttribute('cx'), label: mark.getAttribute('aria-label') }));
+    const [, , width] = doc.documentElement.getAttribute('viewBox').split(' ').map(Number);
+    const mean = (party) => marks.filter((mark) => mark.label.includes(` · ${party} · `)).reduce((sum, mark, _, all) => sum + mark.x / all.length, 0);
+    // 16 Coalition seats against 8 Labor: the Coalition is the government, on the President's right.
+    expect(mean('Coalition')).toBeGreaterThan(width / 2);
+    expect(mean('Labor')).toBeLessThan(width / 2);
+  });
   it('handles no leaders without NaN', () => {
     const empty = hemicycleSvg(rows88.map(noLead), opts);
     expect(empty).not.toContain('NaN');

@@ -140,8 +140,9 @@ const AU_CROSSBENCH = ['greens', 'teal', 'other', 'onenation'];
  * order inside its block. `partyOf(seat)` gives the party id shown for a seat, or null.
  */
 export function seatingOrder(family, catalogue, partyOf) {
-  const party = new Map(catalogue.map((seat) => [seat.seatId, partyOf(seat)]));
-  const count = (id) => catalogue.filter((seat) => party.get(seat.seatId) === id).length;
+  // Keyed by the seat itself: the Council's chamber rows share their region's seatId.
+  const party = new Map(catalogue.map((seat) => [seat, partyOf(seat)]));
+  const count = (id) => catalogue.filter((seat) => party.get(seat) === id).length;
   let sides;
   if (family === 'us') sides = ['dem', 'other', null, 'rep'];
   else {
@@ -149,7 +150,7 @@ export function seatingOrder(family, catalogue, partyOf) {
     sides = [government, ...AU_CROSSBENCH, null, government === 'labor' ? 'coalition' : 'labor'];
   }
   const rank = (seat) => {
-    const at = sides.indexOf(party.get(seat.seatId) ?? null);
+    const at = sides.indexOf(party.get(seat) ?? null);
     return at < 0 ? sides.indexOf(null) : at;
   };
   return [...catalogue].sort((a, b) => rank(a) - rank(b) || (a.seatId < b.seatId ? -1 : 1));
