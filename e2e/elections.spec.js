@@ -24,6 +24,16 @@ const noOverflow = async (page) => {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(0);
 };
+// Race table cells whose text is cut off (wider than the cell shows).
+const cutCells = (page) => page.locator('.el-table').evaluate((table) => [...table.querySelectorAll('th, td')]
+  .filter((cell) => cell.scrollWidth > cell.clientWidth + 1).map((cell) => cell.textContent.trim()));
+// The results header is one row: the switcher, the office toggle and the source strip share a centre line.
+const headerOnOneRow = async (page) => {
+  const centres = await page.locator('.el-command').evaluate((bar) => [...bar.querySelectorAll('.el-events ul, .el-seg, .el-strip')]
+    .map((element) => element.getBoundingClientRect()).map((box) => box.top + box.height / 2));
+  expect(centres.length).toBeGreaterThanOrEqual(2);
+  for (const centre of centres) expect(Math.abs(centre - centres[0])).toBeLessThanOrEqual(2);
+};
 
 // The drawer fades in over 160ms. Measuring mid-flight reports a shifted box and false low contrast.
 const settled = (page) => page.evaluate(() => Promise.all((document.getElementById('el-drawer')?.getAnimations() || []).map((animation) => animation.finished)));
@@ -268,15 +278,19 @@ test.describe('Elections console', () => {
     ['Chinese Victorian Council', '/zh/elections.html?event=vic-2026&office=council'],
     ['English NSW', '/en/elections.html?event=nsw-2027'],
   ]) {
-    test(`the ${name} race table fits a 390px phone without sideways scrolling`, async ({ page, isMobile }) => {
+    test(`the ${name} race table scrolls sideways on a 390px phone with the seat column fixed`, async ({ page, isMobile }) => {
       test.skip(!isMobile, 'phone layout');
       await page.setViewportSize({ width: 390, height: 844 });
       await page.goto(path);
       const scroller = page.locator('.el-table-scroll');
       await scroller.waitFor();
       await page.evaluate(() => document.fonts.ready);
-      const hidden = await scroller.evaluate((element) => element.scrollWidth - element.clientWidth);
-      expect(hidden).toBeLessThanOrEqual(0);
+      expect(await cutCells(page)).toEqual([]);
+      const seat = page.locator('.el-table tbody th[scope="row"]').first();
+      const before = (await seat.boundingBox()).x;
+      await scroller.evaluate((element) => { element.scrollLeft = element.scrollWidth; });
+      expect((await seat.boundingBox()).x).toBeCloseTo(before, 0);
+      await noOverflow(page);
     });
   }
 
@@ -390,7 +404,7 @@ test.describe('Elections chamber chart', () => {
     await expect(readout).toHaveText('');
     await page.locator('.el-chamber-svg [data-seat="seat-010"]').hover({ force: true });
     await expect(readout).toContainText('Seat 010 · No result loaded');
-    await page.locator('h1').hover();
+    await page.locator('#el-strip').hover();
     await expect(readout).toHaveText('');
   });
 
@@ -853,13 +867,10 @@ test.describe('Elections feed', () => {
 
   const row = (page, seat) => page.locator(`[data-row="${seat}"]`);
   const mark = (page, seat) => page.locator(`.el-chamber-svg [data-seat="${seat}"]`);
-  // Only moves the feed along. A phone's open sheet covers this button; a real click is tested on its own below.
+  // Only moves the feed along: the next check (a tab coming back into view checks at once) reads the new stage.
   const toStage = async (page, control, stage) => {
-    await page.locator('#el-feed-toggle').evaluate((button) => button.click());
-    await expect(page.locator('#el-feed-toggle')).toHaveText('Resume updates');
     control.stage = stage;
-    await page.locator('#el-feed-toggle').evaluate((button) => button.click());
-    await expect(page.locator('#el-feed-toggle')).toHaveText('Pause updates');
+    await checkVisibleFeed(page);
   };
   const open = async (page, query = 'event=vic-2026') => {
     await page.goto(console_(query));
@@ -1115,15 +1126,15 @@ test.describe('Elections feed', () => {
     const control = await serve(page, 1);
     await open(page, 'event=vic-2026&race=albert-park');
     const url = page.url();
-    await page.locator('#el-feed-toggle').click();
     control.stage = 2;
-    await page.locator('#el-feed-toggle').focus();
+    // The Sources button is drawn again with the strip on every refresh.
+    await page.locator('#el-source-btn').focus();
     await page.evaluate(() => window.scrollTo(0, 300));
     const workbenchTop = () => page.locator('#el-workbench').evaluate((element) => element.getBoundingClientRect().top);
     const anchor = await workbenchTop();
-    await page.keyboard.press('Enter');
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
     await expect(page.locator('#el-drawer .el-cands:not(.el-cands-two)')).toContainText('38');
-    await expect(page.locator('#el-feed-toggle')).toBeFocused();
+    await expect(page.locator('#el-source-btn')).toBeFocused();
     await expect(page.locator('#el-drawer')).toBeVisible();
     await expect(page.locator('#el-drawer-title')).toHaveText('Albert Park');
     await expect(page.locator('.el-chamber-svg .is-selected')).toHaveAttribute('data-seat', 'albert-park');
@@ -1144,18 +1155,13 @@ test.describe('Elections feed', () => {
     await expect(page.locator('#el-live')).toContainText('Updated');
   });
 
-  test('pause stops the checks and resume picks up what was missed', async ({ page }) => {
+  test('there is no pause: every check shows the newest data', async ({ page }) => {
     const control = await serve(page, 0);
     await open(page);
-    await page.locator('#el-feed-toggle').click();
-    await expect(page.locator('#el-feed-banner')).toContainText('Paused');
+    await expect(page.locator('#el-feed-toggle')).toHaveCount(0);
+    await expect(page.locator('body')).not.toContainText(/(Pause|Resume) updates/);
     control.stage = 1;
-    const seen = control.requests.length;
-    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
-    await page.waitForTimeout(200);
-    expect(control.requests.length).toBe(seen);
-    await expect(mark(page, 'albert-park')).toHaveClass(/is-neutral/);
-    await page.locator('#el-feed-toggle').click();
+    await checkVisibleFeed(page);
     await expect(mark(page, 'albert-park')).toHaveClass(/is-leading/);
   });
 
@@ -1178,7 +1184,6 @@ test.describe('Elections feed', () => {
     const control = await serve(page, 1);
     await open(page);
     await expect(row(page, 'albert-park')).toContainText('Labor');
-    await page.locator('#el-feed-toggle').evaluate((button) => button.click());
     control.patchSnapshot = (snapshot) => ({ ...snapshot, races: snapshot.races.map((race) => ({ ...race, coverage: 'stale' })) });
     await page.reload();
     await expect(row(page, 'albert-park').locator('.el-status')).toContainText('stale');
@@ -1189,9 +1194,8 @@ test.describe('Elections feed', () => {
   test('a failed check keeps the last good data and says so, then recovers', async ({ page }) => {
     const control = await serve(page, 1);
     await open(page);
-    await page.locator('#el-feed-toggle').click();
     control.status = 500;
-    await page.locator('#el-feed-toggle').click();
+    await checkVisibleFeed(page);
     await expect(page.locator('#el-feed-note')).toContainText('This is the last good data');
     await expect(mark(page, 'albert-park')).toHaveClass(/is-leading/);
     await expect(page.locator('.el-strip b')).toHaveText('Synthetic test data');
@@ -1205,10 +1209,9 @@ test.describe('Elections feed', () => {
   test('a snapshot that does not match its pointer is refused', async ({ page }) => {
     const control = await serve(page, 1);
     await open(page);
-    await page.locator('#el-feed-toggle').click();
     control.stage = 2;
     control.patchSnapshot = (snapshot) => ({ ...snapshot, snapshotId: 'something-else' });
-    await page.locator('#el-feed-toggle').click();
+    await checkVisibleFeed(page);
     await expect(page.locator('#el-feed-note')).toContainText('This is the last good data');
     await expect(page.locator('.el-changes')).not.toContainText('Correction');
   });
@@ -1222,7 +1225,6 @@ test.describe('Elections feed', () => {
     await expect(page.locator('#el-replay-position')).toContainText('Snapshot 1 of 5');
     await expect(page.locator('#el-replay-position')).toContainText('4 Nov');
     await expect(mark(page, 'albert-park')).toHaveClass(/is-neutral/);
-    await expect(page.locator('#el-feed-toggle')).toBeDisabled();
 
     await page.locator('[data-replay="next"]').click();
     await expect(page.locator('#el-replay-position')).toContainText('Snapshot 2 of 5');
@@ -1296,15 +1298,15 @@ test.describe('Elections feed', () => {
     await noOverflow(page);
   });
 
-  test('the race table with data still fits a phone, in both languages', async ({ page, isMobile }) => {
+  test('the race table with data keeps every name whole on a phone, in both languages', async ({ page, isMobile }) => {
     test.skip(!isMobile, 'phone layout');
     await page.setViewportSize({ width: 390, height: 844 });
     await serve(page, 1);
     for (const path of ['/en/elections.html?event=vic-2026', '/zh/elections.html?event=vic-2026']) {
       await page.goto(path);
       await expect(page.locator('.el-strip')).toHaveAttribute('data-mode', 'synthetic');
-      const overflow = await page.locator('.el-table-scroll').evaluate((element) => element.scrollWidth - element.clientWidth);
-      expect(overflow).toBeLessThanOrEqual(0);
+      await page.locator('[data-expand]').click();
+      expect(await cutCells(page)).toEqual([]);
       await noOverflow(page);
     }
   });
@@ -1342,16 +1344,32 @@ test.describe('Elections civicAPI', () => {
     return requests;
   }
 
-  test('shows civicAPI counts and calls as unofficial, and credits civicAPI', async ({ page }) => {
+  test('names civicAPI as the source of the counts and calls, and credits it', async ({ page }) => {
     const requests = await serveCivic(page, { house: civicHouse({ 'ca-12': civicRegion('ca-12', { winner: 'd' }), 'nc-01': civicRegion('nc-01', { votes: [400, 600] }) }) });
     await page.goto(console_('event=us-2026&office=house'));
-    await expect(page.locator('.el-strip b')).toHaveText('Unofficial results');
+    await expect(page.locator('.el-strip b')).toHaveText('Source · civicAPI');
     await expect(page.locator('.el-strip')).toContainText('Coverage 435/435');
     await expect(page.locator('.el-chamber-svg [data-seat="CA-12"]')).toHaveClass(/is-called/);
     await expect(page.locator('.el-chamber-svg [data-seat="NC-01"]')).toHaveClass(/is-leading/);
     await expect(page.locator('.el-sources a[href="https://civicapi.org"]')).toHaveText('civicAPI ↗');
     await expect(page.locator('#el-foot')).toContainText('civicAPI (civicapi.org)');
     expect(requests.every((url) => /^https:\/\/civicapi\.org\/api\/v2\/race\/8752[48]$/.test(url))).toBe(true);
+  });
+
+  test('the US House table shows all 435 names whole and the header stays on one row, in both languages', async ({ page }) => {
+    const winners = ['ca-12', 'nc-01', 'tx-23', 'ny-14', 'al-01'];
+    await serveCivic(page, { house: civicHouse(Object.fromEntries(winners.map((id, i) => [id, civicRegion(id, { winner: i % 2 ? 'r' : 'd' })]))) });
+    for (const lang of ['en', 'zh']) {
+      for (const width of [1512, 390]) {
+        await page.setViewportSize({ width, height: 900 });
+        await page.goto(`/${lang}/elections.html?event=us-2026&office=house`);
+        await expect(page.locator('.el-strip b')).toHaveText(lang === 'en' ? 'Source · civicAPI' : '数据来源 · civicAPI');
+        await headerOnOneRow(page);
+        await page.locator('[data-expand]').click();
+        await expect(page.locator('.el-table tbody tr')).toHaveCount(435);
+        expect(await cutCells(page)).toEqual([]);
+      }
+    }
   });
 
   test('says the call time is not published', async ({ page }) => {
@@ -1441,7 +1459,6 @@ test.describe('Elections civicAPI', () => {
         expect(text).not.toMatch(/Declared by|Called by provider|Electoral Commission|civicAPI|with primary votes|由.*宣布|由提供方判定/i);
       }
       const metrics = await page.evaluate(() => {
-        const scroller = document.querySelector('.el-table-scroll');
         const table = document.querySelector('.el-table');
         const headers = [...table.tHead.rows[0].cells].filter((cell) => getComputedStyle(cell).display !== 'none');
         const firstRowCells = [...table.tBodies[0].rows[0].cells].filter((cell) => getComputedStyle(cell).display !== 'none');
@@ -1470,13 +1487,14 @@ test.describe('Elections civicAPI', () => {
           };
         });
         return {
-          overflowX: scroller.scrollWidth - scroller.clientWidth,
+          cut: [...table.querySelectorAll('th, td')].filter((cell) => cell.scrollWidth > cell.clientWidth + 1).map((cell) => cell.textContent.trim()),
           deltas,
         };
       });
-      if (!isMobile) expect(metrics.overflowX, `${url} desktop table overflow`).toBeLessThanOrEqual(1);
+      // Names are never cut short; a table wider than its panel scrolls sideways with the seat column fixed.
+      expect(metrics.cut, `${url} cut cells`).toEqual([]);
       for (const item of metrics.deltas) {
-        if (item.isProgress) expect(item.align, `${url} ${item.header} centered progress`).toBe('center');
+        if (item.isProgress) expect(item.align, `${url} ${item.header} right-aligned progress`).toBe('right');
         expect(item.sameAlign, `${url} ${item.header} text-align parity`).toBe(true);
         expect(item.edgeDelta, `${url} ${item.header} content edge alignment`).toBeLessThanOrEqual(1);
       }

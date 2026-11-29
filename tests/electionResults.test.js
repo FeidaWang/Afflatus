@@ -521,17 +521,13 @@ describe('feed controller', () => {
     await vi.waitFor(() => expect(fetchJson.mock.calls.length).toBeGreaterThan(calls));
   });
 
-  it('stops checking while paused, and resumes with a check', async () => {
+  it('has no pause: the page always follows the latest data', async () => {
     const routes = new Map([['latest.json', pointer(1)], ['snapshots/s1.json', body('s1')]]);
-    const { controller, timers, fetchJson } = harness(routes);
+    const { controller, timers } = harness(routes);
     await controller.start();
-    controller.pause();
-    expect(timers).toHaveLength(0);
-    const calls = fetchJson.mock.calls.length;
-    controller.visibilityChanged();
-    expect(fetchJson.mock.calls.length).toBe(calls);
-    await controller.resume();
-    expect(fetchJson.mock.calls.length).toBeGreaterThan(calls);
+    expect(controller.pause).toBeUndefined();
+    expect(controller.resume).toBeUndefined();
+    expect(controller.state).not.toHaveProperty('paused');
     expect(timers).toHaveLength(1);
   });
 });

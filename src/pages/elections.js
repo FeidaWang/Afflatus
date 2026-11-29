@@ -18,6 +18,7 @@ import {
   eventPhase,
   nextEvent,
   officeById,
+  readableInk,
   statusVocabulary,
 } from '../lib/electionRules.js';
 import { baselineFor, baselineUrl } from '../lib/electionBaseline.js';
@@ -47,7 +48,7 @@ import { CIVIC_BASE, createCivicReader } from '../lib/civicApi.js';
 import { renderCandidatePartyBadge, renderPartyBadge } from '../lib/electionPartyMarkup.js';
 import { activeVicProjection, ageSeconds, contestLeader, coveredSeats, isLocalHost, partyTally, primaryLeader, raceFreshness, raceIndex, seatStates, snapshotErrors, vicOfficeCount } from '../lib/electionResults.js';
 import { VISIBLE_CHECK_MS, createFeedController, fetchFeedJson } from '../lib/electionFeed.js';
-import { electionLabel, electionLocale, renderElectionHub, setElectionText, stopElectionHub } from './electionsHub.js';
+import { SOURCE_PREFIX, electionLabel, electionLocale, renderElectionHub, setElectionText, setStripFlag, stopElectionHub } from './electionsHub.js';
 import { timelineEntry, validTimeline } from '../../scripts/elections/timeline.mjs';
 
 const $ = (id) => document.getElementById(id);
@@ -77,6 +78,9 @@ const L = (pair) => electionLabel(pair, lang);
 
 let state = parseState(window.location.search);
 let table = { key: 'seat', direction: 'asc', expanded: false, query: '' };
+// Column widths a reader dragged on the race table, kept until the table changes shape.
+let columnWidths = null;
+const MIN_COLUMN_PX = 48;
 // Which spatial panel owns the primary Stage slot on desktop/tablet ('explore' or 'chamber').
 let stagePrimary = 'explore';
 let activeMap = null;
@@ -235,30 +239,8 @@ const isAssemblyElectionNight = () => state.event === 'vic-2026' && state.office
 const isVicCouncil = () => state.event === 'vic-2026' && state.office === 'council';
 const coverageContests = (seats) => isVicCouncil() ? [...new Map(seats.map((seat) => [seat.area, seat])).values()] : seats;
 
-function renderFeedButton() {
-  if (!feed?.state.pointer) return '';
-  return `<button type="button" class="el-btn el-btn-o el-cmd-btn" id="el-feed-toggle" ${isReplay() ? 'disabled' : ''}>${feed.state.paused ? T('Resume updates', '恢复更新') : T('Pause updates', '暂停更新')}</button>`;
-}
-
-function syncFeedButton() {
-  const slot = $('el-feed-slot');
-  if (!slot) return;
-  if (!feed?.state.pointer) {
-    slot.innerHTML = '';
-    return;
-  }
-  const existing = $('el-feed-toggle');
-  if (existing) {
-    existing.disabled = isReplay();
-    existing.textContent = feed.state.paused ? T('Resume updates', '恢复更新') : T('Pause updates', '暂停更新');
-  } else {
-    slot.innerHTML = renderFeedButton();
-  }
-}
-
 function renderConsole(now) {
   if (visualPossible(state)) loadVisual();
-  holdVisualHeader();
   const event = eventById(state.event);
   const office = officeById(event, state.office);
   const seats = seatCatalogue(event.id, office.id);
@@ -276,13 +258,17 @@ function renderConsole(now) {
 
   const eventsNav = $('el-events');
   eventsNav.hidden = false;
-  eventsNav.innerHTML = `<a class="el-events-all" href="${hubHref()}" data-nav aria-label="${T('All elections', '全部选举')}">← ${T('All', '全部')}</a>
-    <ul>${ELECTION_EVENTS.map((item) => `<li><a href="${eventHref(item.id)}" data-nav ${item.id === event.id ? 'aria-current="page"' : ''}>${L(item.short)}<small>${phaseLabel(item, now)}</small></a></li>`).join('')}</ul>`;
+  // One row: the first item goes back to the calendar; the current election, highlighted, is the page's title.
+  eventsNav.innerHTML = `<ul><li><a href="${hubHref()}" data-nav>${T('All elections', '全部选举')}</a></li>${ELECTION_EVENTS.map((item) => `<li><a href="${eventHref(item.id)}" data-nav ${item.id === event.id ? 'aria-current="page"' : ''}>${L(item.short)}<small>${phaseLabel(item, now)}</small></a></li>`).join('')}</ul>`;
+  // Scroll the switcher only as far as it takes to show the current election.
+  const list = eventsNav.firstElementChild;
+  const current = list.querySelector('[aria-current]').parentElement;
+  list.scrollLeft = Math.max(0, current.offsetLeft - list.firstElementChild.offsetLeft + current.offsetWidth - list.clientWidth + 4);
 
   syncFeed(event);
-  $('el-hero-controls').innerHTML = `${event.offices.length > 1 ? `<div class="el-seg" role="group" aria-label="${T('Office', '议院')}">
+  $('el-hero-controls').innerHTML = event.offices.length > 1 ? `<div class="el-seg" role="group" aria-label="${T('Office', '议院')}">
     ${event.offices.map((item) => `<button type="button" data-office="${item.id}" aria-pressed="${item.id === office.id}">${L(item.name)}</button>`).join('')}
-  </div>` : ''}<span id="el-feed-slot">${renderFeedButton()}</span>`;
+  </div>` : '';
 
   renderConsoleStrip(event, office, seats);
   document.body.dataset.view = 'console';
@@ -351,14 +337,6 @@ function renderConsole(now) {
 /* ---------- Chart layout (?layout=v2) ---------- */
 
 const wantVisual = () => visualModule !== false && visualEnabled(state, shown?.snapshot);
-
-// With layout=v2 the console header keeps the shape it has with results (elections.css), so their
-// arrival does not push the page down. Once a snapshot rules the chart layout out, the header is the
-// usual one. Without layout=v2, or for an office that can never use it, the attribute is never set.
-function holdVisualHeader() {
-  if (visualPossible(state) && (!hasShownForOffice() || wantVisual())) document.body.dataset.layout = 'v2';
-  else delete document.body.dataset.layout;
-}
 
 // Once the module arrives, the console is drawn again if the layout on the page is not the one due. If it
 // fails, the console is always drawn again: refreshResults may have skipped a snapshot while it loaded.
@@ -571,7 +549,7 @@ function renderVicContext(event, office, now = Date.now()) {
   const hasResults = officeRacesOf(office.id).length > 0;
   const source = shown?.pointer?.sources?.[0];
   const houseFeed = source?.feeds?.find((item) => item.office === office.id);
-  const delayed = !isReplay() && !feed?.state.paused && source && ageSeconds(source.lastCheckedAt, now) >= 20 * 60;
+  const delayed = !isReplay() && source && ageSeconds(source.lastCheckedAt, now) >= 20 * 60;
   const failed = !isReplay() && (feed?.state.status === 'error' || houseFeed?.status === 'error' || houseFeed?.status === 'delayed');
   const beforeClose = now < Date.parse(VEC_POLLS_CLOSE);
 
@@ -579,7 +557,6 @@ function renderVicContext(event, office, now = Date.now()) {
   if (isReplay()) status = T('Recorded snapshot', '历史快照');
   else if (shown?.snapshot.isSynthetic) status = T('Synthetic test data', '合成测试数据');
   else if (failed || delayed) status = hasResults ? T('Updates delayed', '更新延迟') : T('Feed unavailable', '暂时无法获取结果');
-  else if (feed?.state.paused) status = T('Updates paused', '更新已暂停');
   else if (hasResults) status = T('Counting updates', '计票更新');
   else status = beforeClose ? `${L(event.dateLabel)} · ${L(event.pollsClose)}` : T('Polls closed', '投票已结束');
 
@@ -1033,10 +1010,13 @@ function renderRaces() {
     const forecast = projectedCandidate(race);
     const badge = forecast ? renderCandidatePartyBadge(event.family, forecast, 'xs')
       : mark?.party ? renderPartyBadge(event.family, mark.party.id, 'xs') : '';
+    // An RSI AI projection fills its status cell with the projected party's colour.
+    const fill = forecast ? candidateTint(forecast, event) || parties.find((party) => party.id === 'other').color : null;
+    const fillStyle = fill ? ` style="--el-cell-fill:${fill};--el-cell-ink:${readableInk(fill)}"` : '';
     const seatCell = `<th scope="row"><button type="button" class="el-seat-link" data-seat="${seat.seatId}">${isVicCouncil() ? esc(seat.group) : L(seat.label)}</button></th>`;
     const fullStatus = seatStatus(seat);
     const shortStatus = tableStatus(seat);
-    const status = `<td class="el-col-status"><span class="el-status${seat.onBallot ? '' : ' is-off'}" data-status="${esc(currentStates()[seat.seatId]?.status || 'neutral')}" title="${esc(fullStatus)}">${badge}<span>${shortStatus}</span></span></td>`;
+    const status = `<td class="el-col-status${fill ? ' is-projected' : ''}"${fillStyle}><span class="el-status${seat.onBallot ? '' : ' is-off'}" data-status="${esc(currentStates()[seat.seatId]?.status || 'neutral')}" title="${esc(fullStatus)}">${badge}<span>${shortStatus}</span></span></td>`;
     const age = showUpdated ? (race ? sourceAgeCell(race) : numCell(null, true, null)) : '';
     const cells = us
       ? [
@@ -1061,9 +1041,15 @@ function renderRaces() {
   }).join('');
 
   const canExpand = !query && seats.length > INITIAL_ROWS;
-  host.innerHTML = `<div class="el-table-scroll" tabindex="0" role="region" aria-labelledby="el-table-caption"><table class="el-table">
+  const widthKey = `${event.id}/${state.office}/${head.length}`;
+  const widths = columnWidths?.key === widthKey ? columnWidths.widths : null;
+  const cols = head.map((_, index) => `<col${widths ? ` style="width:${widths[index]}px"` : ''}>`).join('');
+  // Each heading ends in a grip that drags its column wider or narrower (desktop pointers only).
+  const headings = head.map((cell, index) => cell.replace(/<\/th>$/, `<span class="el-col-grip" data-col-grip="${index}" aria-hidden="true"></span></th>`));
+  host.innerHTML = `<div class="el-table-scroll" tabindex="0" role="region" aria-labelledby="el-table-caption"><table class="el-table${widths ? ' is-sized' : ''}" data-width-key="${widthKey}"${widths ? ` style="inline-size:${widths.reduce((sum, width) => sum + width, 0)}px"` : ''}>
       <caption class="el-sr" id="el-table-caption">${L(event.name)} · ${L(officeById(event, state.office).fullName)}</caption>
-      <thead><tr>${head.join('')}</tr></thead><tbody>${body}</tbody>
+      <colgroup>${cols}</colgroup>
+      <thead><tr>${headings.join('')}</tr></thead><tbody>${body}</tbody>
     </table></div>
     <div class="el-races-foot">
       <span class="el-races-count" id="el-races-count">${rows.length} / ${seats.length}</span>
@@ -1203,6 +1189,8 @@ const ERROR_WORDS = Object.freeze({
 
 const localFeedBase = () => (isLocalHost(window.location.hostname) && window.__ELECTION_FEED_BASE__) || ELECTION_FEED_BASE;
 const civicSource = sourceById('civicapi');
+const SOURCE_SHORT_NAMES = Object.freeze({ 'vec-2026': 'VEC' });
+const sourceShortName = (sourceId) => SOURCE_SHORT_NAMES[sourceId] ?? sourceById(sourceId)?.name ?? sourceId;
 const browserFeed = (event) => (!localFeedBase() && event?.id === civicSource.eventId && civicSource.enabled && civicSource.browserDirect
   ? { base: CIVIC_BASE, fetchJson: createCivicReader({ fetchJson: fetchCivicJson }) }
   : null);
@@ -1217,7 +1205,6 @@ function modeLabel() {
   }
   const kind = shown.snapshot.isSynthetic ? { en: 'synthetic test data', zh: '合成测试数据' } : { en: 'unofficial count', zh: '非正式计票' };
   if (isReplay()) return { en: `Replay · ${kind.en}`, zh: `回放 · ${kind.zh}` };
-  if (feed?.state.paused) return { en: `Paused · ${kind.en}`, zh: `已暂停 · ${kind.zh}` };
   if (feed?.state.status === 'error') return { en: `Last good data · ${kind.en}`, zh: `上次的有效数据 · ${kind.zh}` };
   return { en: `Refreshing · ${kind.en}`, zh: `自动刷新 · ${kind.zh}` };
 }
@@ -1244,7 +1231,7 @@ function renderFeedBanner() {
   const note = feed?.state.pointer
     ? feed.state.status === 'error'
       ? T(`Could not refresh at ${formatTime(feed.state.lastAttemptAt)}. This is the last good data.`, `${formatTime(feed.state.lastAttemptAt)} 刷新失败，这是上次的有效数据。`)
-      : feed.state.paused ? T(`Paused. Checked ${formatTime(feed.state.lastAttemptAt)}.`, `已暂停，上次检查 ${formatTime(feed.state.lastAttemptAt)}。`) : ''
+      : ''
     : '';
   const changes = state.event === 'vic-2026' ? [] : shown?.snapshot.changes || [];
   if (!note && !changes.length) return '<div class="el-feed-banner" id="el-feed-banner" hidden></div>';
@@ -1355,7 +1342,6 @@ function renderReplay() {
 
 function renderConsoleStrip(event, office, seats) {
   const strip = $('el-strip');
-  const flag = $('el-strip-flag');
   const hasOfficeData = hasShownForOffice(office.id);
   const baseline = isBaselineForOffice(office.id);
   strip.dataset.mode = isReplay()
@@ -1367,11 +1353,14 @@ function renderConsoleStrip(event, office, seats) {
         : 'preview';
   updateAttribute(strip, 'data-snapshot-id', shown?.snapshot.snapshotId ?? null);
   updateAttribute(strip, 'data-revision', shown?.pointer ? String(shown.pointer.revision) : null);
-  if (!hasOfficeData) setText(flag, 'Preview', '预览');
-  else if (isReplay()) setText(flag, 'Replay · not live', '回放 · 非实时');
-  else if (baseline) setText(flag, shown.snapshot.baselineLabel.en, shown.snapshot.baselineLabel.zh);
-  else if (shown.snapshot.isSynthetic) setText(flag, 'Synthetic test data', '合成测试数据');
-  else setText(flag, 'Unofficial results', '非正式结果');
+  if (!hasOfficeData) setStripFlag({ en: 'Preview', zh: '预览' }, lang);
+  else if (isReplay()) setStripFlag({ en: 'Replay · not live', zh: '回放 · 非实时' }, lang);
+  else if (baseline) setStripFlag(shown.snapshot.baselineLabel, lang);
+  else if (shown.snapshot.isSynthetic) setStripFlag({ en: 'Synthetic test data', zh: '合成测试数据' }, lang);
+  else {
+    const name = sourceShortName(shown.snapshot.sourceIds[0]);
+    setStripFlag({ en: name, zh: name }, lang, SOURCE_PREFIX);
+  }
 
   const races = hasOfficeData ? officeRacesOf(office.id) : [];
   const stale = races.filter((race) => raceFreshness(race, shown.pointer) === 'stale').length;
@@ -1383,7 +1372,7 @@ function renderConsoleStrip(event, office, seats) {
     ...(stale ? [`<em>${T(`${stale} stale`, `${stale} 场已过时`)}</em>`] : []),
     event.timeLabel,
   ].map((item) => `<span>${item}</span>`).join('');
-  $('el-strip-meta').innerHTML = `${meta}<button type="button" class="el-source-btn" id="el-source-btn" popovertarget="el-sources">${T('Sources', '来源')} <span aria-hidden="true">ⓘ</span></button>`;
+  $('el-strip-meta').innerHTML = `${meta}<button type="button" class="el-source-btn" id="el-source-btn" popovertarget="el-sources"><span class="el-source-word">${T('Sources', '来源')}</span> <span aria-hidden="true">ⓘ</span></button>`;
 }
 
 function setShown(snapshot, pointer, { isBaseline = false } = {}) {
@@ -1560,7 +1549,6 @@ function refreshFeedStatus() {
   const office = officeById(event, state.office);
   const seats = seatCatalogue(event.id, office.id);
   keepFocus(() => {
-    syncFeedButton();
     renderConsoleStrip(event, office, seats);
     $('el-feed-banner').outerHTML = renderFeedBanner();
     const summary = $('el-vic-summary');
@@ -1574,7 +1562,6 @@ function refreshFeedStatus() {
 function refreshResults() {
   stopTimelineSweep(true);
   const visual = wantVisual();
-  holdVisualHeader();
   if (visual && !visualModule) return; // loadVisual draws the chart layout when it arrives
   if (visual !== Boolean($('el-v2'))) {
     renderConsole(new Date());
@@ -1585,7 +1572,6 @@ function refreshResults() {
   const seats = seatCatalogue(event.id, office.id);
   const unit = office.unit ? L(office.unit) : T('seats', '席');
   keepFocus(() => {
-    syncFeedButton();
     renderConsoleStrip(event, office, seats);
     $('el-feed-banner').outerHTML = renderFeedBanner();
     const ticker = $('el-change-ticker');
@@ -2263,7 +2249,7 @@ document.addEventListener('click', (event) => {
     }
   }
 
-  const target = event.target.closest('[data-nav], [data-office], [data-geo], [data-stage], #el-zoom-seat, [data-seat], [data-sort], [data-expand], [data-close], #el-explore-toggle, #el-feed-toggle, [data-replay]');
+  const target = event.target.closest('[data-nav], [data-office], [data-geo], [data-stage], #el-zoom-seat, [data-seat], [data-sort], [data-expand], [data-close], #el-explore-toggle, [data-replay]');
   if (!target) return;
   if (target.matches('[data-nav]')) {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
@@ -2304,9 +2290,6 @@ document.addEventListener('click', (event) => {
     document.querySelector('[data-expand]')?.focus();
   } else if (target.matches('[data-close]')) {
     closeDrawer();
-  } else if (target.matches('#el-feed-toggle')) {
-    if (feed.state.paused) feed.resume();
-    else feed.pause();
   } else if (target.matches('[data-replay]')) {
     const step = target.dataset.replay;
     if (step === 'exit') exitReplay();
@@ -2327,6 +2310,27 @@ document.addEventListener('click', (event) => {
     showMap();
     applyMapView();
   }
+});
+
+document.addEventListener('pointerdown', (down) => {
+  const grip = down.target.closest?.('[data-col-grip]');
+  if (!grip || down.button !== 0) return;
+  down.preventDefault();
+  const sized = grip.closest('table');
+  const cols = [...sized.querySelectorAll('col')];
+  const widths = [...sized.tHead.rows[0].cells].map((cell) => Math.ceil(cell.getBoundingClientRect().width));
+  const index = Number(grip.dataset.colGrip);
+  const from = widths[index];
+  const resize = (move) => {
+    widths[index] = Math.max(MIN_COLUMN_PX, Math.round(from + move.clientX - down.clientX));
+    cols.forEach((col, i) => { col.style.width = `${widths[i]}px`; });
+    sized.classList.add('is-sized');
+    sized.style.inlineSize = `${widths.reduce((sum, width) => sum + width, 0)}px`;
+    columnWidths = { key: sized.dataset.widthKey, widths: [...widths] };
+  };
+  grip.setPointerCapture(down.pointerId);
+  grip.addEventListener('pointermove', resize);
+  grip.addEventListener('lostpointercapture', () => grip.removeEventListener('pointermove', resize), { once: true });
 });
 
 document.addEventListener('change', (event) => {

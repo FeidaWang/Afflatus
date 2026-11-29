@@ -75,6 +75,13 @@ export function setElectionText(element, en, zh, lang) {
   element.textContent = lang === 'zh' ? zh : en;
 }
 
+/** The strip's flag: a mode ("Preview") or a named source ("Source · VEC"). Phones show only the name. */
+export const SOURCE_PREFIX = Object.freeze({ en: 'Source · ', zh: '数据来源 · ' });
+export function setStripFlag(name, lang, prefix = { en: '', zh: '' }) {
+  setElectionText($('el-strip-prefix'), prefix.en, prefix.zh, lang);
+  setElectionText($('el-strip-name'), name.en, name.zh, lang);
+}
+
 export function renderElectionHub(now, lang) {
   const T = (en, zh) => (lang === 'zh' ? zh : en);
   const L = (pair) => electionLabel(pair, lang);
@@ -154,7 +161,7 @@ export function renderElectionHub(now, lang) {
       const mark = `<span class="el-tally-mark" style="left:${(office.majority / office.seats) * 100}%">${index === 0 ? `<span>${L(office.majorityLabel)}</span>` : ''}</span>`;
       return `<div class="el-tally-row" data-party-row="${party.id}"><span class="el-tally-name">${renderPartyBadge(event.family, party.id, 'sm')}<span>${L(party)}</span></span><div class="el-tally-bar" aria-hidden="true">${segment(party, decided, 'decided')}${segment(party, leading, 'leading')}${mark}</div><b>${decided + leading}</b></div>`;
     }).join('');
-    return `${rows ? `<div class="el-tally-rows">${rows}</div><p class="el-next-facts">${T('Assembly seats declared or leading on the current 2CP count · 45 for majority', '下议院已宣布或按当前两候选人计票领先的席位 · 45 席过半')}</p>` : ''}
+    return `${rows ? `<div class="el-tally-rows">${rows}</div><p class="el-next-facts">${T('Assembly seats declared or leading on the current 2CP count · 45 for majority', '立法议会已宣布或按当前两候选人计票领先的席位 · 45 席过半')}</p>` : ''}
       <p class="el-next-facts">${renderHubReporting()}</p>`;
   }
 
@@ -163,8 +170,8 @@ export function renderElectionHub(now, lang) {
     const { assembly, council, fileTimes, delayed } = hubCount;
     const time = new Intl.DateTimeFormat(lang === 'zh' ? 'zh-CN' : 'en-AU', { timeZone: 'Australia/Melbourne', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
     const fromFile = (office) => fileTimes[office] ? ` · ${time.format(new Date(fileTimes[office]))}` : '';
-    return `${T(`Assembly ${assembly.reported}/88 districts reporting · ${assembly.declared} declared`, `下议院 ${assembly.reported}/88 个选区已报票 · ${assembly.declared} 席已宣布`)}${fromFile('assembly')}
-      <br>${T(`Council ${council.reported}/8 regions reporting · ${council.declared} declared`, `上议院 ${council.reported}/8 个大区已报票 · ${council.declared} 个大区已宣布`)}${fromFile('council')}${delayed ? ` · ${T('Updates delayed', '更新延迟')}` : ''}`;
+    return `${T(`Assembly ${assembly.reported}/88 districts reporting · ${assembly.declared} declared`, `立法议会 ${assembly.reported}/88 个选区已报票 · ${assembly.declared} 席已宣布`)}${fromFile('assembly')}
+      <br>${T(`Council ${council.reported}/8 regions reporting · ${council.declared} declared`, `立法院 ${council.reported}/8 个大区已报票 · ${council.declared} 个大区已宣布`)}${fromFile('council')}${delayed ? ` · ${T('Updates delayed', '更新延迟')}` : ''}`;
   }
 
   function renderResultsCard(event) {
@@ -175,8 +182,8 @@ export function renderElectionHub(now, lang) {
         <h2 id="el-next-title">${night ? T('Victoria is counting', '维多利亚州正在计票') : T('Victoria: the count so far', '维多利亚州：目前计票结果')}</h2>
         <p class="el-next-facts">${officeFacts(event)} · ${L(event.extraFact)}</p>
         <div class="el-hub-count" id="el-hub-count">${renderHubCount(event)}</div>
-        <div class="el-hub-offices"><a class="el-btn" href="${eventHref(event)}" data-nav>${T('Assembly results', '下议院结果')} →</a>
-        <a class="el-btn el-btn-o" href="${eventHref(event, 'council')}" data-nav>${T('Council results', '上议院结果')} →</a></div>
+        <div class="el-hub-offices"><a class="el-btn" href="${eventHref(event)}" data-nav>${T('Assembly results', '立法议会结果')} →</a>
+        <a class="el-btn el-btn-o" href="${eventHref(event, 'council')}" data-nav>${T('Council results', '立法院结果')} →</a></div>
       </div>
     </section>`;
   }
@@ -229,8 +236,8 @@ export function renderElectionHub(now, lang) {
   repaintHubCount = () => {
     const hasResults = Boolean(lead && hubCount);
     strip.dataset.mode = hasResults ? 'live' : 'preview';
-    if (hasResults) setText($('el-strip-flag'), 'Unofficial results', '非正式结果');
-    else setText($('el-strip-flag'), 'Preview', '预览');
+    if (hasResults) setStripFlag({ en: 'VEC', zh: 'VEC' }, lang, SOURCE_PREFIX);
+    else setStripFlag({ en: 'Preview', zh: '预览' }, lang);
     const countHost = $('el-hub-count');
     if (countHost) countHost.innerHTML = renderHubCount(lead);
     const cardHost = $('el-vic-card-count');

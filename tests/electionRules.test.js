@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   ELECTION_EVENTS,
   PARTIES,
+  auMinorParty,
+  contrastRatio,
+  readableInk,
   displayPartyId,
   groupAsCandidate,
   partyIconsFor,
@@ -121,5 +124,28 @@ describe('election calendar', () => {
     const { stops, nowLeft } = railPositions(NOV_4);
     expect(stops.map((stop) => stop.left)).toEqual([10, 30, 50, 70, 90]);
     expect(nowLeft).toBe(20);
+  });
+});
+
+describe('readableInk (RSI AI projected status cells)', () => {
+  it('matches the WCAG reference ratios', () => {
+    expect(contrastRatio('#000000', '#FFFFFF')).toBeCloseTo(21, 5);
+    expect(contrastRatio('#777777', '#FFFFFF')).toBeCloseTo(4.48, 2);
+  });
+
+  it('gives every party fill text at 4.5:1 or better', () => {
+    const minor = ['Victorian Socialists', 'Family First', 'Animal Justice Party', 'The West Party', 'Libertarian', 'Legalise Cannabis'].map((name) => auMinorParty(name).color);
+    const fills = [...Object.values(PARTIES).flat().map((party) => party.color), ...minor];
+    expect(fills.length).toBeGreaterThan(10);
+    for (const fill of fills) expect(contrastRatio(fill, readableInk(fill)), fill).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('never falls below 4.5:1 on any grey or primary', () => {
+    for (let v = 0; v < 256; v += 5) {
+      const hex = v.toString(16).padStart(2, '0');
+      for (const fill of [`#${hex}${hex}${hex}`, `#${hex}0000`, `#00${hex}00`, `#0000${hex}`, `#${hex}${hex}00`]) {
+        expect(contrastRatio(fill, readableInk(fill)), fill).toBeGreaterThanOrEqual(4.5);
+      }
+    }
   });
 });

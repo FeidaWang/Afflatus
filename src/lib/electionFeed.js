@@ -21,7 +21,7 @@ export function createFeedController({
   base, eventId, hostname, serverApprovedSource, fetchJson, onChange, isHidden = () => false, now = Date.now, schedule = setTimeout, cancel = clearTimeout,
   visibleCheckMs = () => VISIBLE_CHECK_MS,
 }) {
-  const state = { status: 'idle', pointer: null, snapshot: null, paused: false, lastAttemptAt: null, error: null };
+  const state = { status: 'idle', pointer: null, snapshot: null, lastAttemptAt: null, error: null };
   const snapshots = new Map();
   let timer = null;
   let failures = 0;
@@ -36,7 +36,7 @@ export function createFeedController({
   function plan() {
     if (timer !== null) cancel(timer);
     timer = null;
-    if (!stopped && !state.paused) timer = schedule(check, delay());
+    if (!stopped) timer = schedule(check, delay());
   }
 
   /** Reads one recorded snapshot, checking it is the one asked for. Identical ids never re-download. */
@@ -103,18 +103,9 @@ export function createFeedController({
       stopped = true;
       plan();
     },
-    pause() {
-      state.paused = true;
-      plan();
-      onChange(state);
-    },
-    resume() {
-      state.paused = false;
-      return check();
-    },
     // Coming back to a hidden tab checks straight away. Hiding one only slows the next check.
     visibilityChanged() {
-      if (stopped || state.paused) return;
+      if (stopped) return;
       if (isHidden()) plan();
       else check();
     },

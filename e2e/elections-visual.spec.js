@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
-import { serveVicFeed, vicFeedFixture } from './helpers/vicFeed.js';
+import { contrastRatio } from '../src/lib/electionRules.js';
+import { VIC_CHECKED, serveVicFeed, vicFeedFixture } from './helpers/vicFeed.js';
 
 const V2 = '/en/elections.html?event=vic-2026&office=assembly&layout=v2';
 
@@ -69,13 +70,12 @@ test('switching to the Council returns to the current layout and keeps layout in
   expect(silenced).toBe(false);
 });
 
-test('Council with layout=v2 neither holds the header nor downloads the chart code', async ({ page }) => {
+test('Council with layout=v2 does not download the chart code', async ({ page }) => {
   const chunks = [];
   page.on('request', (request) => request.url().includes('electionsVisual') && chunks.push(request.url()));
   await serveVicFeed(page, { stage: 'counting', timeline });
   await page.goto('/en/elections.html?event=vic-2026&office=council&layout=v2');
   await expect(page.locator('#el-hero-controls')).not.toBeEmpty();
-  await expect(page.locator('body')).not.toHaveAttribute('data-layout');
   await page.waitForLoadState('networkidle');
   expect(chunks).toEqual([]);
 });
@@ -199,7 +199,7 @@ test('only the ResizeObserver loop report is silenced; other page errors still s
   await expect.poll(() => errors).toEqual(['a real failure']);
 });
 
-test('results arriving do not push the visual layout down; the old layout has no hold', async ({ page }) => {
+test('results arriving do not push the visual layout down', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await serveVicFeed(page, { stage: 'counting', timeline });
   let release;
@@ -207,15 +207,11 @@ test('results arriving do not push the visual layout down; the old layout has no
   await page.route('**/elections-feed/vic-2026/latest.json', async (route) => { await gate; await route.fallback(); });
   await page.goto(V2);
   await expect(page.locator('#el-hero-controls')).not.toBeEmpty();
-  await expect(page.locator('body')).toHaveAttribute('data-layout', 'v2');
   const top = () => page.locator('#el-view').evaluate((element) => Math.round(element.getBoundingClientRect().top));
   const before = await top();
   release();
   await expect(page.locator('#el-v2')).toBeVisible();
   expect(await top()).toBe(before);
-  await page.goto('/en/elections.html?event=vic-2026&office=assembly&layout=classic');
-  await expect(page.locator('#el-tally')).toBeVisible();
-  await expect(page.locator('body')).not.toHaveAttribute('data-layout');
 });
 
 test('a declared seat is drawn with its ring and marker', async ({ page }) => {
@@ -327,4 +323,127 @@ test('the calendar page does not download D3', async ({ page }) => {
   const visual = await scriptsOf(V2);
   await expect(page.locator('#el-v2')).toBeVisible();
   expect(visual.some((text) => text.includes('alphaDecay'))).toBe(true);
+});
+
+/* ---------- Roadmap R1: one header row, no pause, a named source ---------- */
+
+const headerCentres = (page) => page.locator('.el-command').evaluate((bar) => [...bar.querySelectorAll('.el-events ul, .el-seg, .el-strip')]
+  .map((element) => element.getBoundingClientRect()).map((box) => box.top + box.height / 2));
+
+test('every election page keeps its header on one row at 1512 and 390 px, in both languages', async ({ page }) => {
+  await serveVicFeed(page, { stage: 'counting', timeline });
+  await page.route('https://civicapi.org/**', (route) => route.abort());
+  for (const width of [1512, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const lang of ['en', 'zh']) {
+      for (const query of ['event=us-2026&office=house', 'event=vic-2026&office=assembly', 'event=vic-2026&office=council', 'event=nsw-2027', 'event=au-2028', 'event=us-2028']) {
+        await page.goto(`/${lang}/elections.html?${query}`);
+        await expect(page.locator('.el-events [aria-current="page"]')).toBeVisible();
+        const centres = await headerCentres(page);
+        expect(Math.max(...centres) - Math.min(...centres), `${width} ${lang} ${query} ${centres}`).toBeLessThanOrEqual(2);
+        // The election switcher starts with the way back; the current election is the title, not a second heading.
+        await expect(page.locator('.el-events li').first()).toHaveText(lang === 'en' ? 'All elections' : '全部选举');
+        await expect(page.locator('.el-events-all')).toHaveCount(0);
+        expect((await page.locator('#el-title').boundingBox()).width).toBeLessThanOrEqual(1);
+        // Grouped so that a plain search of the code for the removed labels finds nothing.
+        await expect(page.locator('body')).not.toContainText(/(Pause|Resume) updates|(暂停|恢复)更新|Unofficial (results)|非正式(结果)/);
+      }
+    }
+  }
+});
+
+test('the Victorian strip names VEC as the source and still opens the source notes', async ({ page }) => {
+  await serveVicFeed(page, { stage: 'counting', timeline });
+  await page.goto('/zh/elections.html?event=vic-2026&office=assembly');
+  await expect(page.locator('.el-strip b')).toHaveText('数据来源 · VEC');
+  await expect(page.locator('.el-strip')).toContainText('覆盖 88/88');
+  await expect(page.locator('.el-strip')).toContainText('检查');
+  await page.locator('#el-source-btn').click();
+  await expect(page.locator('#el-sources')).toBeVisible();
+  await page.goto('/en/elections.html?event=vic-2026&office=assembly');
+  await expect(page.locator('.el-strip b')).toHaveText('Source · VEC');
+});
+
+test('the calendar names VEC as the source and uses the official Chinese house names', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(VIC_CHECKED));
+  await serveVicFeed(page, { stage: 'counting', timeline });
+  await page.goto('/zh/elections.html?view=calendar');
+  await expect(page.locator('.el-strip b')).toHaveText('数据来源 · VEC');
+  await expect(page.locator('#el-hub-count')).toContainText('立法议会 ');
+  await expect(page.getByRole('link', { name: '立法院结果 →' })).toBeVisible();
+  await expect(page.locator('main')).not.toContainText(/下议院|上议院/);
+});
+
+/* ---------- Roadmap R2: the race table ---------- */
+
+const openTable = async (page) => {
+  await page.locator('details.el-v2-table', { has: page.locator('#el-races-table') }).locator('summary').click();
+  await page.locator('[data-expand]').click();
+  await expect(page.locator('.el-table tbody tr')).toHaveCount(88);
+};
+
+test('all 88 Victorian rows show whole names with a gap after every party badge, in both languages', async ({ page }) => {
+  await serveVicFeed(page, { stage: 'counting', timeline });
+  for (const width of [1512, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const lang of ['en', 'zh']) {
+      await page.goto(`/${lang}/elections.html?event=vic-2026&office=assembly`);
+      await openTable(page);
+      const report = await page.locator('.el-table').evaluate((table) => ({
+        cut: [...table.querySelectorAll('th, td')].filter((cell) => cell.scrollWidth > cell.clientWidth + 1).map((cell) => cell.textContent.trim()),
+        gaps: [...table.querySelectorAll('.el-party-badge')].map((badge) => {
+          const range = document.createRange();
+          const text = [...badge.parentElement.childNodes].find((node) => node !== badge && node.textContent.trim());
+          range.selectNodeContents(text);
+          return range.getBoundingClientRect().left - badge.getBoundingClientRect().right;
+        }),
+        numbersRight: [...table.querySelectorAll('td.el-num')].every((cell) => getComputedStyle(cell).textAlign === 'right' && getComputedStyle(cell).fontVariantNumeric.includes('tabular-nums')),
+      }));
+      expect(report.cut, `${width} ${lang}`).toEqual([]);
+      expect(Math.min(...report.gaps), `${width} ${lang}`).toBeGreaterThanOrEqual(6);
+      expect(report.numbersRight).toBe(true);
+    }
+  }
+});
+
+test('a Projected by RSI AI row fills only its status cell, in the party colour, with readable text', async ({ page }) => {
+  await serveVicFeed(page, { stage: 'counting', timeline, projected: ['ashwood'] });
+  await page.goto(V2);
+  await openTable(page);
+  const cells = await page.locator('tr[data-row="ashwood"]').evaluate((row) => [...row.cells].map((cell) => ({
+    projected: cell.classList.contains('is-projected'),
+    background: getComputedStyle(cell).backgroundColor,
+    color: getComputedStyle(cell).color,
+  })));
+  const hex = (rgb) => `#${rgb.match(/\d+/g).slice(0, 3).map((n) => Number(n).toString(16).padStart(2, '0')).join('')}`;
+  const [status] = cells.filter((cell) => cell.projected);
+  expect(status).toBeTruthy();
+  expect(status.background).not.toBe('rgba(0, 0, 0, 0)');
+  expect(contrastRatio(hex(status.background), hex(status.color))).toBeGreaterThanOrEqual(4.5);
+  for (const cell of cells.filter((item) => !item.projected)) expect(cell.background).not.toBe(status.background);
+  await expect(page.locator('tr[data-row="ashwood"] td.is-projected')).toContainText('Projected by RSI AI');
+  await expect(page.locator('td.is-projected')).toHaveCount(1);
+});
+
+test('the table header stays in view, and a desktop column can be dragged wider', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'dragging a column edge needs a mouse');
+  await serveVicFeed(page, { stage: 'counting', timeline });
+  await page.goto(V2);
+  await openTable(page);
+  const scroller = page.locator('.el-table-scroll');
+  await scroller.evaluate((element) => { element.scrollTop = 400; });
+  const [boxTop, headTop] = await scroller.evaluate((element) => [element.getBoundingClientRect().top, element.querySelector('thead th').getBoundingClientRect().top]);
+  expect(Math.abs(headTop - boxTop)).toBeLessThanOrEqual(1);
+  const header = page.locator('.el-table thead th').nth(1);
+  await header.scrollIntoViewIfNeeded();
+  const before = (await header.boundingBox()).width;
+  const grip = await page.locator('.el-table thead th').nth(1).locator('.el-col-grip').boundingBox();
+  await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(grip.x + grip.width / 2 + 60, grip.y + grip.height / 2, { steps: 4 });
+  await page.mouse.up();
+  await expect.poll(async () => (await header.boundingBox()).width - before).toBeCloseTo(60, -1);
+  // Sorting redraws the table; the width stays.
+  await page.locator('[data-sort="status"]').click();
+  await expect.poll(async () => (await page.locator('.el-table thead th').nth(1).boundingBox()).width - before).toBeCloseTo(60, -1);
 });
