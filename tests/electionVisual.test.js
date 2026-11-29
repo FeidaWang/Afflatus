@@ -62,6 +62,28 @@ describe('visualRows', () => {
   });
 });
 
+describe('RSI AI projections', () => {
+  const projection = { version: 'vic-assembly-scenarios-v1', status: 'projected', reason: 'stable-pair', candidateId: 'a', stressMargin: 2380, decidedAt: '2026-11-29T04:25:00.000Z' };
+  const projectedSnapshot = { ...snapshot, races: [race({ projection })] };
+  const rowOf = (snap, pointer = null) => visualRows(seats, snap, seatStates(snap, pointer), {}, pointer)[0];
+
+  it('只有在计票中的预测席位带上 projected，领先方仍取 seatStates', () => {
+    const row = rowOf(projectedSnapshot);
+    expect(row).toMatchObject({ status: 'leading', party: 'coalition', projected: { name: 'a' } });
+    expect(shadeFill(row, 'result', PARTIES.au)).toEqual({ fill: PARTIES.au.find((p) => p.id === 'coalition').color, ring: false, projected: true });
+    expect(shadeFill(row, 'labor', PARTIES.au).projected).toBeUndefined();
+  });
+
+  it('待定、撤回、已宣布或数据过期时不显示预测', () => {
+    expect(rowOf({ ...snapshot, races: [race({ projection: { ...projection, status: 'pending' } })] }).projected).toBeNull();
+    expect(rowOf({ ...snapshot, races: [race({ projection: { ...projection, status: 'withdrawn' } })] }).projected).toBeNull();
+    const declared = { ...snapshot, races: [race({ projection, decision: { status: 'certified', candidateIds: ['a'], authority: 'VEC', evidenceUrl: null, decidedAt: null, firstObservedAt: '2026-12-01T00:00:00Z' } })] };
+    expect(rowOf(declared)).toMatchObject({ status: 'final', projected: null });
+    const delayed = { sources: [{ sourceId: 'vec-2026', status: 'delayed', feeds: [] }] };
+    expect(rowOf(projectedSnapshot, delayed).projected).toBeNull();
+  });
+});
+
 describe('shadeFill', () => {
   const lead = { status: 'leading', party: 'coalition', leadPct: 55, laborDelta: -10, primary: {}, tcp: null };
   const noLabor = { ...lead, laborDelta: null };

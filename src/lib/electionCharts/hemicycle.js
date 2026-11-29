@@ -62,7 +62,7 @@ export function hemicycleSvg(rows, { parties, majority, lang, width = 720 }) {
 
   const marks = ordered.map((row, i) => {
     const { x, y } = places[i];
-    const { fill, ring } = shadeFill(row, 'lead', parties);
+    const { fill, ring, projected } = shadeFill(row, 'lead', parties);
     const announced = row.status === 'called' || row.status === 'final';
     const party = partyOf(parties, row.party);
     const tag = party?.tag ? esc(pick(lang, party.tag.en, party.tag.zh)) : '';
@@ -70,6 +70,7 @@ export function hemicycleSvg(rows, { parties, majority, lang, width = 720 }) {
       + `<circle cx="${num(x)}" cy="${num(y)}" r="${MARK_R}" fill="${fill}"${ring ? ' stroke="#1A1A1A" stroke-opacity="0.55" stroke-width="1"' : ''}/>`
       + (tag ? `<text x="${num(x)}" y="${num(y + tagSize / 3)}" text-anchor="middle" font-size="${tagSize}" font-weight="700" fill="${inkFor(fill)}">${tag}</text>` : '')
       + (announced ? `<circle cx="${num(x + 9)}" cy="${num(y - 9)}" r="3" fill="#1A1A1A"/>` : '')
+      + (projected ? `<circle class="el-v2-proj-dot" cx="${num(x + 9)}" cy="${num(y - 9)}" r="3" fill="#FAF8F4" stroke="#1A1A1A" stroke-width="1.2"/>` : '')
       + '</g>';
   }).join('');
 

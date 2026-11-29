@@ -893,7 +893,8 @@ test.describe('Elections feed', () => {
 
   test('live swing shows prior shares, fixed weights and a comparable 2CP without overflowing the page', async ({ page }) => {
     await serveOfficial(page, { stage: 1, swing: true });
-    await page.goto(console_('event=vic-2026&office=assembly&race=albert-park'));
+    // With the 2022 comparison the chart layout is the default; this checks the earlier layout's tables.
+    await page.goto(console_('event=vic-2026&office=assembly&race=albert-park&layout=classic'));
     const statewide = page.getByRole('table', { name: 'Statewide first preferences' });
     await expect(statewide.getByRole('columnheader', { name: 'Fixed weights (pp)' })).toBeVisible();
     const tcp = page.getByRole('table', { name: 'Same-pair 2CP swing' });

@@ -91,7 +91,7 @@ function ramp() {
 }
 
 function shadesHtml() {
-  return `<div class="el-seg el-v2-shade-seg" role="group" aria-label="${T('Shade the maps by', '地图着色方式')}">${SHADES.map((shade) => `<button type="button" data-shade="${shade}" aria-pressed="${shade === ctx.state.shade}">${shadeName(shade)}</button>`).join('')}</div>${ramp()}${ctx.state.shade === 'result' ? `<span class="el-v2-ring-key">${T('dark outline = declared', '深色描边 = 已宣布')}</span>` : ''}`;
+  return `<div class="el-seg el-v2-shade-seg" role="group" aria-label="${T('Shade the maps by', '地图着色方式')}">${SHADES.map((shade) => `<button type="button" data-shade="${shade}" aria-pressed="${shade === ctx.state.shade}">${shadeName(shade)}</button>`).join('')}</div>${ramp()}${ctx.state.shade === 'result' ? `<span class="el-v2-ring-key">${T('dark outline = declared · dashed = Projected by RSI AI', '深色描边 = 已宣布 · 虚线 = Projected by RSI AI')}</span>` : ''}`;
 }
 
 function chipsHtml() {
@@ -129,6 +129,7 @@ function cardHtml(row) {
   const sub = [
     ...(seat?.group ? [esc(seat.group)] : []),
     ...(total ? [T(`${reported}/${total} places reported`, `已报 ${reported}/${total} 投票站`)] : []),
+    ...(row.projected ? [`Projected by RSI AI · ${esc(row.projected.name)}`] : []),
     `2022 ${row.prior.winner ? partyName(row.prior.winner) : '—'} → ${leads(row) ? partyName(row.party) : T('No lead', '未领先')}`,
   ].join(' · ');
   const tcp = row.tcp
@@ -211,7 +212,7 @@ export function renderVisual(next) {
     <div class="el-v2-head">
       <section class="el-panel el-v2-hemi-panel">
         ${slot('status')}
-        ${cap(T(`${ctx.rows.length} seats · ahead on current count`, `${ctx.rows.length} 席 · 按当前计票领先`), T('paler = closer · dot = declared', '颜色越浅越胶着 · 圆点 = 已宣布'))}
+        ${cap(T(`${ctx.rows.length} seats · ahead on current count`, `${ctx.rows.length} 席 · 按当前计票领先`), T('paler = closer · ● declared · ○ Projected by RSI AI', '颜色越浅越胶着 · ● 已宣布 · ○ Projected by RSI AI'))}
         ${slot('hemi')}
         ${slot('chips')}
       </section>

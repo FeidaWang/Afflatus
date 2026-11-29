@@ -13,6 +13,13 @@ import { geographyAreas, geographyFor } from './electionGeography.js';
 const FIXED = Object.freeze({ displayMode: 'preview', snapshotId: null });
 const HUB = Object.freeze({ event: null, office: null, raceId: null, geographyView: 'schematic', geographyArea: null, layout: null, shade: 'result', ...FIXED });
 const SHADES = ['result', 'labor', 'onenation'];
+// The chart layout is the default for Victoria 2026, the only event whose snapshots carry a 2022
+// comparison; layout=classic keeps the earlier layout there. Elsewhere it shows only for layout=v2.
+const CHART_DEFAULT = new Set(['vic-2026']);
+const layoutFor = (eventId, layout) => {
+  if (!CHART_DEFAULT.has(eventId)) return layout === 'v2' ? 'v2' : null;
+  return layout === 'classic' ? 'classic' : 'v2';
+};
 
 const isRace = (eventId, officeId, raceId) => (
   seatCatalogue(eventId, officeId).some((seat) => seat.seatId === raceId)
@@ -32,7 +39,7 @@ export function withEvent(eventId, officeId = null, raceId = null, { view = null
     raceId: isRace(event.id, office.id, raceId) ? raceId : null,
     geographyView,
     geographyArea: known ? area : null,
-    layout: layout === 'v2' ? 'v2' : null,
+    layout: layoutFor(event.id, layout),
     shade: SHADES.includes(shade) ? shade : 'result',
   };
 }
@@ -62,10 +69,9 @@ export function serializeState(state) {
   if (state.raceId) params.set('race', state.raceId);
   if (state.geographyArea) params.set('area', state.geographyArea);
   if (state.geographyView === 'schematic' && geographyFor(state.event, state.office)) params.set('geo', 'blocks');
-  if (state.layout === 'v2') {
-    params.set('layout', 'v2');
-    if (state.shade !== 'result') params.set('shade', state.shade);
-  }
+  if (state.layout === 'v2' && !CHART_DEFAULT.has(state.event)) params.set('layout', 'v2');
+  if (state.layout === 'classic') params.set('layout', 'classic');
+  if (state.layout === 'v2' && state.shade !== 'result') params.set('shade', state.shade);
   return `?${params}`;
 }
 

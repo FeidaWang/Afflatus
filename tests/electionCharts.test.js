@@ -178,6 +178,39 @@ describe('seat marks name the seat, its leader, status and share', () => {
   });
 });
 
+describe('RSI AI projections show in every seat chart, apart from declarations', () => {
+  const map = JSON.parse(readFileSync('public/assets/elections/maps/2026-11-04/vic-assembly.json', 'utf8'));
+  const rows = rows88.map((row) => (row.seatId === 'ashwood' ? { ...row, projected: { name: 'A. Candidate' } } : row.seatId === 'albert-park' ? { ...row, status: 'called' } : row));
+  const colour = PARTIES.au.find((item) => item.id === byId.ashwood.party).color;
+  const charts = {
+    strip: () => seatStripSvg(rows, opts),
+    scatter: () => scatterSvg(rows, opts),
+    atlas: () => atlasSvg(map, rows, { ...opts, shade: 'result', label: 'Map', box: atlasBoxes(map, rows).state }),
+    equal: () => equalSeatsSvg(VIC_EQUAL_SEATS.layout, rows, { ...opts, shade: 'result', r: EQUAL_SIZE.r }),
+  };
+  it.each(Object.keys(charts))('%s', (name) => {
+    const doc = parse(charts[name]());
+    const mark = doc.querySelector('.el-v2-mark[data-seat="ashwood"]');
+    expect(mark.getAttribute('class')).toBe('el-v2-mark is-projected');
+    expect(mark.getAttribute('aria-label')).toContain('Projected by RSI AI');
+    expect(doc.querySelectorAll('.is-projected')).toHaveLength(1);
+    expect(doc.querySelector('.el-v2-mark[data-seat="albert-park"]').getAttribute('class')).toBe('el-v2-mark is-declared');
+    if (name !== 'strip') expect(mark.getAttribute('fill')).toBe(colour);
+  });
+  it('hemicycle: full colour and a hollow dot, the solid dot stays for declared seats', () => {
+    const doc = parse(hemicycleSvg(rows, opts));
+    const mark = doc.querySelector('.el-v2-mark[data-seat="ashwood"]');
+    expect(mark.querySelector('circle').getAttribute('fill')).toBe(colour);
+    expect(mark.querySelectorAll('.el-v2-proj-dot')).toHaveLength(1);
+    expect(doc.querySelectorAll('.el-v2-proj-dot')).toHaveLength(1);
+    expect(mark.getAttribute('aria-label')).toContain('Projected by RSI AI');
+  });
+  it('shading by swing or One Nation ignores projections', () => {
+    const doc = parse(atlasSvg(map, rows, { ...opts, shade: 'labor', label: 'Map', box: atlasBoxes(map, rows).state }));
+    expect(doc.querySelectorAll('.is-projected')).toHaveLength(0);
+  });
+});
+
 describe('atlas and equal-size seat map', () => {
   const map = JSON.parse(readFileSync('public/assets/elections/maps/2026-11-04/vic-assembly.json', 'utf8'));
   const aopts = { ...opts, label: 'Map' };

@@ -27,11 +27,29 @@ test('the visual layout appears and its party count matches the snapshot', async
   await expect(page.locator('.el-v2-hemi-n')).toHaveText(String(expectedTop));
 });
 
-test('without layout=v2 the page keeps the current layout', async ({ page }) => {
+test('the chart layout is the Victorian default; layout=classic keeps the current layout', async ({ page }) => {
   await serveVicFeed(page, { stage: 'counting', timeline });
   await page.goto('/en/elections.html?event=vic-2026&office=assembly');
+  await expect(page.locator('#el-v2')).toBeVisible();
+  expect(page.url()).not.toContain('layout=');
+  await page.goto('/en/elections.html?event=vic-2026&office=assembly&layout=classic');
   await expect(page.locator('#el-tally')).toBeVisible();
   await expect(page.locator('#el-v2')).toHaveCount(0);
+});
+
+test('RSI AI projections show in every chart, apart from declarations, and on the card', async ({ page }) => {
+  await serveVicFeed(page, { stage: 'counting', timeline, projected: ['ashwood'] });
+  await page.goto(V2);
+  await mapsDrawn(page);
+  await expect(page.locator('.el-v2-hemi [data-seat="ashwood"] .el-v2-proj-dot')).toHaveCount(1);
+  await expect(page.locator('.el-v2-hemi .el-v2-proj-dot')).toHaveCount(1);
+  await expect(page.locator('.el-v2-atlas [data-seat="ashwood"]').first()).toHaveClass(/is-projected/);
+  await expect(page.locator('.el-v2-equal [data-seat="ashwood"]')).toHaveClass(/is-projected/);
+  await expect(page.locator('.el-v2-strip .el-v2-mark[data-seat="ashwood"]')).toHaveClass(/is-projected/);
+  await expect(page.locator('.el-v2-scatter [data-seat="ashwood"]')).toHaveClass(/is-projected/);
+  await expect(page.locator('.el-v2-hemi [data-seat="ashwood"]')).toHaveAttribute('aria-label', /Projected by RSI AI/);
+  await page.locator('.el-v2-hemi [data-seat="ashwood"]').click();
+  await expect(page.locator('#el-v2')).toContainText('Projected by RSI AI · ');
 });
 
 test('switching to the Council returns to the current layout and keeps layout in the URL', async ({ page }) => {
@@ -41,7 +59,7 @@ test('switching to the Council returns to the current layout and keeps layout in
   await page.getByRole('button', { name: 'Council' }).click();
   await expect(page.locator('#el-v2')).toHaveCount(0);
   await expect(page.locator('#el-tally')).toBeVisible();
-  expect(page.url()).toContain('layout=v2');
+  expect(page.url()).not.toContain('layout=');
   // The chart layout's listeners left with it.
   const silenced = await page.evaluate(() => {
     const event = new ErrorEvent('error', { message: 'ResizeObserver loop completed with undelivered notifications.', cancelable: true });
@@ -195,7 +213,7 @@ test('results arriving do not push the visual layout down; the old layout has no
   release();
   await expect(page.locator('#el-v2')).toBeVisible();
   expect(await top()).toBe(before);
-  await page.goto('/en/elections.html?event=vic-2026&office=assembly');
+  await page.goto('/en/elections.html?event=vic-2026&office=assembly&layout=classic');
   await expect(page.locator('#el-tally')).toBeVisible();
   await expect(page.locator('body')).not.toHaveAttribute('data-layout');
 });
@@ -210,7 +228,7 @@ test('a declared seat is drawn with its ring and marker', async ({ page }) => {
   await expect(page.locator('.el-v2-equal [data-seat="albert-park"]')).toHaveClass(/is-declared/);
   await expect(page.locator('.el-v2-strip .el-v2-mark[data-seat="albert-park"]')).toHaveClass(/is-declared/);
   await expect(page.locator('.el-v2-scatter [data-seat="albert-park"]')).toHaveClass(/is-declared/);
-  await expect(page.locator('.el-v2-ring-key')).toHaveText('dark outline = declared');
+  await expect(page.locator('.el-v2-ring-key')).toHaveText('dark outline = declared · dashed = Projected by RSI AI');
   // A seat that is only leading has neither.
   await expect(page.locator('.el-v2-hemi [data-seat="ashwood"] circle')).toHaveCount(1);
   await expect(page.locator('.el-v2-atlas [data-seat="ashwood"]').first()).not.toHaveClass(/is-declared/);
