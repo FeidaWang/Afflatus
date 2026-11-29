@@ -163,6 +163,8 @@ a.el-btn:not(.el-btn-o){color:var(--el-bg)}
 .el-hub-office .el-mini-chamber{inline-size:100%;max-block-size:150px}
 .el-hub-office h4{margin-block-end:6px;font:700 13px/1.3 var(--el-mono);text-transform:uppercase;letter-spacing:.04em;color:var(--el-muted)}
 .el-hub-parties{display:flex;flex-wrap:wrap;gap:6px 16px;margin-block-end:6px}
+/* The frame drawn while the count is read keeps one row for the parties, so filling it barely moves the page. */
+.el-hub-office.is-loading .el-hub-parties{min-block-size:22px}
 .el-hub-parties li{display:inline-flex;align-items:center;gap:6px;font-size:14px;font-weight:600}
 .el-hub-parties b{font:800 22px/1 var(--el-sans);font-variant-numeric:tabular-nums;letter-spacing:-.02em}
 .el-hub-offices-result{display:grid;gap:16px}

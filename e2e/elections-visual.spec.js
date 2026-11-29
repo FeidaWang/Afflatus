@@ -362,6 +362,7 @@ test('the Victorian strip names VEC as the source and still opens the source not
 test('the calendar names VEC as the source and uses the official Chinese house names', async ({ page }) => {
   await page.clock.setFixedTime(new Date(VIC_CHECKED));
   await serveVicFeed(page, { stage: 'counting', timeline });
+  await page.route('https://civicapi.org/**', (route) => route.abort());
   await page.goto('/zh/elections.html?view=calendar');
   await expect(page.locator('.el-strip b')).toHaveText('数据来源 · VEC');
   await expect(page.locator('#el-hub-count')).toContainText('立法议会 ');
@@ -446,6 +447,7 @@ test('the table header stays in view, and a desktop column can be dragged wider'
 test('the calendar header is one row too, and the party counts sit in two even columns on a phone', async ({ page }) => {
   await page.clock.setFixedTime(new Date(VIC_CHECKED));
   await serveVicFeed(page, { stage: 'counting', timeline });
+  await page.route('https://civicapi.org/**', (route) => route.abort());
   for (const width of [1512, 390]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto('/zh/elections.html?view=calendar');
