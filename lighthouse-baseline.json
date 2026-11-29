@@ -175,7 +175,7 @@
   ],
   "dataRoutes": {
     "recordedAt": "2026-11-29",
-    "methodology": "Recorded by hand, not gated in CI: these pages need election data, and the static dist server used by lighthouserc.cjs has no feed (without one the layout=v2 page renders exactly like the old one). Lighthouse 12.6.1 CLI, default mobile simulation, performance only, Google Analytics blocked, same Chrome flags as lighthouserc.cjs; three runs per route, interleaved, medians recorded. Built dist served on 127.0.0.1 with gzip (as the lhci static server does) plus the e2e Victorian fixture feed from e2e/helpers/vicFeed.js at stage counting (88 of 88 seats counted, none declared; pointer times set to the request time so the page reads it as current) and its two-entry timeline.json. Both pages showed live data: the old layout its tally (Coalition 59); layout=v2 the hemicycle (59), every chart and the timeline. On both, CLS comes from the shared page header and console strip growing when data arrives, not from the charts.",
+    "methodology": "Recorded by hand, not gated in CI: these pages need election data, and the static dist server used by lighthouserc.cjs has no feed (without one the layout=v2 page renders exactly like the old one). Lighthouse 12.6.1 CLI, default mobile simulation, performance only, Google Analytics blocked, same Chrome flags as lighthouserc.cjs; three runs per route, interleaved, medians recorded. Built dist served on 127.0.0.1 with gzip (as the lhci static server does) plus the e2e Victorian fixture feed from e2e/helpers/vicFeed.js at stage counting (88 of 88 seats counted, none declared; pointer times set to the request time so the page reads it as current) and its two-entry timeline.json. Both pages showed live data: the old layout its tally (Coalition 59); layout=v2 the hemicycle (59), every chart and the timeline. The old layout's CLS comes from the console header and strip growing when data arrives; with layout=v2 the header holds its with-data shape (body[data-layout=v2]), leaving only the command bar's first fill (0.031).",
     "routes": [
       {
         "id": "elections-vic-assembly",
@@ -192,14 +192,14 @@
       {
         "id": "elections-vic-assembly-v2",
         "path": "/en/elections.html?event=vic-2026&office=assembly&layout=v2",
-        "performanceScore": 0.88,
+        "performanceScore": 0.91,
         "lcpMs": 3318,
         "tbtMs": 0,
-        "cls": 0.112,
-        "clsBudgetBase": 0.112,
+        "cls": 0.031,
+        "clsBudgetBase": 0.031,
         "speedIndexMs": 1802,
-        "scriptBytes": 98144,
-        "totalBytes": 357712
+        "scriptBytes": 98180,
+        "totalBytes": 357976
       }
     ]
   }

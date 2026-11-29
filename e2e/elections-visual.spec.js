@@ -121,6 +121,25 @@ test('only the ResizeObserver loop report is silenced; other page errors still s
   await expect.poll(() => errors).toEqual(['a real failure']);
 });
 
+test('results arriving do not push the visual layout down; the old layout has no hold', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await serveVicFeed(page, { stage: 'counting', timeline });
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  await page.route('**/elections-feed/vic-2026/latest.json', async (route) => { await gate; await route.fallback(); });
+  await page.goto(V2);
+  await expect(page.locator('#el-hero-controls')).not.toBeEmpty();
+  await expect(page.locator('body')).toHaveAttribute('data-layout', 'v2');
+  const top = () => page.locator('#el-view').evaluate((element) => Math.round(element.getBoundingClientRect().top));
+  const before = await top();
+  release();
+  await expect(page.locator('#el-v2')).toBeVisible();
+  expect(await top()).toBe(before);
+  await page.goto('/en/elections.html?event=vic-2026&office=assembly');
+  await expect(page.locator('#el-tally')).toBeVisible();
+  await expect(page.locator('body')).not.toHaveAttribute('data-layout');
+});
+
 test('a declared seat is drawn with its ring and marker', async ({ page }) => {
   await serveVicFeed(page, { stage: 'declared', timeline });
   await page.goto(V2);

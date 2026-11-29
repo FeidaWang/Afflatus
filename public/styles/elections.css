@@ -770,3 +770,15 @@ a.el-btn:not(.el-btn-o){color:var(--el-bg)}
 @media (prefers-reduced-motion:reduce){
   .el-v2-mark{transition:none}
 }
+/* layout=v2: the console header holds the shape it has once results arrive, so their arrival does not
+   push the charts down. body[data-layout] is set only for layout=v2 (holdVisualHeader in elections.js). */
+@media (min-width:641px){
+  body[data-view="console"][data-layout="v2"] .el-command-end{flex-basis:100%;justify-content:flex-end}
+}
+@media (min-width:641px) and (max-width:1023px){
+  body[data-view="console"][data-layout="v2"] .el-command-end{flex-direction:column;align-items:flex-end}
+}
+@media (max-width:640px){
+  /* Two lines of meta under the flag: what "Coverage, Checked, time, Sources" needs on a phone. */
+  body[data-view="console"][data-layout="v2"] .el-strip-meta{flex-basis:100%;min-block-size:58px}
+}

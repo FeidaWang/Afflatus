@@ -242,6 +242,7 @@ function syncFeedButton() {
 
 function renderConsole(now) {
   if (state.layout === 'v2') loadVisual();
+  holdVisualHeader();
   const event = eventById(state.event);
   const office = officeById(event, state.office);
   const seats = seatCatalogue(event.id, office.id);
@@ -332,6 +333,14 @@ function renderConsole(now) {
 /* ---------- Chart layout (?layout=v2) ---------- */
 
 const wantVisual = () => visualModule !== false && visualEnabled(state, shown?.snapshot);
+
+// With layout=v2 the console header keeps the shape it has with results (elections.css), so their
+// arrival does not push the page down. Once a snapshot rules the chart layout out, the header is the
+// usual one. Without layout=v2 the attribute is never set.
+function holdVisualHeader() {
+  if (state.layout === 'v2' && (!hasShownForOffice() || wantVisual())) document.body.dataset.layout = 'v2';
+  else delete document.body.dataset.layout;
+}
 
 // Once the module arrives (or fails), the console is drawn again if the layout on the page is not the one due.
 function loadVisual() {
@@ -1507,6 +1516,7 @@ function refreshFeedStatus() {
 function refreshResults() {
   stopTimelineSweep(true);
   const visual = wantVisual();
+  holdVisualHeader();
   if (visual && !visualModule) return; // loadVisual draws the chart layout when it arrives
   if (visual !== Boolean($('el-v2'))) {
     renderConsole(new Date());
