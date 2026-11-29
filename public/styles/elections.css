@@ -786,6 +786,10 @@ a.el-btn:not(.el-btn-o){color:var(--el-bg)}
 .el-v2-pv-bars i:first-child{block-size:4px;background:var(--el-unknown)}
 .el-v2-pv em{font-style:normal;font-family:var(--el-mono);font-variant-numeric:tabular-nums}
 .el-v2-card .el-kv{margin-block-start:14px}
+.el-v2-region-seats{display:flex;gap:2px;block-size:26px;margin-block:8px 4px}
+.el-v2-region-seats span{display:flex;align-items:center;min-inline-size:0;padding-inline:7px;border-radius:3px;background:var(--el-cell-fill);color:var(--el-cell-ink);font:700 12px/1 var(--el-mono);white-space:nowrap;overflow:hidden}
+.el-v2-region-seats .is-open{background:var(--el-unknown);color:var(--el-ink)}
+.el-v2-order-note{max-inline-size:72ch}
 .el-v2-card .el-drawer-flag{margin-block-start:12px}
 
 .el-v2-table{margin-block-start:10px}
@@ -813,6 +817,7 @@ a.el-btn:not(.el-btn-o){color:var(--el-bg)}
   .el-v2-shades{order:2}
   .el-v2-atlas-row{order:3}
   .el-v2-strip-row{order:4}
+  .el-v2-regions{order:4}
   .el-v2-votes{order:5}
   .el-v2-compare{order:6}
   .el-v2-replay-row{order:7}

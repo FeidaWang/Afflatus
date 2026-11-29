@@ -75,15 +75,23 @@ export function serializeState(state) {
   return `?${params}`;
 }
 
-/** Whether the chart layout could ever show here: layout=v2 and an office whose every seat is a single-member district. */
+// The Victorian Council is drawn region by region (8 regions of 5 seats). Other multi-member houses keep the
+// current layout.
+const BY_REGION = new Set(['vic-2026/council']);
+/** Whether the chart layout draws this office region by region rather than seat by seat. */
+export const visualByRegion = (state) => BY_REGION.has(`${state?.event}/${state?.office}`);
+
+/** Whether the chart layout could ever show here: layout=v2 and an office whose every seat is a single-member
+    district, or the Victorian Council. */
 export function visualPossible(state) {
   const seats = state?.layout === 'v2' && officeById(eventById(state.event), state.office) ? seatCatalogue(state.event, state.office) : [];
-  return seats.length > 0 && seats.every((seat) => !seat.placeholder && !seat.feature);
+  return seats.length > 0 && (visualByRegion(state) || seats.every((seat) => !seat.placeholder && !seat.feature));
 }
 
-/** The chart layout shows only for layout=v2, a single-seat office and a snapshot that carries its comparison. */
+/** The chart layout shows only for layout=v2, a single-seat office (or the Victorian Council) and a snapshot
+    that carries its comparison. */
 export function visualEnabled(state, snapshot) {
   if (!visualPossible(state) || !snapshot?.comparison?.offices?.[state.office]) return false;
   const races = (snapshot.races || []).filter((race) => race.office === state.office);
-  return races.length > 0 && races.every((race) => (race.positions ?? race.seatIds.length) === 1);
+  return races.length > 0 && (visualByRegion(state) || races.every((race) => (race.positions ?? race.seatIds.length) === 1));
 }

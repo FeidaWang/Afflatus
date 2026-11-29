@@ -18,7 +18,7 @@ const boxOf = (features) => {
 
 /** Whole-state and metropolitan-Melbourne view boxes. */
 export function atlasBoxes(map, rows) {
-  const metro = new Set(rows.filter((row) => String(row.areaId).includes('metropolitan')).map((row) => row.seatId));
+  const metro = new Set(rows.filter((row) => String(row.areaId).includes('metropolitan')).map((row) => row.feature ?? row.seatId));
   return {
     state: boxOf(map.features),
     metro: boxOf(map.features.filter((feature) => metro.has(feature.id))),
@@ -27,9 +27,8 @@ export function atlasBoxes(map, rows) {
 
 export function atlasSvg(map, rows, { shade, parties, lang, box, label }) {
   const { bound } = bindFeatures(map.features, rows);
-  const rowById = new Map(rows.map((row) => [row.seatId, row]));
-  const marks = bound.map(({ feature }, i) => {
-    const row = rowById.get(feature.id);
+  // A feature is bound to its rows: one district, or one Council region keyed by its first seat.
+  const marks = bound.map(({ feature, seats: [row] }, i) => {
     const { fill, ring, projected } = shadeFill(row, shade, parties);
     const cls = `el-v2-mark${ring ? ' is-declared' : projected ? ' is-projected' : ''}${row.stale ? ' is-stale' : ''}`;
     return `<path class="${cls}" data-seat="${esc(row.seatId)}" tabindex="${i === 0 ? 0 : -1}" role="graphics-symbol" aria-label="${esc(seatLabel(row, parties, lang))}" d="${esc(feature.d)}" fill="${fill}"/>`;

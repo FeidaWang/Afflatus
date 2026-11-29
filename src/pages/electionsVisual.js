@@ -1,5 +1,6 @@
 /* ============================================================
-   Chart-first layout for a single-member house (behind ?layout=v2).
+   Chart-first layout for a single-member house, and for the Victorian Council
+   region by region (ctx.byRegion: 8 regions of 5 seats, see regionRows()).
    DOM glue only: the chart modules draw, elections.js owns state, feed and
    replay. This file lays the charts out, repaints them in place, links every
    chart to the same seat and moves the keyboard between seats. Who leads comes
@@ -20,7 +21,7 @@ import { NEUTRAL, esc, num } from '../lib/electionCharts/shared.js';
 import { timelineMoment, timelineSvg } from '../lib/electionCharts/timelineChart.js';
 import { VIC_EQUAL_SEATS } from '../config/vicEqualSeats.generated.js';
 
-export { VIC_2022_WINNERS, visualRows } from '../lib/electionVisual.js';
+export { VIC_2022_WINNERS, regionRows, regionSeatRows, visualRows } from '../lib/electionVisual.js';
 
 const SHADES = ['result', 'labor', 'onenation'];
 const ORDERED = new Set(['el-v2-hemi', 'el-v2-strip']);
@@ -82,6 +83,7 @@ function topParty() {
 
 function ramp() {
   const shade = ctx.state.shade;
+  if (shade === 'result' && ctx.byRegion) return `<span class="el-v2-ring-key">${T('colour = each region’s first-preference leader', '填色 = 各大区第一优先票领先者')}</span>`;
   const fill = (row) => shadeFill({ status: 'leading', primary: {}, laborDelta: null, ...row }, shade, ctx.parties).fill;
   const [lo, hi, from, to] = shade === 'labor'
     ? ['0', T('−36 pts', '−36 点'), fill({ laborDelta: 0 }), fill({ laborDelta: -36 })]
@@ -92,13 +94,16 @@ function ramp() {
 }
 
 function shadesHtml() {
-  return `<div class="el-seg el-v2-shade-seg" role="group" aria-label="${T('Shade the maps by', '地图着色方式')}">${SHADES.map((shade) => `<button type="button" data-shade="${shade}" aria-pressed="${shade === ctx.state.shade}">${shadeName(shade)}</button>`).join('')}</div>${ramp()}${ctx.state.shade === 'result' ? `<span class="el-v2-ring-key">${T('dark outline = declared · dashed = Projected by RSI AI', '深色描边 = 已宣布 · 虚线 = Projected by RSI AI')}</span>` : ''}`;
+  return `<div class="el-seg el-v2-shade-seg" role="group" aria-label="${T('Shade the maps by', '地图着色方式')}">${SHADES.map((shade) => `<button type="button" data-shade="${shade}" aria-pressed="${shade === ctx.state.shade}">${shadeName(shade)}</button>`).join('')}</div>${ramp()}${ctx.state.shade === 'result' && !ctx.byRegion ? `<span class="el-v2-ring-key">${T('dark outline = declared · dashed = Projected by RSI AI', '深色描边 = 已宣布 · 虚线 = Projected by RSI AI')}</span>` : ''}`;
 }
 
+// The chamber's rows: one per seat. For the Council these are regionSeatRows(), apart from the region rows.
+const seatRows = () => ctx.seatRows ?? ctx.rows;
+
 function chipsHtml() {
-  const tally = visualTally(ctx.rows);
+  const tally = visualTally(seatRows());
   const ids = ctx.parties.map((party) => party.id).filter((id) => tally[id]).sort((a, b) => tally[b] - tally[a]);
-  return `<ul class="el-v2-chips">${ids.map((id) => `<li data-party="${id}">${renderPartyBadge(ctx.event.family, id, 'sm')}<span>${partyName(id)}</span><b>${tally[id]}</b></li>`).join('')}${tally.none ? `<li data-party="none"><i aria-hidden="true"></i><span>${T('No lead yet', '尚无领先')}</span><b>${tally.none}</b></li>` : ''}</ul>`;
+  return `<ul class="el-v2-chips">${ids.map((id) => `<li data-party="${id}">${renderPartyBadge(ctx.event.family, id, 'sm')}<span>${partyName(id)}</span><b>${tally[id]}</b></li>`).join('')}${tally.none ? `<li data-party="none"><i aria-hidden="true"></i><span>${ctx.byRegion ? T('Not yet allocated', '尚未分配') : T('No lead yet', '尚无领先')}</span><b>${tally.none}</b></li>` : ''}</ul>`;
 }
 
 function atlasHtml() {
@@ -107,7 +112,7 @@ function atlasHtml() {
   const { boxes } = mapParts();
   const shade = shadeName(ctx.state.shade);
   const options = { shade: ctx.state.shade, parties: ctx.parties, lang: ctx.lang };
-  return `<div class="el-v2-atlas-state">${atlasSvg(ctx.map, ctx.rows, { ...options, box: boxes.state, label: T(`Map of Victoria, ${ctx.rows.length} districts shaded by ${shade}`, `维多利亚州地图，${ctx.rows.length} 个选区按「${shade}」着色`) })}</div>`
+  return `<div class="el-v2-atlas-state">${atlasSvg(ctx.map, ctx.rows, { ...options, box: boxes.state, label: ctx.byRegion ? T(`Map of Victoria, ${ctx.rows.length} regions shaded by ${shade}`, `维多利亚州地图，${ctx.rows.length} 个大区按「${shade}」着色`) : T(`Map of Victoria, ${ctx.rows.length} districts shaded by ${shade}`, `维多利亚州地图，${ctx.rows.length} 个选区按「${shade}」着色`) })}</div>`
     + `<div class="el-v2-atlas-metro">${atlasSvg(ctx.map, ctx.rows, { ...options, box: boxes.metro, label: T(`Map of Greater Melbourne shaded by ${shade}`, `大墨尔本地图，按「${shade}」着色`) })}</div>`;
 }
 
@@ -123,8 +128,45 @@ function defaultRow() {
   return close ?? ctx.rows[0] ?? null;
 }
 
+// The region's status bar: the RSI AI projection as one band per group (in its colour) and the open seats,
+// or else the first-preference leader.
+function regionStatusHtml(row) {
+  const projected = row.projectedSeats ?? [];
+  if (!projected.length) {
+    return `<p class="el-status-bar">${leads(row) ? `${T('First-preference leader', '第一优先票领先')} · ${partyName(row.party)}` : T('No lead yet', '尚无领先')}</p>`;
+  }
+  const open = row.positions - projected.reduce((total, item) => total + item.count, 0);
+  const bands = projected.map(({ party, count }) => {
+    const fill = colourOf(party);
+    return `<span style="flex-grow:${count};--el-cell-fill:${fill};--el-cell-ink:${readableInk(fill)}">${esc(partyName(party))} ${count}</span>`;
+  }).join('') + (open ? `<span class="is-open" style="flex-grow:${open}">${T(`${open} open`, `待定 ${open}`)}</span>` : '');
+  const words = projected.map(({ party, count }) => `${partyName(party)} ${count}`).join(' · ');
+  return `<p class="el-status-bar">Projected by RSI AI</p><p class="el-v2-region-seats" role="img" aria-label="${esc(`Projected by RSI AI · ${words}${open ? ` · ${T(`${open} open`, `待定 ${open}`)}` : ''}`)}">${bands}</p>`;
+}
+
+function regionCardHtml(row) {
+  const { reported, total } = row.progress;
+  const sub = [T(`${row.positions} seats`, `${row.positions} 席`), ...(total ? [T(`${reported}/${total} places reported`, `已报 ${reported}/${total} 投票站`)] : [])].join(' · ');
+  return `<h2>${esc(L(row.name))}</h2>${regionStatusHtml(row)}<p class="el-v2-card-sub">${sub}</p>${primaryBars(row)}${ctx.facts(row.seatId)}`;
+}
+
+function primaryBars(row) {
+  const ids = ctx.parties.map((party) => party.id)
+    .filter((id) => (row.primary[id] ?? 0) > 0 || (row.prior.primary[id] ?? 0) > 0)
+    .sort((a, b) => (row.primary[b] ?? 0) - (row.primary[a] ?? 0));
+  const width = (pct) => num(Math.min(100, (pct ?? 0) * 1.6));
+  return ids.length
+    ? `${cap(T('First preferences', '首选票'), T('grey 2022 · colour 2026', '灰 = 2022 · 彩 = 2026'))}<div class="el-v2-pv">${ids.map((id) => {
+      const now = row.primary[id] ?? 0;
+      const before = row.prior.primary[id] ?? 0;
+      return `<span>${partyName(id)}</span><span class="el-v2-pv-bars"><i style="inline-size:${width(before)}%"></i><i style="inline-size:${width(now)}%;background:${colourOf(id)}"></i><span class="el-sr">2022 ${before.toFixed(1)}%, 2026 ${now.toFixed(1)}%</span></span><em>${signed(now - before)}</em>`;
+    }).join('')}</div>`
+    : '';
+}
+
 function cardHtml(row) {
   if (!row) return '';
+  if (row.byRegion) return regionCardHtml(row);
   const seat = ctx.seats.find((item) => item.seatId === row.seatId);
   const { reported, total } = row.progress;
   const sub = [
@@ -138,17 +180,7 @@ function cardHtml(row) {
       return `<span style="flex-grow:${num(item.pct)};background:${colour};color:${textOn(colour)}">${item.pct.toFixed(1)}%</span>`;
     }).join('')}</div><p class="el-v2-tcp-names">${row.tcp.map((item) => `<span>${esc(item.name)}</span>`).join('')}</p>`
     : '';
-  const ids = ctx.parties.map((party) => party.id)
-    .filter((id) => (row.primary[id] ?? 0) > 0 || (row.prior.primary[id] ?? 0) > 0)
-    .sort((a, b) => (row.primary[b] ?? 0) - (row.primary[a] ?? 0));
-  const width = (pct) => num(Math.min(100, (pct ?? 0) * 1.6));
-  const primary = ids.length
-    ? `${cap(T('First preferences', '首选票'), T('grey 2022 · colour 2026', '灰 = 2022 · 彩 = 2026'))}<div class="el-v2-pv">${ids.map((id) => {
-      const now = row.primary[id] ?? 0;
-      const before = row.prior.primary[id] ?? 0;
-      return `<span>${partyName(id)}</span><span class="el-v2-pv-bars"><i style="inline-size:${width(before)}%"></i><i style="inline-size:${width(now)}%;background:${colourOf(id)}"></i><span class="el-sr">2022 ${before.toFixed(1)}%, 2026 ${now.toFixed(1)}%</span></span><em>${signed(now - before)}</em>`;
-    }).join('')}</div>`
-    : '';
+  const primary = primaryBars(row);
   // A status bar under the name; an RSI AI projection fills it with the projected party's colour.
   const fill = row.projected ? colourOf(row.party) : null;
   const statusBar = `<p class="el-status-bar${fill ? ' is-projected' : ''}"${fill ? ` style="--el-cell-fill:${fill};--el-cell-ink:${readableInk(fill)}"` : ''}>${row.projected
@@ -159,6 +191,10 @@ function cardHtml(row) {
 
 function replayHtml() {
   const entries = ctx.timeline?.entries ?? [];
+  // The Council has no replay bar: until its count history exists the regions fill in by update time (say so).
+  if (entries.length < 2 && ctx.byRegion) {
+    return `<p class="el-note el-v2-order-note">${T('The Council’s count history is not available yet, so on arrival the regions fill in by the time of their latest update, not as the count happened.', '立法院暂无计票过程记录，进入页面时各大区按最近一次更新的先后填色，不代表实际计票过程。')}</p>`;
+  }
   if (entries.length < 2) return ctx.replayBar;
   const found = entries.findIndex((entry) => entry.snapshotId === ctx.snapshot.snapshotId);
   // A snapshot the timeline lacks sits at the last entry recorded before it.
@@ -166,8 +202,8 @@ function replayHtml() {
   const index = found >= 0 ? found : entries.reduce((at, entry, i) => (Date.parse(entry.publishedAt) <= shownAt ? i : at), 0);
   const time = timelineMoment(Date.parse(entries[index].publishedAt), ctx.lang);
   return `<section class="el-panel el-v2-replay" aria-label="${T('Replay the count', '回放开票')}">
-    ${cap(T('Seats ahead through the count', '开票过程中的领先席位'), T(`${entries.length} snapshots · Melbourne time · drag to look back`, `${entries.length} 个快照 · 墨尔本时间 · 拖动回看`))}
-    ${timelineSvg(ctx.timeline, { parties: ctx.parties, lang: ctx.lang, majority: ctx.office.majority, index, width: widths.replay })}
+    ${cap(ctx.byRegion ? T('Region leaders through the count', '开票过程中各大区的第一优先票领先方') : T('Seats ahead through the count', '开票过程中的领先席位'), T(`${entries.length} snapshots · Melbourne time · drag to look back`, `${entries.length} 个快照 · 墨尔本时间 · 拖动回看`))}
+    ${timelineSvg(ctx.timeline, { parties: ctx.parties, lang: ctx.lang, majority: ctx.byRegion ? null : ctx.office.majority, total: ctx.rows.length, index, width: widths.replay })}
     <div class="el-v2-play">
       <input type="range" class="el-v2-range" min="0" max="${entries.length - 1}" value="${index}" aria-label="${T('Snapshot', '快照')}" aria-valuetext="${time}">
       <output>${time}</output>
@@ -178,7 +214,7 @@ function replayHtml() {
 
 const SLOTS = {
   status: () => ctx.status,
-  hemi: () => hemicycleSvg(ctx.rows, { parties: ctx.parties, majority: ctx.office.majority, lang: ctx.lang, width: widths.hemi, eventId: ctx.event.id, officeId: ctx.office.id }),
+  hemi: () => hemicycleSvg(seatRows(), { parties: ctx.parties, majority: ctx.office.majority, lang: ctx.lang, width: widths.hemi, eventId: ctx.event.id, officeId: ctx.office.id, emptyNote: ctx.byRegion ? T('Seats not allocated yet', '席位尚未分配') : null }),
   chips: chipsHtml,
   flow: () => seatFlowSvg(ctx.rows, { parties: ctx.parties, lang: ctx.lang, width: widths.flow }),
   shades: shadesHtml,
@@ -207,10 +243,47 @@ function searchHtml() {
     </div>`;
 }
 
+// The Council: the chamber (coloured only by RSI AI projections) beside the statewide first preferences, the
+// map and region card, the region table and the count history.
+function regionHtml(geography) {
+  return `<div class="el-v2 is-region" id="el-v2">
+    <div class="el-v2-head">
+      <section class="el-panel el-v2-hemi-panel">
+        ${slot('status')}
+        ${cap(T(`${ctx.office.seats} seats · ${ctx.rows.length} regions of ${ctx.rows[0]?.positions ?? 5}`, `${ctx.office.seats} 席 · ${ctx.rows.length} 个大区各 ${ctx.rows[0]?.positions ?? 5} 席`), T('grey = not allocated by VEC yet · ○ Projected by RSI AI', '灰 = VEC 尚未按席位分配 · ○ Projected by RSI AI'))}
+        ${slot('hemi')}
+        ${slot('chips')}
+      </section>
+      <section class="el-panel el-v2-flow-panel el-v2-votes">
+        ${cap(T('First-preference vote', '首选票得票率'), T('○ 2022  ● 2026 counted · change in points', '○ 2022  ● 2026 已计 · 变化（百分点）'))}
+        ${slot('dumb')}
+        <details class="el-v2-table"><summary>${T('View as table', '以表格查看')}</summary>${slot('primary')}</details>
+      </section>
+    </div>
+    ${slot('shades', 'div', ' class="el-v2-shades"')}
+    <div class="el-v2-atlas-row">
+      <section class="el-panel el-v2-maps-panel">
+        ${cap(T('Victoria', '维多利亚州'), T('Greater Melbourne', '大墨尔本'))}
+        ${searchHtml()}
+        ${slot('atlas', 'div', ' class="el-v2-maps"')}
+        ${geography ? `<p class="el-v2-credit">${L(geography.credit)}</p>` : ''}
+      </section>
+      ${slot('card', 'section', ` class="el-panel el-v2-card" id="el-v2-card" aria-label="${T('Region details', '大区详情')}"`)}
+      <aside class="el-panel el-drawer" id="el-drawer" aria-label="${T('Race details', '比赛详情')}" hidden></aside>
+    </div>
+    <section class="el-panel el-v2-regions">
+      ${cap(T('Every region', '全部大区'))}
+      <div id="el-races-table"></div>
+    </section>
+    ${slot('replay', 'div', ' class="el-v2-replay-row"')}
+  </div>`;
+}
+
 export function renderVisual(next) {
   ctx = next;
   preview = null;
   const geography = geographyFor(ctx.event.id, ctx.office.id);
+  if (ctx.byRegion) return regionHtml(geography);
   const html = `<div class="el-v2" id="el-v2">
     <div class="el-v2-head">
       <section class="el-panel el-v2-hemi-panel">
@@ -377,6 +450,11 @@ let intro = null;
 
 const INTRO_MARKS = '[data-v2-slot="hemi"] .el-v2-mark, [data-v2-slot="atlas"] [data-seat], [data-v2-slot="equal"] [data-seat]';
 const INTRO_TEXT = '.el-v2-hemi-n, .el-v2-chips b, .el-v2-play output';
+// The Council's chamber shows projections, not the region leaders the fill-in steps through, so only its map fills.
+const REGION_MARKS = '[data-v2-slot="atlas"] [data-seat]';
+const REGION_TEXT = '.el-v2-play output';
+const introMarks = () => (ctx.byRegion ? REGION_MARKS : INTRO_MARKS);
+const introText = () => (ctx.byRegion ? REGION_TEXT : INTRO_TEXT);
 const introTarget = (mark) => (mark.matches('g') ? mark.querySelector('circle') : mark);
 
 // What the latest count shows, so ending the fill-in puts it back in place. Nothing is redrawn, so a click or
@@ -387,8 +465,8 @@ function recordFinals(host, names = null, previous = null) {
   const keep = (entries) => (previous ? entries.filter(([node]) => node.isConnected && !drawn(node)) : []);
   const range = host.querySelector('.el-v2-range');
   return {
-    fills: [...keep(previous?.fills ?? []), ...[...host.querySelectorAll(INTRO_MARKS)].filter(drawn).map((mark) => [introTarget(mark), introTarget(mark).getAttribute('fill')])],
-    texts: [...keep(previous?.texts ?? []), ...[...host.querySelectorAll(INTRO_TEXT)].filter(drawn).map((node) => [node, node.textContent])],
+    fills: [...keep(previous?.fills ?? []), ...[...host.querySelectorAll(introMarks())].filter(drawn).map((mark) => [introTarget(mark), introTarget(mark).getAttribute('fill')])],
+    texts: [...keep(previous?.texts ?? []), ...[...host.querySelectorAll(introText())].filter(drawn).map((node) => [node, node.textContent])],
     range: range && drawn(range) ? [range, range.value] : previous?.range?.[0].isConnected ? previous.range : null,
   };
 }
@@ -410,12 +488,13 @@ function endIntro() {
 }
 
 function maybeIntro(host) {
-  const entries = ctx.timeline?.entries ?? [];
+  // ctx.intro: the recorded count (timeline.json), or for the Council without one, the regions in update order.
+  const entries = ctx.intro ?? [];
   const key = `${ctx.event.id}/${ctx.office.id}`;
   if (intro || introDone.has(key) || entries.length < 2 || !ctx.map || ctx.replayIndex !== null) return;
   introDone.add(key);
   if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
-  const ids = ctx.seats.map((seat) => seat.seatId);
+  const ids = ctx.rows.map((row) => row.seatId);
   intro = { host, frame: -1, start: performance.now(), raf: 0, finals: recordFinals(host) };
   host.classList.add('is-intro');
   const step = (now) => {
@@ -436,10 +515,18 @@ function maybeIntro(host) {
 // One recorded moment: each seat in its leader's colour (grey with no leader), the counts and the time.
 function paintIntroFrame(host, entry, ids, index, total) {
   const fills = new Map(ids.map((id, i) => [id, ctx.parties[entry.lead[i]]?.color ?? NEUTRAL]));
-  for (const mark of host.querySelectorAll(INTRO_MARKS)) {
+  for (const mark of host.querySelectorAll(introMarks())) {
     const fill = fills.get(mark.dataset.seat);
     if (fill) introTarget(mark).setAttribute('fill', fill);
   }
+  if (!ctx.byRegion) paintIntroCounts(host, entry);
+  const range = host.querySelector('.el-v2-range');
+  if (range) range.value = String(Math.round((index / (total - 1)) * Number(range.max)));
+  const output = host.querySelector('.el-v2-play output');
+  if (output) output.textContent = timelineMoment(Date.parse(entry.publishedAt), ctx.lang);
+}
+
+function paintIntroCounts(host, entry) {
   const { none, ...seats } = entry.seats;
   const top = Object.entries(seats).reduce((best, item) => (item[1] > best[1] ? item : best), ['', 0]);
   const count = host.querySelector('.el-v2-hemi-n');
@@ -449,10 +536,6 @@ function paintIntroFrame(host, entry, ids, index, total) {
     const b = chip.querySelector('b');
     if (b && value !== undefined) b.textContent = String(value);
   }
-  const range = host.querySelector('.el-v2-range');
-  if (range) range.value = String(Math.round((index / (total - 1)) * Number(range.max)));
-  const output = host.querySelector('.el-v2-play output');
-  if (output) output.textContent = timelineMoment(Date.parse(entry.publishedAt), ctx.lang);
 }
 
 /** Highlights one seat in every chart and shows it on the card; null goes back to the selected seat. */

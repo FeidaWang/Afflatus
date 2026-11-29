@@ -22,7 +22,7 @@ import {
   statusVocabulary,
 } from '../lib/electionRules.js';
 import { baselineFor, baselineUrl } from '../lib/electionBaseline.js';
-import { seatCatalogue, sortSeats } from '../lib/electionCatalogue.js';
+import { firstSeatPerArea, seatCatalogue, sortSeats } from '../lib/electionCatalogue.js';
 import { bindSeatCatalogue, chamberSvg, createChamberLayout, seatMark, tallySeats } from '../lib/chamberLayout.js';
 import {
   areaBox,
@@ -42,14 +42,14 @@ import {
   seatFeature,
   zoomViewBox,
 } from '../lib/electionGeography.js';
-import { parseState, serializeState, visualEnabled, visualPossible, withEvent, withGeography, withOffice, withRace, withShade } from '../lib/electionState.js';
+import { parseState, serializeState, visualByRegion, visualEnabled, visualPossible, withEvent, withGeography, withOffice, withRace, withShade } from '../lib/electionState.js';
 import { ELECTION_FEED_BASE, VEC_POLLS_CLOSE, VEC_PUBLIC_FEED_BASE, isVecElectionNight, sourceById } from '../config/electionSources.js';
 import { CIVIC_BASE, createCivicReader } from '../lib/civicApi.js';
 import { renderCandidatePartyBadge, renderPartyBadge } from '../lib/electionPartyMarkup.js';
 import { activeVicProjection, ageSeconds, contestLeader, coveredSeats, isLocalHost, partyTally, primaryLeader, raceFreshness, raceIndex, seatStates, snapshotErrors, vicOfficeCount } from '../lib/electionResults.js';
 import { VISIBLE_CHECK_MS, createFeedController, fetchFeedJson } from '../lib/electionFeed.js';
 import { SOURCE_PREFIX, electionLabel, electionLocale, renderElectionHub, setElectionText, setStripFlag, stopElectionHub } from './electionsHub.js';
-import { timelineEntry, validTimeline } from '../../scripts/elections/timeline.mjs';
+import { timelineEntry, timelineFile, validTimeline } from '../../scripts/elections/timeline.mjs';
 
 const $ = (id) => document.getElementById(id);
 const DASH = '—';
@@ -100,10 +100,9 @@ let replayPlaying = false;
 let replayTimer = null;
 // The chart layout (?layout=v2): its map, the compact count timeline and the rows for the shown snapshot.
 let feedBase = null;
-let timeline = null;
-let timelineRequestedAt = 0;
-let timelinePending = false;
-let timelineView = null;
+// Per office (timeline.json, timeline-council.json): { doc, requestedAt, pending, view }.
+let timelines = {};
+const timelineOf = (officeId) => (timelines[officeId] ??= { doc: null, requestedAt: 0, pending: false, view: null });
 // timeline.json is read again (at most this often) while it lacks the latest snapshot or failed to load.
 const TIMELINE_RETRY_MS = 60_000;
 let visualMap = null;
@@ -237,7 +236,7 @@ function defaultStagePrimary(event, office) {
 
 const isAssemblyElectionNight = () => state.event === 'vic-2026' && state.office === 'assembly' && isVecElectionNight();
 const isVicCouncil = () => state.event === 'vic-2026' && state.office === 'council';
-const coverageContests = (seats) => isVicCouncil() ? [...new Map(seats.map((seat) => [seat.area, seat])).values()] : seats;
+const coverageContests = (seats) => isVicCouncil() ? firstSeatPerArea(seats) : seats;
 
 function renderConsole(now) {
   if (visualPossible(state)) loadVisual();
@@ -356,7 +355,7 @@ function renderVisualConsole(event, office, seats) {
     onSelect: (seatId, trigger) => (seatId ? selectSeat(seatId, trigger) : go(withRace(state, null), { push: false })),
     onShade: (shade) => go(withShade(state, shade), { push: false }),
     onReplay: replayToTimeline,
-    selected: () => state.raceId,
+    selected: selectedTableRow,
   });
   syncChangeTicker();
   renderRaces();
@@ -368,28 +367,53 @@ function visualContext() {
   const event = eventById(state.event);
   const office = officeById(event, state.office);
   const seats = seatCatalogue(event.id, office.id);
+  const byRegion = visualByRegion(state);
   if (visualCache?.shown !== shown || visualCache.office !== office.id) {
-    visualCache = { shown, office: office.id, rows: visualModule.visualRows(seats, shown.snapshot, shown.states, event.id === 'vic-2026' ? visualModule.VIC_2022_WINNERS : null, shown.pointer) };
+    const rows = byRegion
+      ? visualModule.regionRows(seats, shown.snapshot, shown.pointer)
+      : visualModule.visualRows(seats, shown.snapshot, shown.states, event.id === 'vic-2026' ? visualModule.VIC_2022_WINNERS : null, shown.pointer);
+    visualCache = { shown, office: office.id, rows, seatRows: byRegion ? visualModule.regionSeatRows(rows) : null };
   }
+  const recorded = visualTimeline(office, seats);
   const map = visualMap?.key === `${event.id}/${office.id}` ? visualMap : null;
   return {
     event,
     office,
     seats,
     rows: visualCache.rows,
+    seatRows: visualCache.seatRows,
+    byRegion,
     snapshot: shown.snapshot,
     map: map?.map ?? null,
     mapFailed: Boolean(map?.failed),
     state,
     lang,
     parties: partiesOf(event),
-    timeline: visualTimeline(office, seats),
+    timeline: recorded,
+    // What the fill-in steps through on arrival: the recorded count, or for the Council without one, its regions
+    // in the order of their latest update (once its file has been asked for and is not there).
+    intro: recorded?.entries.length > 1 ? recorded.entries : byRegion && !timelineOf(office.id).pending ? regionUpdateOrder(visualCache.rows) : null,
     replayIndex,
     status: renderVicContext(event, office),
     primaryTable: renderVicPrimary(event, office, true),
-    replayBar: renderReplay(),
+    replayBar: byRegion ? '' : renderReplay(),
     facts: (seatId) => visualFacts(event, office, seatId),
   };
+}
+
+// The Council's regions coloured one at a time, by the time of each region's latest update. It is not the course
+// of the count, and the page says so.
+function regionUpdateOrder(rows) {
+  const parties = partiesOf(eventById(state.event));
+  const updated = (row) => Date.parse(currentRaces().get(row.seatId)?.provenance.sourceUpdatedAt) || 0;
+  const order = rows.filter((row) => row.status === 'leading').sort((a, b) => updated(a) - updated(b) || a.index - b.index);
+  const lead = rows.map(() => -1);
+  const entries = [{ publishedAt: shown.snapshot.publishedAt, lead: [...lead] }];
+  for (const row of order) {
+    lead[row.index] = parties.findIndex(({ id }) => id === row.party);
+    entries.push({ publishedAt: shown.snapshot.publishedAt, lead: [...lead] });
+  }
+  return entries.length > 1 ? entries : null;
 }
 
 // The seat card's lower half: the drawer's decision, progress and source time.
@@ -418,33 +442,39 @@ function loadVisualMap(event, office) {
 // Read when the chart layout first draws, then again (throttled) while it lacks the latest snapshot: the
 // publisher writes it after latest.json and it is cached. A missing or malformed file leaves the existing
 // replay bar in place.
-function ensureTimeline(event) {
-  if (!feedBase || timelinePending) return;
+function ensureTimeline(event, officeId = state.office) {
+  const record = timelineOf(officeId);
+  if (!feedBase || record.pending || !timelineFile(officeId)) return;
   const latest = feed?.state.snapshot?.snapshotId;
-  const current = timelineRequestedAt && timeline?.entries.some((entry) => entry.snapshotId === latest);
-  if (current || (timelineRequestedAt && Date.now() - timelineRequestedAt < TIMELINE_RETRY_MS)) return;
-  timelineRequestedAt = Date.now();
-  timelinePending = true;
+  const current = record.requestedAt && record.doc?.entries.some((entry) => entry.snapshotId === latest);
+  if (current || (record.requestedAt && Date.now() - record.requestedAt < TIMELINE_RETRY_MS)) return;
+  record.requestedAt = Date.now();
+  record.pending = true;
   const owner = feed;
-  fetchFeedJson(`${feedBase}${event.id}/timeline.json`).then((doc) => {
-    if (feed !== owner || !validTimeline(doc)) return;
-    timeline = doc;
-    if ($('el-v2')) visualModule.refreshVisual(visualContext());
+  fetchFeedJson(`${feedBase}${event.id}/${timelineFile(officeId)}`).then((doc) => {
+    if (feed !== owner || !validTimeline(doc, officeId)) return;
+    record.doc = doc;
+    if ($('el-v2') && state.office === officeId) visualModule.refreshVisual(visualContext());
   }).catch(() => {}).finally(() => {
-    if (feed === owner) timelinePending = false;
+    if (feed !== owner) return;
+    record.pending = false;
+    // Without the file the Council fills in by update order, which waited for this answer.
+    if (!record.doc && visualByRegion(state) && $('el-v2') && state.office === officeId) visualModule.refreshVisual(visualContext());
   });
 }
 
 // The timeline as drawn: the file, plus the live snapshot when the file does not have it yet, worked out
 // on the page with the same seatStates() rule the publisher uses.
 function visualTimeline(office, seats) {
+  const record = timelineOf(office.id);
+  const { doc } = record;
   const live = feed?.state.snapshot;
-  if (!timeline || !live || timeline.entries.some((entry) => entry.snapshotId === live.snapshotId)
-    || Date.parse(live.publishedAt) < Date.parse(timeline.entries.at(-1)?.publishedAt)) return timeline;
-  if (timelineView?.timeline !== timeline || timelineView.live !== live) {
-    timelineView = { timeline, live, doc: { ...timeline, entries: [...timeline.entries, timelineEntry(live, office.id, seats)] } };
+  if (!doc || !live || doc.entries.some((entry) => entry.snapshotId === live.snapshotId)
+    || Date.parse(live.publishedAt) < Date.parse(doc.entries.at(-1)?.publishedAt)) return doc;
+  if (record.view?.doc !== doc || record.view.live !== live) {
+    record.view = { doc, live, merged: { ...doc, entries: [...doc.entries, timelineEntry(live, office.id, seats)] } };
   }
-  return timelineView.doc;
+  return record.view.merged;
 }
 
 function replayToTimeline(index) {
@@ -1410,9 +1440,7 @@ function syncFeed(event) {
   shown = null;
   replayIndex = null;
   feedBase = null;
-  timeline = null;
-  timelineRequestedAt = 0;
-  timelinePending = false;
+  timelines = {};
   feedEventId = event?.id ?? null;
   const direct = browserFeed(event);
   const local = localFeedBase();

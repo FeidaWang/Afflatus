@@ -25,7 +25,8 @@ const inkFor = (hex) => {
 };
 
 // Same geometry at every width; drawn small, the letters and captions grow so they render at 10.5 px or more.
-export function hemicycleSvg(rows, { parties, majority, lang, width = 720, eventId = 'vic-2026', officeId = 'assembly' }) {
+// `emptyNote` replaces the count while no seat has a leader (the Council before any RSI AI projection).
+export function hemicycleSvg(rows, { parties, majority, lang, width = 720, eventId = 'vic-2026', officeId = 'assembly', emptyNote = null }) {
   const layout = createChamberLayout(eventId, officeId);
   const [, , W, H] = layout.viewBox;
   const scale = Math.max(width, 320) / W;
@@ -46,8 +47,10 @@ export function hemicycleSvg(rows, { parties, majority, lang, width = 720, event
   const slots = layout.slots.slice(0, seated.length).map((slot) => turn(slot.x, slot.y));
   const R = layout.radius;
 
+  // An upper house is presided over by its President, a lower house by its Speaker.
+  const [chairEn, chairZh] = layout.chairLabel === 'president' ? ['President', '主席'] : ['Speaker', '议长'];
   const label = topCount
-    ? pick(lang, `Seat chart in the shape of the chamber: ${topParty?.en ?? top} lead in ${topCount} of ${rows.length} seats; ${majority} needed for a majority. Government benches on the Speaker's right, opposition on the left.`, `按议会会场形状排列的议席图：${topParty?.zh ?? top}领先 ${topCount} 席（共 ${rows.length} 席），过半需 ${majority} 席。执政方坐议长右侧，反对方坐左侧。`)
+    ? pick(lang, `Seat chart in the shape of the chamber: ${topParty?.en ?? top} lead in ${topCount} of ${rows.length} seats; ${majority} needed for a majority. Government benches on the ${chairEn}'s right, opposition on the left.`, `按议会会场形状排列的议席图：${topParty?.zh ?? top}领先 ${topCount} 席（共 ${rows.length} 席），过半需 ${majority} 席。执政方坐${chairZh}右侧，反对方坐左侧。`)
     : pick(lang, `Seat chart: no seat has a leader yet; ${majority} needed for a majority`, `议席图：暂无选区出现领先者，过半需 ${majority} 席`);
 
   const marks = seated.map((row, i) => {
@@ -71,7 +74,7 @@ export function hemicycleSvg(rows, { parties, majority, lang, width = 720, event
   const tableTop = chair.y + chair.height + 24;
   const tableHeight = layout.benchSeats * layout.pitch * 0.6;
   const table = turn(W / 2 + 24, tableTop + tableHeight);
-  const chairWord = pick(lang, 'Speaker', '议长');
+  const chairWord = pick(lang, chairEn, chairZh);
   const room = `<g class="el-v2-room" aria-hidden="true"><rect x="${num(chairBox.x)}" y="${num(chairBox.y)}" width="${chair.width}" height="${chair.height}" rx="3"/>`
     + `<text x="${W / 2}" y="${num(chairBox.y + chair.height / 2 + subSize / 3)}" text-anchor="middle" font-size="${subSize}">${chairWord}</text>`
     + `<rect class="el-v2-room-table" x="${num(table.x)}" y="${num(table.y)}" width="48" height="${num(tableHeight)}" rx="3"/></g>`;
@@ -85,8 +88,11 @@ export function hemicycleSvg(rows, { parties, majority, lang, width = 720, event
       + `<text class="el-v2-hemi-side" x="${num(W / 2 - half)}" y="${num(benchY)}" text-anchor="middle" font-size="${subSize}">${sideWord(opposition, 'Opposition', '反对方')}</text>`
     : '';
 
-  const centreY = H - (layout.top + layout.benchSeats * layout.pitch + layout.gangway) + 30;
-  return `<svg class="el-v2-hemi" viewBox="0 0 ${W} ${H + 34}" role="img" aria-label="${esc(label)}">${room}${marks}${sides}`
-    + `<text class="el-v2-hemi-n" x="${W / 2}" y="${num(centreY - 20)}" text-anchor="middle" font-size="64" font-weight="700">${topCount}</text>`
-    + `<text class="el-v2-hemi-sub" x="${W / 2}" y="${num(centreY + 12)}" text-anchor="middle" font-size="${subSize}">${esc(pick(lang, `${majority} for a majority`, `过半需 ${majority} 席`))}</text></svg>`;
+  // In a small room (the Council) the count sits above the table rather than over it.
+  const centreY = Math.min(H - (layout.top + layout.benchSeats * layout.pitch + layout.gangway) + 30, table.y - 24);
+  const centre = !topCount && emptyNote
+    ? `<text class="el-v2-hemi-sub" x="${W / 2}" y="${num(centreY)}" text-anchor="middle" font-size="${subSize}">${esc(emptyNote)}</text>`
+    : `<text class="el-v2-hemi-n" x="${W / 2}" y="${num(centreY - 20)}" text-anchor="middle" font-size="64" font-weight="700">${topCount}</text>`
+      + `<text class="el-v2-hemi-sub" x="${W / 2}" y="${num(centreY + 12)}" text-anchor="middle" font-size="${subSize}">${esc(pick(lang, `${majority} for a majority`, `过半需 ${majority} 席`))}</text>`;
+  return `<svg class="el-v2-hemi" viewBox="0 0 ${W} ${H + 34}" role="img" aria-label="${esc(label)}">${room}${marks}${sides}${centre}</svg>`;
 }

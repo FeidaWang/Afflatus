@@ -1,6 +1,6 @@
-/* A Victorian 2026 Assembly feed for browser tests, served by a test route.
+/* A Victorian 2026 feed for browser tests, served by a test route.
    The seats, shares and two-candidate counts come from a real snapshot, copied to
-   e2e/fixtures/vic-2026-assembly.json; they are turned into VEC-shaped
+   e2e/fixtures/vic-2026-assembly.json (the Council's group votes to vic-2026-council.json); they are turned into VEC-shaped
    files and run through the real collector, then served the way the official
    route serves them (copied from serveOfficial in e2e/elections.spec.js, which
    stays unchanged). Nothing here leaves the test run. */
@@ -10,15 +10,30 @@ import { join, resolve } from 'node:path';
 import { sourceById } from '../../src/config/electionSources.js';
 import { seatCatalogue } from '../../src/lib/electionCatalogue.js';
 import { collectOnce, directoryTransport } from '../../scripts/elections/collector.mjs';
+import { parseVecFeed } from '../../scripts/elections/vec-adapter.mjs';
 import { timelineDocument, timelineEntry } from '../../scripts/elections/timeline.mjs';
 import { withVicSwing } from '../../scripts/elections/vic-swing.mjs';
-import { candidateXml, feedXml, lowerName, zipOf } from '../../tests/helpers/electionFixtures.js';
+import { candidateXml, feedXml, lowerName, regionXml, zipOf } from '../../tests/helpers/electionFixtures.js';
 
 export const VIC_CHECKED = '2026-11-28T10:30:00.000Z';
 const FEED = '/elections-feed/';
 const SOURCE_ID = 'vec-2026';
 
 const vic = JSON.parse(readFileSync(resolve(process.cwd(), 'e2e/fixtures/vic-2026-assembly.json'), 'utf8'));
+const vicCouncil = JSON.parse(readFileSync(resolve(process.cwd(), 'e2e/fixtures/vic-2026-council.json'), 'utf8'));
+
+// The eight Council regions as the adapter reads them, each updated five minutes after the one before
+// (Eastern Victoria first), so the regions have an update order.
+function councilRaces() {
+  const sample = sourceById('vec-sample');
+  const contests = vicCouncil.regions.map((region, index) => regionXml({
+    name: region.name, updated: `2026-11-28T20:${String(10 + index * 5).padStart(2, '0')}:00+11:00`,
+    returned: region.returned, expected: region.returned + 40, groups: region.groups, ungrouped: region.ungrouped,
+  }));
+  return parseVecFeed(feedXml({ category: 'UpperHouse', contests }), {
+    feed: sample.feeds[1], source: sample, fetchedAt: VIC_CHECKED, payloadHash: null, fileName: 'council-e2e.zip',
+  }).races;
+}
 
 const REGISTERED = {
   labor: 'Australian Labor Party - Victorian Branch',
@@ -57,9 +72,9 @@ const STAGES = [
   ['declared', '213000', (seat, index) => contestXml(seat, index, { counted: true, withTcp: true, share: 1, declared: index === 0 })],
 ];
 
-const official = (snapshot) => withVicSwing({
+const official = (snapshot, council) => withVicSwing({
   ...snapshot,
-  races: snapshot.races.map((race) => ({ ...race, provenance: { ...race.provenance, sourceId: SOURCE_ID } })),
+  races: [...snapshot.races, ...council].map((race) => ({ ...race, provenance: { ...race.provenance, sourceId: SOURCE_ID } })),
   isSynthetic: false,
   mode: 'live',
   sourceIds: [SOURCE_ID],
@@ -85,11 +100,14 @@ export function vicFeedFixture() {
         pointers[stage] = JSON.parse(readFileSync(join(root, 'store', 'vic-2026', 'latest.json'), 'utf8'));
       }
       const dir = join(root, 'store', 'vic-2026', 'snapshots');
-      const snapshots = new Map(readdirSync(dir).map((file) => [`vic-2026/snapshots/${file}`, official(JSON.parse(readFileSync(join(dir, file), 'utf8')))]));
+      const council = councilRaces();
+      const snapshots = new Map(readdirSync(dir).map((file) => [`vic-2026/snapshots/${file}`, official(JSON.parse(readFileSync(join(dir, file), 'utf8')), council)]));
       const seats = seatCatalogue('vic-2026', 'assembly');
       const byId = new Map([...snapshots.values()].map((snapshot) => [snapshot.snapshotId, snapshot]));
       const timeline = timelineDocument(pointers.counting.history.map((entry) => timelineEntry(byId.get(entry.snapshotId), 'assembly', seats)));
-      return { pointers, snapshots, timeline };
+      const councilSeats = seatCatalogue('vic-2026', 'council');
+      const councilTimeline = timelineDocument(pointers.counting.history.map((entry) => timelineEntry(byId.get(entry.snapshotId), 'council', councilSeats)), 'council');
+      return { pointers, snapshots, timeline, councilTimeline };
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
@@ -107,11 +125,26 @@ const withProjections = (snapshot, seatIds) => (seatIds.length ? {
   }),
 } : snapshot);
 
+// An RSI AI Council projection, shaped as validCouncilProjection() in electionResults.js expects:
+// { region name: [[group name, seats], …] }.
+const withCouncilProjections = (snapshot, regions) => ({
+  ...snapshot,
+  races: snapshot.races.map((race) => {
+    const seats = regions[race.contestName.replace(/ Region$/, '')];
+    if (race.office !== 'council' || !seats) return race;
+    const id = (name) => race.candidates.find((candidate) => candidate.name === name).candidateId;
+    return { ...race, projection: { version: 'vic-council-test-v1', status: 'projected', seats: seats.map(([name, count]) => ({ candidateId: id(name), count })), decidedAt: VIC_CHECKED } };
+  }),
+});
+
 /** Serves the feed at one stage. timeline: undefined = the fixture timeline, null = 404, or a document to serve.
-    projected: seat ids whose leader RSI AI projects. */
-export async function serveVicFeed(page, { stage = 'counting', timeline, projected = [] } = {}) {
-  const { pointers, snapshots, timeline: fixtureTimeline } = await vicFeedFixture();
+    councilTimeline: the same for timeline-council.json, except that undefined is 404 (as live, until it is
+    backfilled) and 'fixture' serves the fixture's. projected: seat ids whose leader RSI AI projects.
+    councilProjected: { region name: [[group name, seats], …] } projected by RSI AI. */
+export async function serveVicFeed(page, { stage = 'counting', timeline, councilTimeline, projected = [], councilProjected = {} } = {}) {
+  const { pointers, snapshots, timeline: fixtureTimeline, councilTimeline: fixtureCouncil } = await vicFeedFixture();
   const doc = timeline === undefined ? fixtureTimeline : timeline;
+  const councilDoc = councilTimeline === 'fixture' ? fixtureCouncil : councilTimeline;
   await page.clock.setFixedTime(new Date(VIC_CHECKED));
   await page.route('**/elections-feed/vic-2026/**', (route) => {
     const path = new URL(route.request().url()).pathname.slice(FEED.length);
@@ -126,7 +159,8 @@ export async function serveVicFeed(page, { stage = 'counting', timeline, project
       return route.fulfill({ json: { ...pointer, publishedAt: VIC_CHECKED, isSynthetic: false, sourceIds: [SOURCE_ID], sources } });
     }
     if (path === 'vic-2026/timeline.json') return doc ? route.fulfill({ json: doc }) : route.fulfill({ status: 404 });
+    if (path === 'vic-2026/timeline-council.json') return councilDoc ? route.fulfill({ json: councilDoc }) : route.fulfill({ status: 404 });
     const snapshot = snapshots.get(path);
-    return snapshot ? route.fulfill({ json: withProjections(snapshot, projected) }) : route.fulfill({ status: 404 });
+    return snapshot ? route.fulfill({ json: withCouncilProjections(withProjections(snapshot, projected), councilProjected) }) : route.fulfill({ status: 404 });
   });
 }
