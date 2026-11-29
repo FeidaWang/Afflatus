@@ -1,11 +1,14 @@
 /* ============================================================
-   Chamber-inspired seat views: deterministic geometry and an SVG string.
-   No DOM, no dependencies, no provider coupling. Every constant below is a
-   design parameter, not a measurement of a real room, and a mark stands for
-   an electoral seat, not a desk. US chambers are fans around a rostrum;
-   Australian chambers are horseshoes with straight benches and a curve.
-   A seat's place follows catalogue order, so it says nothing about party or
-   side of the chamber, and a colour change never moves it.
+   Chamber seat views: deterministic geometry and an SVG string. No DOM, no
+   dependencies, no provider coupling. The shapes follow the real rooms: the US
+   House and Senate are fans facing a rostrum; the Victorian, NSW and federal
+   Australian houses are Westminster horseshoes, two straight benches facing each
+   other and a curved end. Row counts and spacing are drawing parameters, and a
+   mark stands for an electoral seat, not a member's own desk.
+   Parties sit where they sit in the room (seatingOrder): the presiding officer's
+   chair is at the top, facing the seats, so the officer's right hand is the
+   viewer's left. Until results arrive every seat is neutral and keeps catalogue
+   order.
    ============================================================ */
 const { PI, asin, cos, sin, hypot } = Math;
 
@@ -126,13 +129,43 @@ export function createChamberLayout(eventId, officeId) {
   return { ...config, slots };
 }
 
-/** Binds one seatId to one slot. Input order is ignored, so the mapping cannot drift. */
-export function bindSeatCatalogue(eventId, officeId, catalogue) {
+const AU_CROSSBENCH = ['greens', 'teal', 'other', 'onenation'];
+
+/**
+ * Seat order from the presiding officer's right hand round to the left, as the parties sit.
+ * US House and Senate: Democrats on the presiding officer's right, Republicans on the left.
+ * Australian houses: the government (the larger of Labor and the Coalition; Labor on a tie) on the
+ * Speaker's or President's right, the opposition on the left, the crossbench round the far end.
+ * Seats with no leader yet sit between the crossbench and the opposition. A party keeps catalogue
+ * order inside its block. `partyOf(seat)` gives the party id shown for a seat, or null.
+ */
+export function seatingOrder(family, catalogue, partyOf) {
+  const party = new Map(catalogue.map((seat) => [seat.seatId, partyOf(seat)]));
+  const count = (id) => catalogue.filter((seat) => party.get(seat.seatId) === id).length;
+  let sides;
+  if (family === 'us') sides = ['dem', 'other', null, 'rep'];
+  else {
+    const government = count('coalition') > count('labor') ? 'coalition' : 'labor';
+    sides = [government, ...AU_CROSSBENCH, null, government === 'labor' ? 'coalition' : 'labor'];
+  }
+  const rank = (seat) => {
+    const at = sides.indexOf(party.get(seat.seatId) ?? null);
+    return at < 0 ? sides.indexOf(null) : at;
+  };
+  return [...catalogue].sort((a, b) => rank(a) - rank(b) || (a.seatId < b.seatId ? -1 : 1));
+}
+
+/**
+ * Binds one seatId to one slot. Input order is ignored, so the mapping cannot drift. With `states`, each
+ * party sits on its side of the room (seatingOrder); without, seats keep catalogue order.
+ */
+export function bindSeatCatalogue(eventId, officeId, catalogue, states = {}, parties = []) {
   const layout = createChamberLayout(eventId, officeId);
   if (catalogue.length !== layout.total) throw new RangeError(`${eventId}/${officeId} needs exactly ${layout.total} seats`);
   const ids = new Set(catalogue.map((seat) => seat.seatId));
   if (ids.size !== catalogue.length) throw new Error(`Duplicate seatId in ${eventId}/${officeId}`);
-  const ordered = [...catalogue].sort((a, b) => (a.seatId < b.seatId ? -1 : 1));
+  const family = eventId.startsWith('us-') ? 'us' : 'au';
+  const ordered = seatingOrder(family, catalogue, (seat) => seatMark(seat, states[seat.seatId], parties).party?.id ?? null);
   return { ...layout, slots: layout.slots.map((slot, index) => ({ ...slot, seat: ordered[index] })) };
 }
 

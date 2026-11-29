@@ -5,6 +5,7 @@ import {
   bindSeatCatalogue,
   chamberSvg,
   createChamberLayout,
+  seatingOrder,
   seatMark,
   tallySeats,
 } from '../src/lib/chamberLayout.js';
@@ -307,5 +308,38 @@ describe('rule packs and layouts agree', () => {
     for (const [eventId, officeId] of chambers.map((row) => row.slice(0, 2))) {
       expect(createChamberLayout(eventId, officeId).total).toBe(officeById(eventById(eventId), officeId).seats);
     }
+  });
+});
+
+describe('seating by party, as the rooms seat them', () => {
+  const meanX = (bound, seatIds) => {
+    const xs = bound.slots.filter((slot) => seatIds.has(slot.seat.seatId)).map((slot) => slot.x);
+    return xs.reduce((a, b) => a + b, 0) / xs.length;
+  };
+  it('US House: Democrats on the Speaker\'s right (the viewer\'s left), Republicans on the left', () => {
+    const catalogue = seatCatalogue('us-2026', 'house');
+    const states = Object.fromEntries(catalogue.map((seat, i) => [seat.seatId, { status: 'called', party: i % 2 ? 'rep' : 'dem' }]));
+    const bound = bindSeatCatalogue('us-2026', 'house', catalogue, states, PARTIES.us);
+    const ids = (party) => new Set(catalogue.filter((seat) => states[seat.seatId].party === party).map((seat) => seat.seatId));
+    expect(meanX(bound, ids('dem'))).toBeLessThan(400);
+    expect(meanX(bound, ids('rep'))).toBeGreaterThan(400);
+  });
+  it('Australian houses: the larger major party is the government on the Speaker\'s right, crossbench at the far end', () => {
+    const catalogue = seatCatalogue('vic-2026', 'assembly');
+    const party = (i) => (i < 60 ? 'coalition' : i < 75 ? 'labor' : 'greens');
+    const states = Object.fromEntries(catalogue.map((seat, i) => [seat.seatId, { status: 'leading', party: party(i) }]));
+    const bound = bindSeatCatalogue('vic-2026', 'assembly', catalogue, states, PARTIES.au);
+    const ids = (name) => new Set(catalogue.filter((_, i) => party(i) === name).map((seat) => seat.seatId));
+    expect(meanX(bound, ids('coalition'))).toBeLessThan(320);
+    expect(meanX(bound, ids('labor'))).toBeGreaterThan(320);
+    // Round the horseshoe from the Speaker's right: government, then crossbench, then opposition.
+    const sweep = (name) => Math.max(...bound.slots.filter((slot) => ids(name).has(slot.seat.seatId)).map((slot) => slot.sweep));
+    const first = (name) => Math.min(...bound.slots.filter((slot) => ids(name).has(slot.seat.seatId)).map((slot) => slot.sweep));
+    expect(sweep('coalition')).toBeLessThanOrEqual(first('greens'));
+    expect(sweep('greens')).toBeLessThanOrEqual(first('labor'));
+  });
+  it('keeps catalogue order before any result', () => {
+    const catalogue = seatCatalogue('vic-2026', 'assembly');
+    expect(seatingOrder('au', catalogue, () => null).map((seat) => seat.seatId)).toEqual([...catalogue].map((seat) => seat.seatId).sort());
   });
 });

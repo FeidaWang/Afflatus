@@ -29,13 +29,24 @@ describe('hemicycle', () => {
     expect(doc.querySelectorAll('.el-v2-mark[tabindex="0"]')).toHaveLength(1);
     expect(doc.documentElement.getAttribute('aria-label')).toContain('59');
     expect(doc.documentElement.getAttribute('role')).toBe('img');
-    expect(doc.documentElement.getAttribute('viewBox')).toBe('0 0 720 358');
+    expect(doc.documentElement.getAttribute('viewBox')).toBe('0 0 640 614');
     expect(svg).toContain('45 for a majority');
   });
-  it('greens leftmost, coalition rightmost', () => {
-    const marks = [...parse(svg).querySelectorAll('.el-v2-mark')].sort((a, b) => +a.getAttribute('data-x') - +b.getAttribute('data-x'));
-    expect(byId[marks[0].getAttribute('data-seat')].party).toBe('greens');
-    expect(byId[marks.at(-1).getAttribute('data-seat')].party).toBe('coalition');
+  it('seats the parties as the room does: government on the Speaker\'s right, opposition left, crossbench at the far end', () => {
+    const doc = parse(svg);
+    const marks = [...doc.querySelectorAll('.el-v2-mark')].map((mark) => {
+      const circle = mark.querySelector('circle');
+      return { party: byId[mark.getAttribute('data-seat')].party, x: +circle.getAttribute('cx'), y: +circle.getAttribute('cy') };
+    });
+    const mean = (party, key) => marks.filter((mark) => mark.party === party).reduce((sum, mark, _, all) => sum + mark[key] / all.length, 0);
+    // The Coalition leads 59 seats here, so it is the government; the Speaker is at the bottom, facing up.
+    expect(mean('coalition', 'x')).toBeGreaterThan(320);
+    expect(mean('labor', 'x')).toBeLessThan(320);
+    expect(mean('greens', 'y')).toBeLessThan(mean('labor', 'y'));
+    expect(doc.querySelector('.el-v2-room').textContent).toBe('Speaker');
+    const sides = [...doc.querySelectorAll('.el-v2-hemi-side')].map((text) => [text.textContent, +text.getAttribute('x')]);
+    expect(sides).toEqual([['Government · Coalition', expect.any(Number)], ['Opposition · Labor', expect.any(Number)]]);
+    expect(sides[0][1]).toBeGreaterThan(sides[1][1]);
   });
   it('handles no leaders without NaN', () => {
     const empty = hemicycleSvg(rows88.map(noLead), opts);
@@ -398,11 +409,10 @@ describe('charts drawn for their rendered width', () => {
     };
     const wide = rendered(720);
     expect([wide.tag, wide.sub]).toEqual([12, 15]);
-    expect(hemicycleSvg(rows88, { ...opts, width: 720 })).toBe(hemicycleSvg(rows88, opts));
-    for (const width of [360, 470]) {
+    for (const width of [320, 360, 470]) {
       const { xml, tag, sub } = rendered(width);
-      expect((tag * width) / 720).toBeGreaterThanOrEqual(10.5);
-      expect((sub * width) / 720).toBeGreaterThanOrEqual(10.5);
+      expect((tag * width) / 640).toBeGreaterThanOrEqual(10.5);
+      expect((sub * width) / 640).toBeGreaterThanOrEqual(10.5);
       expect(xml.querySelectorAll('.el-v2-mark')).toHaveLength(88);
       expect(xml.querySelector('.el-v2-hemi-n').textContent).toBe(wide.xml.querySelector('.el-v2-hemi-n').textContent);
     }

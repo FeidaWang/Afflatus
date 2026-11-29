@@ -1,7 +1,7 @@
 import { ELECTION_EVENTS, PARTIES, daysUntil, eventById, eventPhase, nextEvent, railPositions } from '../lib/electionRules.js';
-import { createChamberLayout } from '../lib/chamberLayout.js';
+import { bindSeatCatalogue, createChamberLayout, seatMark } from '../lib/chamberLayout.js';
 import { renderPartyBadge } from '../lib/electionPartyMarkup.js';
-import { VEC_POLLS_CLOSE, VEC_PUBLIC_FEED_BASE, isVecElectionNight } from '../config/electionSources.js';
+import { VEC_POLLS_CLOSE, VEC_PUBLIC_FEED_BASE, isVecElectionNight, sourceById } from '../config/electionSources.js';
 
 const $ = (id) => document.getElementById(id);
 const DASH = '—';
@@ -20,12 +20,67 @@ const resultsEvent = (now) => {
 let hubCount = null;
 let hubCheck = null;
 let repaintHubCount = null;
+// The US midterm count on the calendar: civicAPI read in the browser, as the results page does.
+let usCount = null;
+let usCheck = null;
+// The seat list, loaded with the first count, so the calendar's chambers can seat parties on their sides.
+let hubCatalogue = null;
 
 export function stopElectionHub() {
-  hubCheck?.listeners.abort();
-  hubCheck?.feed?.stop();
+  for (const check of [hubCheck, usCheck]) {
+    check?.listeners.abort();
+    check?.feed?.stop();
+  }
   hubCheck = null;
+  usCheck = null;
   repaintHubCount = null;
+}
+
+async function startUsCount(event) {
+  const civic = sourceById('civicapi');
+  if (usCheck || !civic?.enabled || !civic.browserDirect || civic.eventId !== event.id) return;
+  const check = { listeners: new AbortController(), feed: null };
+  usCheck = check;
+  try {
+    const [results, { seatCatalogue }, { createFeedController, VISIBLE_CHECK_MS }, { CIVIC_BASE, createCivicReader }] = await Promise.all([
+      import('../lib/electionResults.js'), import('../lib/electionCatalogue.js'), import('../lib/electionFeed.js'), import('../lib/civicApi.js'),
+    ]);
+    if (usCheck !== check) return;
+    hubCatalogue = seatCatalogue;
+    const fetchJson = (url) => fetch(url, { cache: 'no-cache', credentials: 'omit', referrerPolicy: 'no-referrer' }).then((response) => {
+      if (response.status === 404) return null;
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      return response.json();
+    });
+    check.feed = createFeedController({
+      base: CIVIC_BASE,
+      eventId: event.id,
+      hostname: window.location.hostname,
+      fetchJson: createCivicReader({ fetchJson }),
+      isHidden: () => document.hidden,
+      visibleCheckMs: () => VISIBLE_CHECK_MS,
+      onChange({ snapshot, pointer }) {
+        if (snapshot) {
+          const states = results.seatStates(snapshot, pointer);
+          usCount = Object.fromEntries(event.offices.map((office) => {
+            const seats = seatCatalogue(event.id, office.id);
+            const races = snapshot.races.filter((race) => race.office === office.id);
+            return [office.id, {
+              states,
+              tally: results.partyTally(seats, states, PARTIES.us),
+              contests: seats.filter((seat) => seat.onBallot).length,
+              reported: races.filter((race) => (race.progress?.reported ?? 0) > 0).length,
+            }];
+          }));
+        }
+        repaintHubCount?.();
+      },
+    });
+    document.addEventListener('visibilitychange', check.feed.visibilityChanged, { signal: check.listeners.signal });
+    await check.feed.start();
+  } catch {
+    if (usCheck === check) usCheck = null;
+  }
 }
 
 /** The calendar and workbench use the same validated pointer and refresh policy. */
@@ -38,6 +93,7 @@ async function startHubCount(event) {
       import('../lib/electionResults.js'), import('../lib/electionCatalogue.js'), import('../lib/electionFeed.js'),
     ]);
     if (hubCheck !== check) return;
+    hubCatalogue = seatCatalogue;
     check.feed = createFeedController({
       base: VEC_PUBLIC_FEED_BASE,
       eventId: event.id,
@@ -48,9 +104,11 @@ async function startHubCount(event) {
       visibleCheckMs: (now) => isVecElectionNight(now) ? 15_000 : VISIBLE_CHECK_MS,
       onChange({ snapshot, pointer, status }) {
         if (snapshot) {
-          const tally = results.partyTally(seatCatalogue(event.id, 'assembly'), results.seatStates(snapshot, pointer), PARTIES[event.family]);
+          const states = results.seatStates(snapshot, pointer);
+          const tally = results.partyTally(seatCatalogue(event.id, 'assembly'), states, PARTIES[event.family]);
           const files = pointer.sources[0]?.feeds ?? [];
           hubCount = {
+            states,
             tally,
             assembly: results.vicOfficeCount(snapshot, 'assembly'),
             council: results.vicOfficeCount(snapshot, 'council'),
@@ -93,8 +151,9 @@ export function renderElectionHub(now, lang) {
     return new Intl.DateTimeFormat(lang === 'zh' ? 'zh-CN' : 'en-AU', options).format(now);
   }
 
-  function renderMiniSilhouette(event) {
-    const office = event.offices[0];
+  // A chamber in the shape of the room. With a count each seat takes its party's colour on its party's side
+  // (bindSeatCatalogue); a lead is paler than a decided seat. Without one it is a grey outline.
+  function renderMiniChamber(event, office = event.offices[0], states = null) {
     const layout = createChamberLayout(event.id, office.id);
     if (!layout) {
       const markX = ((office.majority / office.seats) * 296 + 12).toFixed(1);
@@ -104,13 +163,55 @@ export function renderElectionHub(now, lang) {
         <text class="el-mini-num" x="${markX}" y="11" text-anchor="middle">${office.majority}</text>
       </svg>`;
     }
-    const marks = layout.slots.map((slot) => {
-      if (!layout.desk) return `<circle cx="${slot.x}" cy="${slot.y}" r="${slot.radius}"/>`;
+    const parties = PARTIES[event.family];
+    const coloured = Boolean(states && hubCatalogue);
+    const slots = coloured ? bindSeatCatalogue(event.id, office.id, hubCatalogue(event.id, office.id), states, parties).slots : layout.slots;
+    const marks = slots.map((slot) => {
+      const mark = coloured ? seatMark(slot.seat, states[slot.seat.seatId], parties) : null;
+      const paint = mark?.party ? ` style="fill:${mark.party.color};stroke:none${mark.status === 'leading' ? ';fill-opacity:.55' : ''}"` : mark?.status === 'off' ? ' class="is-off"' : '';
+      if (!layout.desk) return `<circle cx="${slot.x}" cy="${slot.y}" r="${slot.radius}"${paint}/>`;
       const { width, height } = layout.desk;
-      return `<rect x="${(slot.x - width / 2).toFixed(1)}" y="${(slot.y - height / 2).toFixed(1)}" width="${width}" height="${height}" transform="rotate(${slot.rotation} ${slot.x} ${slot.y})"/>`;
+      return `<rect x="${(slot.x - width / 2).toFixed(1)}" y="${(slot.y - height / 2).toFixed(1)}" width="${width}" height="${height}" transform="rotate(${slot.rotation} ${slot.x} ${slot.y})"${paint}/>`;
     }).join('');
-    return `<svg class="el-mini-chamber" data-chamber="${layout.kind}" viewBox="${layout.viewBox.join(' ')}" aria-hidden="true">${marks}</svg>`;
+    return `<svg class="el-mini-chamber${coloured ? ' is-coloured' : ''}" data-chamber="${layout.kind}" viewBox="${layout.viewBox.join(' ')}" aria-hidden="true">${marks}</svg>`;
   }
+
+  // Seats by party for one house, largest first: [party, seats], decided and leading together.
+  const partyTotals = (event, tally) => PARTIES[event.family]
+    .map((party) => [party, tally[party.id].decided + tally[party.id].leading])
+    .filter(([, seats]) => seats > 0)
+    .sort((a, b) => b[1] - a[1]);
+
+  // One house's result: the coloured chamber, seats by party, the majority line and how much has reported.
+  function renderOfficeResult(event, office, data, reporting) {
+    const totals = partyTotals(event, data.tally);
+    const [leader, seats] = totals[0] ?? [];
+    const majority = office.heldSeatsUnknown
+      ? T(`${data.contests} of ${office.seats} seats up`, `${office.seats} 席中 ${data.contests} 席改选`)
+      : leader && seats >= office.majority
+        ? T(`${L(leader)} majority · ${office.majority} needed`, `${L(leader)}过半 · ${office.majority} 席过半`)
+        : T(`${office.majority} for a majority · no party there yet`, `${office.majority} 席过半 · 暂无政党过半`);
+    return `<div class="el-hub-office">
+      ${renderMiniChamber(event, office, data.states)}
+      <div class="el-hub-office-body">
+        <h4>${L(office.fullName)}</h4>
+        <ul class="el-hub-parties">${totals.map(([party, count]) => `<li data-party-row="${party.id}">${renderPartyBadge(event.family, party.id, 'sm')}<span>${L(party)}</span><b>${count}</b></li>`).join('')}</ul>
+        <p class="el-next-facts">${majority}${reporting ? ` · ${reporting}` : ''}</p>
+      </div>
+    </div>`;
+  }
+
+  // Under a stop on the timeline: the result so far, by party letter and seats, for an election with a count.
+  function railResult(event) {
+    const data = event.id === 'vic-2026' ? hubCount : event.id === 'us-2026' ? usCount?.[event.offices[0].id] : null;
+    if (!data) return '';
+    return partyTotals(event, data.tally).slice(0, 2)
+      .map(([party, count]) => `<span style="--seat:${party.color}"><i></i>${L(party.tag)} ${count}</span>`).join(' ');
+  }
+  const railLeader = (event) => {
+    const data = event.id === 'vic-2026' ? hubCount : event.id === 'us-2026' ? usCount?.[event.offices[0].id] : null;
+    return data ? partyTotals(event, data.tally)[0]?.[0].color ?? null : null;
+  };
 
   function renderRail() {
     const { stops, nowLeft } = railPositions(now);
@@ -120,7 +221,8 @@ export function renderElectionHub(now, lang) {
       <ol class="el-rail-line">${stops.map(({ event, left }) => {
       const phase = eventPhase(event, now);
       const kind = phase === 'past' ? 'past' : event === next ? 'next' : '';
-      return `<li class="el-rail-stop ${kind}" style="left:${left}%"><a href="${eventHref(event)}" data-nav><i></i><b>${L(event.region)}</b><span>${L(event.dateLabel)}</span></a></li>`;
+      const colour = railLeader(event);
+      return `<li class="el-rail-stop ${kind}" style="left:${left}%${colour ? `;--rail:${colour}` : ''}" data-rail-stop="${event.id}"><a href="${eventHref(event)}" data-nav><i></i><b>${L(event.region)}</b><span>${L(event.dateLabel)}</span><em class="el-rail-result" data-rail="${event.id}">${railResult(event)}</em></a></li>`;
     }).join('')}</ol>
     </div>`;
   }
@@ -141,7 +243,7 @@ export function renderElectionHub(now, lang) {
         <a class="el-btn" href="${eventHref(event)}" data-nav>${T(`Open ${L(event.short)}`, `打开${L(event.short)}`)} →</a>
       </div>
       <div class="el-next-visual">
-        ${renderMiniSilhouette(event)}
+        ${renderMiniChamber(event)}
         <div class="el-countdown">
           ${days === null
       ? `<strong>${DASH}</strong><span>${L(event.dateLabel)}</span>`
@@ -151,18 +253,20 @@ export function renderElectionHub(now, lang) {
     </section>`;
   }
 
+  // The Victorian count: the Assembly drawn as on its results page, seated by party, then both houses' reporting.
   function renderHubCount(event) {
     if (!hubCount) return '';
-    const office = event.offices[0];
-    const parties = PARTIES[event.family].filter((party) => hubCount.tally[party.id].decided || hubCount.tally[party.id].leading);
-    const segment = (party, count, kind) => (count ? `<i class="el-tally-seg is-${kind}" style="width:${(count / office.seats) * 100}%;--seat:${party.color}"></i>` : '');
-    const rows = parties.map((party, index) => {
-      const { decided, leading } = hubCount.tally[party.id];
-      const mark = `<span class="el-tally-mark" style="left:${(office.majority / office.seats) * 100}%">${index === 0 ? `<span>${L(office.majorityLabel)}</span>` : ''}</span>`;
-      return `<div class="el-tally-row" data-party-row="${party.id}"><span class="el-tally-name">${renderPartyBadge(event.family, party.id, 'sm')}<span>${L(party)}</span></span><div class="el-tally-bar" aria-hidden="true">${segment(party, decided, 'decided')}${segment(party, leading, 'leading')}${mark}</div><b>${decided + leading}</b></div>`;
-    }).join('');
-    return `${rows ? `<div class="el-tally-rows">${rows}</div><p class="el-next-facts">${T('Assembly seats declared or leading on the current 2CP count · 45 for majority', '立法议会已宣布或按当前两候选人计票领先的席位 · 45 席过半')}</p>` : ''}
+    return `${renderOfficeResult(event, event.offices[0], hubCount, T('declared or ahead on the current 2CP count', '已宣布或按当前两候选人计票领先'))}
       <p class="el-next-facts">${renderHubReporting()}</p>`;
+  }
+
+  // The US count: House and Senate seated by party, with how many contests have reported.
+  function renderUsResult(event) {
+    if (!usCount) return `<span class="el-pill">${T('Voted · no verified results loaded', '已投票 · 未加载经核验的结果')}</span>`;
+    return `<div class="el-hub-offices-result">${event.offices.map((office) => {
+      const data = usCount[office.id];
+      return renderOfficeResult(event, office, data, T(`${data.reported}/${data.contests} reporting`, `${data.reported}/${data.contests} 场已报告`));
+    }).join('')}</div>`;
   }
 
   function renderHubReporting() {
@@ -188,24 +292,38 @@ export function renderElectionHub(now, lang) {
     </section>`;
   }
 
-  function renderCard(event, wide = false) {
+  // A held election gets a full card with its count; one still to come is a single compact row.
+  function renderCard(event) {
     const phase = eventPhase(event, now);
-    const pill = phase === 'past' && event.id === 'vic-2026'
-      ? `<span class="el-pill" id="el-vic-card-count">${renderHubReporting()}</span>`
-      : phase === 'past'
-      ? `<span class="el-pill">${T('Voted · no verified results loaded', '已投票 · 未加载经核验的结果')}</span>`
-      : '';
-    return `<li class="el-card${wide ? ' el-card-wide' : ''}">
-      <a href="${eventHref(event)}" data-nav>
-        <div class="el-card-top">
-          <div>
-            <h3>${L(event.region)}</h3>
-            <span class="el-card-date">${L(event.dateLabel)}</span>
+    if (phase === 'past') {
+      const result = event.id === 'us-2026'
+        ? `<div class="el-card-result" id="el-result-us-2026">${renderUsResult(event)}</div>`
+        : event.id === 'vic-2026'
+          ? `<div class="el-card-result" id="el-result-vic-2026">${hubCount ? renderHubCount(event) : `<span class="el-pill">${T('Voted · count loading', '已投票 · 正在读取计票')}</span>`}</div>`
+          : `<span class="el-pill">${T('Voted · no verified results loaded', '已投票 · 未加载经核验的结果')}</span>`;
+      return `<li class="el-card el-card-wide el-card-held" data-event="${event.id}">
+        <a href="${eventHref(event)}" data-nav>
+          <div class="el-card-top">
+            <div>
+              <h3>${L(event.name)}</h3>
+              <span class="el-card-date">${L(event.dateLabel)} · ${T('voted', '已投票')}</span>
+            </div>
+            ${(event.id === 'us-2026' && usCount) || (event.id === 'vic-2026' && hubCount) ? '' : renderMiniChamber(event)}
           </div>
-          ${renderMiniSilhouette(event)}
+          ${result}
+        </a>
+      </li>`;
+    }
+    const days = daysUntil(event, now);
+    return `<li class="el-card el-card-compact" data-event="${event.id}">
+      <a href="${eventHref(event)}" data-nav>
+        ${renderMiniChamber(event)}
+        <div>
+          <h3>${L(event.region)}</h3>
+          <span class="el-card-date">${L(event.dateLabel)}</span>
+          <span class="el-card-facts">${officeFacts(event)}</span>
         </div>
-        <span class="el-card-facts">${officeFacts(event)} · ${L(event.extraFact)}</span>
-        ${pill}
+        <span class="el-card-days">${days === null ? DASH : `<b>${days}</b> ${T('days', '天')}`}</span>
       </a>
     </li>`;
   }
@@ -226,23 +344,39 @@ export function renderElectionHub(now, lang) {
   document.body.dataset.view = 'hub';
 
   const next = lead || nextEvent(now);
-  const others = ELECTION_EVENTS.filter((event) => event !== next);
+  // Held elections first, then the ones to come in date order.
+  const others = ELECTION_EVENTS.filter((event) => event !== next)
+    .sort((a, b) => (eventPhase(b, now) === 'past') - (eventPhase(a, now) === 'past'));
   $('el-view').innerHTML = `${renderRail()}
     <div class="el-bento">
       ${lead ? renderResultsCard(lead) : next ? renderNextCard(next) : ''}
-      <ul class="el-cards">${others.map((event, index) => renderCard(event, index === 0)).join('')}</ul>
+      <ul class="el-cards">${others.map((event) => renderCard(event)).join('')}</ul>
     </div>
     <p class="el-foot">${T('Australia/Melbourne & America/New_York · Checked against official sources Nov 2026.', '墨尔本与纽约时区 · 2026 年 11 月对照官方来源核对。')}</p>`;
   repaintHubCount = () => {
-    const hasResults = Boolean(lead && hubCount);
-    strip.dataset.mode = hasResults ? 'live' : 'preview';
-    if (hasResults) setStripFlag({ en: 'VEC', zh: 'VEC' }, lang, SOURCE_PREFIX);
+    // The strip names every source whose count is on the page.
+    const sources = [...(hubCount ? ['VEC'] : []), ...(usCount ? ['civicAPI'] : [])];
+    strip.dataset.mode = sources.length ? 'live' : 'preview';
+    if (sources.length) setStripFlag({ en: sources.join(' · '), zh: sources.join(' · ') }, lang, SOURCE_PREFIX);
     else setStripFlag({ en: 'Preview', zh: '预览' }, lang);
     const countHost = $('el-hub-count');
-    if (countHost) countHost.innerHTML = renderHubCount(lead);
-    const cardHost = $('el-vic-card-count');
-    if (cardHost) cardHost.innerHTML = renderHubReporting();
+    if (countHost && lead) countHost.innerHTML = renderHubCount(lead);
+    const vicHost = $('el-result-vic-2026');
+    if (vicHost && hubCount) vicHost.innerHTML = renderHubCount(eventById('vic-2026'));
+    const usHost = $('el-result-us-2026');
+    if (usHost) {
+      usHost.innerHTML = renderUsResult(eventById('us-2026'));
+      if (usCount) usHost.closest('.el-card')?.querySelector('.el-card-top > .el-mini-chamber')?.remove();
+    }
+    for (const stop of document.querySelectorAll('[data-rail-stop]')) {
+      const event = eventById(stop.dataset.railStop);
+      const colour = railLeader(event);
+      if (colour) stop.style.setProperty('--rail', colour);
+      const result = stop.querySelector('[data-rail]');
+      if (result) result.innerHTML = railResult(event);
+    }
   };
   repaintHubCount();
   if (now.getTime() >= Date.parse(VEC_POLLS_CLOSE)) void startHubCount(eventById('vic-2026'));
+  if (eventPhase(eventById('us-2026'), now) === 'past') void startUsCount(eventById('us-2026'));
 }

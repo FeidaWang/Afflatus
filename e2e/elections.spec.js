@@ -1385,12 +1385,28 @@ test.describe('Elections civicAPI', () => {
     await expect(page.locator('.el-strip b')).toHaveText('Preview');
   });
 
-  test('never reads civicAPI for the other events or the hub', async ({ page }) => {
+  test('the calendar reads only the House and Senate races, and never for the other events', async ({ page }) => {
     const requests = await serveCivic(page);
-    await page.goto(HUB);
     await page.goto(console_('event=vic-2026'));
     await expect(page.locator('.el-strip b')).toHaveText('Preview');
     expect(requests).toEqual([]);
+    await page.goto(HUB);
+    await expect(page.locator('#el-result-us-2026 [data-party-row]').first()).toBeVisible();
+    expect(requests.every((url) => /^https:\/\/civicapi\.org\/api\/v2\/race\/8752[48]$/.test(url))).toBe(true);
+  });
+
+  test('the calendar shows the midterm count: both houses seated by party, the majority line and reporting', async ({ page }) => {
+    const house = civicHouse(Object.fromEntries(['ca-12', 'ny-14', 'tx-23'].map((id, i) => [id, civicRegion(id, { winner: i === 2 ? 'r' : 'd' })])));
+    await serveCivic(page, { house });
+    await page.goto(HUB);
+    const card = page.locator('#el-result-us-2026');
+    await expect(card.locator('.el-hub-office')).toHaveCount(2);
+    await expect(card).toContainText('House of Representatives');
+    await expect(card).toContainText('218');
+    await expect(card).toContainText('435/435 reporting');
+    await expect(card.locator('.el-mini-chamber.is-coloured')).toHaveCount(2);
+    await expect(page.locator('[data-rail="us-2026"]')).not.toBeEmpty();
+    await expect(page.locator('.el-strip b')).toHaveText('Source · civicAPI');
   });
 
   test('renders official party SVG emblems across US and Australian views including dual Coalition partners', async ({ page }) => {

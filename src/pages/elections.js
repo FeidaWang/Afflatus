@@ -260,11 +260,6 @@ function renderConsole(now) {
   eventsNav.hidden = false;
   // One row: the first item goes back to the calendar; the current election, highlighted, is the page's title.
   eventsNav.innerHTML = `<ul><li><a href="${hubHref()}" data-nav>${T('All elections', '全部选举')}</a></li>${ELECTION_EVENTS.map((item) => `<li><a href="${eventHref(item.id)}" data-nav ${item.id === event.id ? 'aria-current="page"' : ''}>${L(item.short)}<small>${phaseLabel(item, now)}</small></a></li>`).join('')}</ul>`;
-  // The switcher stays at its start unless that hides the current election; then the current one starts the row.
-  const list = eventsNav.firstElementChild;
-  const current = list.querySelector('[aria-current]').parentElement;
-  const start = current.offsetLeft - list.firstElementChild.offsetLeft;
-  list.scrollLeft = start + current.offsetWidth > list.clientWidth ? start : 0;
 
   syncFeed(event);
   $('el-hero-controls').innerHTML = event.offices.length > 1 ? `<div class="el-seg" role="group" aria-label="${T('Office', '议院')}">
@@ -361,7 +356,6 @@ function renderVisualConsole(event, office, seats) {
     onSelect: (seatId, trigger) => (seatId ? selectSeat(seatId, trigger) : go(withRace(state, null), { push: false })),
     onShade: (shade) => go(withShade(state, shade), { push: false }),
     onReplay: replayToTimeline,
-    onPlay: playVisualReplay,
     selected: () => state.raceId,
   });
   syncChangeTicker();
@@ -391,7 +385,6 @@ function visualContext() {
     parties: partiesOf(event),
     timeline: visualTimeline(office, seats),
     replayIndex,
-    playing: replayPlaying,
     status: renderVicContext(event, office),
     primaryTable: renderVicPrimary(event, office, true),
     replayBar: renderReplay(),
@@ -472,15 +465,6 @@ function replayToTimeline(index) {
   }
   stopReplayPlay();
   stepReplay(at);
-}
-
-function playVisualReplay() {
-  if (isReplay()) {
-    toggleReplayPlay();
-    return;
-  }
-  replayPlaying = true;
-  stepReplay(0).then(scheduleReplay);
 }
 
 // The old replay bar when it is on the page; otherwise the chart layout's own replay controls.
@@ -569,13 +553,13 @@ function renderVicContext(event, office, now = Date.now()) {
   const metrics = hasResults
     ? `<span><b>${reported}</b>/${contests} ${reportingLabel}</span><span><b>${declared}</b> ${council ? T('regions declared', '大区已宣布') : T('declared', '已宣布')}</span>${projected ? `<span><b>${projected}</b> ${L(PROJECTION_WORDS)}</span>` : ''}`
     : '';
+  // Before any result the panel links the district list. Once VEC results arrive the header names VEC as the
+  // source and its popover links the official site, so the panel does not repeat it.
   const districtLink = !council && beforeClose && !hasResults;
-  const officialHref = districtLink ? 'https://www.vec.vic.gov.au/electoral-boundaries/state-districts' : event.officialUrl;
-  const officialText = districtLink ? T('VEC districts', 'VEC 选区') : T('VEC official', 'VEC 官方');
   return `<div class="el-tally-context" id="el-vic-summary">
     <span class="el-tally-badge${failed || delayed ? ' is-delayed' : ''}">${status}</span>
     ${metrics}
-    <a id="el-vic-official" href="${officialHref}" target="_blank" rel="noopener noreferrer">${officialText} ↗</a>
+    ${districtLink ? `<a id="el-vic-official" href="https://www.vec.vic.gov.au/electoral-boundaries/state-districts" target="_blank" rel="noopener noreferrer">${T('VEC districts', 'VEC 选区')} ↗</a>` : ''}
   </div>`;
 }
 
@@ -666,6 +650,7 @@ function renderTally(event, office, seats, unit, now = Date.now(), primaryOpen =
   ];
   return `<section class="el-panel el-tally" id="el-tally" aria-label="${T('Seat tally', '席位统计')}">
     <div class="el-tally-sweep" id="el-tally-sweep" aria-hidden="true" hidden><i id="el-tally-sweep-bar"></i></div>
+    <p class="el-tally-sweep-note" id="el-tally-sweep-note" aria-hidden="true" hidden></p>
     ${renderVicContext(event, office, now)}
     <div class="el-tally-main">
       ${bars}
@@ -678,7 +663,7 @@ function renderTally(event, office, seats, unit, now = Date.now(), primaryOpen =
 }
 
 function chamberMarkup(event, office, seats) {
-  const bound = bindSeatCatalogue(event.id, office.id, seats);
+  const bound = bindSeatCatalogue(event.id, office.id, seats, currentStates(), partiesOf(event));
   return chamberSvg(bound, {
     states: currentStates(),
     parties: partiesOf(event),
@@ -1011,8 +996,7 @@ function renderRaces() {
     const forecast = projectedCandidate(race);
     const badge = forecast ? renderCandidatePartyBadge(event.family, forecast, 'xs')
       : mark?.party ? renderPartyBadge(event.family, mark.party.id, 'xs') : '';
-    // An RSI AI projection fills its status cell with the projected party's colour.
-    const fill = forecast ? candidateTint(forecast, event) || parties.find((party) => party.id === 'other').color : null;
+    const fill = projectedFill(forecast, event);
     const fillStyle = fill ? ` style="--el-cell-fill:${fill};--el-cell-ink:${readableInk(fill)}"` : '';
     const seatCell = `<th scope="row"><button type="button" class="el-seat-link" data-seat="${seat.seatId}">${isVicCouncil() ? esc(seat.group) : L(seat.label)}</button></th>`;
     const fullStatus = seatStatus(seat);
@@ -1374,6 +1358,18 @@ function renderConsoleStrip(event, office, seats) {
     event.timeLabel,
   ].map((item) => `<span>${item}</span>`).join('');
   $('el-strip-meta').innerHTML = `${meta}<button type="button" class="el-source-btn" id="el-source-btn" popovertarget="el-sources"><span class="el-source-word">${T('Sources', '来源')}</span> <span aria-hidden="true">ⓘ</span></button>`;
+  revealCurrentElection();
+}
+
+// The strip's width sets how much of the switcher shows, so after each strip change the current election is
+// brought into view if it is cut off; when it already shows, a reader's own scroll is left alone.
+function revealCurrentElection() {
+  const list = $('el-events')?.firstElementChild;
+  const current = list?.querySelector('[aria-current]')?.parentElement;
+  if (!current) return;
+  const start = current.offsetLeft - list.firstElementChild.offsetLeft;
+  const shown = start >= list.scrollLeft && start + current.offsetWidth <= list.scrollLeft + list.clientWidth;
+  if (!shown) list.scrollLeft = start + current.offsetWidth > list.clientWidth ? start : 0;
 }
 
 function setShown(snapshot, pointer, { isBaseline = false } = {}) {
@@ -1524,6 +1520,10 @@ function repaintMarks(svg, markup) {
     mark.toggleAttribute('data-record', source.hasAttribute('data-record'));
     if (source.hasAttribute('style')) mark.setAttribute('style', source.getAttribute('style'));
     else mark.removeAttribute('style');
+    // Chamber seats move to their party's side of the room when the leader changes.
+    for (const name of ['cx', 'cy', 'x', 'y', 'transform']) {
+      if (source.hasAttribute(name)) mark.setAttribute(name, source.getAttribute(name));
+    }
   }
 }
 
@@ -1630,6 +1630,17 @@ function raceMarginRatio(race) {
   return counted.length === 1 && sum > 0 ? 1 : 0;
 }
 
+// When polls close in each state, in hours after midnight Eastern Time on election day (the last close where a
+// state spans two time zones). civicAPI gives no time for each count, so the US map fills in this order and says so.
+const US_POLLS_CLOSE_ET = Object.freeze({
+  GA: 19, IN: 19, KY: 19, SC: 19, VT: 19, VA: 19, NC: 19.5, OH: 19.5, WV: 19.5,
+  AL: 20, CT: 20, DE: 20, DC: 20, FL: 20, IL: 20, ME: 20, MD: 20, MA: 20, MS: 20, MO: 20, NH: 20, NJ: 20, OK: 20, PA: 20, RI: 20, TN: 20,
+  AR: 20.5, AZ: 21, CO: 21, IA: 21, KS: 21, LA: 21, MI: 21, MN: 21, NE: 21, NM: 21, NY: 21, SD: 21, TX: 21, WI: 21, WY: 21,
+  MT: 22, ND: 22, NV: 22, UT: 22, CA: 23, ID: 23, OR: 23, WA: 23, HI: 24, AK: 25,
+});
+const pollsCloseAt = (seat) => US_POLLS_CLOSE_ET[(seat.group || seat.seatId).slice(0, 2).toUpperCase()] ?? 22;
+const clockText = (hours) => `${String(Math.floor(hours) % 24).padStart(2, '0')}:${hours % 1 ? '30' : '00'}`;
+
 function orderSweepSeats(event, colored) {
   const races = currentRaces();
   const centroids = new Map();
@@ -1664,8 +1675,9 @@ function orderSweepSeats(event, colored) {
     const waveScore = event.family === 'us'
       ? (0.68 * geoRank) + (0.32 * marginRank)
       : (0.46 * geoRank) + (0.54 * marginRank);
-    return { ...item, timeMs: Number.isFinite(decidedMs) ? decidedMs : null, waveScore };
+    return { ...item, timeMs: Number.isFinite(decidedMs) ? decidedMs : null, waveScore, closeAt: event.family === 'us' ? pollsCloseAt(item.seat) : null };
   });
+  if (event.family === 'us') return scored.sort((a, b) => a.closeAt - b.closeAt || a.waveScore - b.waveScore);
 
   const distinctTimes = new Set(scored.map((s) => s.timeMs).filter((t) => t !== null));
   scored.sort((a, b) => {
@@ -1690,8 +1702,6 @@ function stopTimelineSweep(snapToFinal = true) {
 
 function maybeStartTimelineSweep() {
   if (!state.event || isReplay()) return;
-  // Official VEC colours are visible immediately, including on first entry.
-  if (state.event === 'vic-2026' && shown?.snapshot.mode === 'live') return;
   const viewKey = `${state.event}/${state.office}`;
   if (animatedViews.has(viewKey) || activeSweep?.viewKey === viewKey) return;
   const event = eventById(state.event);
@@ -1751,7 +1761,8 @@ function maybeStartTimelineSweep() {
     if (saved.html !== null) saved.el.innerHTML = saved.html;
   };
 
-  const targets = ordered.map(({ seat, mark }) => ({
+  const targets = ordered.map(({ seat, mark, closeAt }) => ({
+    closeAt,
     partyId: mark.party.id,
     kind: mark.status === 'leading' ? 'leading' : 'decided',
     map: captureEl(mapSvgEl?.querySelector(`[data-seat="${seat.seatId}"]`), 'el-feature is-neutral'),
@@ -1782,6 +1793,15 @@ function maybeStartTimelineSweep() {
     sweepWrap.hidden = false;
     sweepBar.style.transform = 'scaleX(0)';
   }
+  // Says what order the map fills in: by poll closing time in the US, by the count elsewhere.
+  const sweepNote = $('el-tally-sweep-note');
+  const noteText = (item) => (event.family === 'us'
+    ? T(`Filling in by poll closing time, state by state · ${clockText(item.closeAt)} ET`, `按各州投票结束时间填色 · 美东 ${clockText(item.closeAt)}`)
+    : T('Filling in through the count', '按计票时间填色'));
+  if (sweepNote) {
+    sweepNote.hidden = false;
+    sweepNote.textContent = noteText(targets[0]);
+  }
   document.body.dataset.sweeping = 'true';
 
   const syncTallyFrame = (countsObj, remaining) => {
@@ -1806,7 +1826,8 @@ function maybeStartTimelineSweep() {
   syncTallyFrame(running, targets.length);
 
   let cursor = 0;
-  const duration = targets.length <= 5 ? 300 : targets.length <= 100 ? 1360 : 1560;
+  // About six and a half seconds from the first seat to the last, then the page stays live.
+  const duration = targets.length <= 5 ? 300 : 6500;
   const start = performance.now();
 
   const finish = () => {
@@ -1820,6 +1841,7 @@ function maybeStartTimelineSweep() {
     syncTallyFrame(finalCounts, 0);
     if (tagsGroup) tagsGroup.removeAttribute('style');
     if (sweepWrap) sweepWrap.hidden = true;
+    if (sweepNote) sweepNote.hidden = true;
     delete document.body.dataset.sweeping;
   };
 
@@ -1836,6 +1858,7 @@ function maybeStartTimelineSweep() {
       cursor += 1;
     }
     syncTallyFrame(running, targets.length - cursor);
+    if (sweepNote && cursor) sweepNote.textContent = noteText(targets[cursor - 1]);
     if (sweepBar) sweepBar.style.transform = `scaleX(${eased.toFixed(4)})`;
     if (raw < 1) {
       activeSweep.rafId = requestAnimationFrame(step);
@@ -1910,6 +1933,11 @@ function exitReplay() {
 }
 
 /* ---------- Selection ---------- */
+
+// An RSI AI projection shows in the projected party's colour, with black or white text (readableInk).
+function projectedFill(candidate, event) {
+  return candidate ? candidateTint(candidate, event) || partiesOf(event).find((party) => party.id === 'other').color : null;
+}
 
 function candidateTint(candidate, event) {
   const listed = partiesOf(event).find((party) => party.id === displayPartyId(candidate) && party.id !== 'other');
@@ -2016,12 +2044,16 @@ function renderRaceDrawer(event, office, seat, race) {
   const baseline = shown?.isBaseline ? baselineFor(event.id) : null;
   const mark = seat.onBallot ? seatMark(seat, currentStates()[seat.seatId], partiesOf(event)) : null;
   const subBadge = mark?.party ? renderPartyBadge(event.family, mark.party.id, 'sm') : '';
+  const fill = projectedFill(projectedCandidate(race), event);
+  const status = fill
+    ? `<span class="el-status-bar is-projected" style="--el-cell-fill:${fill};--el-cell-ink:${readableInk(fill)}">${seatStatus(seat)}</span>`
+    : `<span>${seatStatus(seat)}</span>`;
   const baselineLater = Boolean(shown?.isBaseline && race.electionDate > `${shown.snapshot.baselineYear}-12-31`);
   const cycleLater = !shown?.isBaseline && race.electionDate !== event.pollDate;
   return `<div class="el-drawer-head">
       <div>
         <h3 id="el-drawer-title" tabindex="-1">${L(seat.label)}</h3>
-        <p class="el-drawer-sub">${L(office.fullName)} · ${subBadge}<span>${seatStatus(seat)}</span></p>
+        <p class="el-drawer-sub">${L(office.fullName)} · ${subBadge}${status}</p>
       </div>
       <button type="button" class="el-drawer-close" data-close aria-label="${T('Close race details', '关闭比赛详情')}">×</button>
     </div>
@@ -2333,6 +2365,9 @@ document.addEventListener('pointerdown', (down) => {
   grip.addEventListener('pointermove', resize);
   grip.addEventListener('lostpointercapture', () => grip.removeEventListener('pointermove', resize), { once: true });
 });
+
+// The mono font arriving changes the switcher's widths once.
+document.fonts?.ready.then(revealCurrentElection);
 
 document.addEventListener('change', (event) => {
   if (event.target.id === 'el-replay-range') {

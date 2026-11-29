@@ -6,6 +6,7 @@
    from the rows (seatStates() upstream); colours come from PARTIES.
    ============================================================ */
 import { geographyFor } from '../lib/electionGeography.js';
+import { readableInk } from '../lib/electionRules.js';
 import { renderPartyBadge } from '../lib/electionPartyMarkup.js';
 import { shadeFill, visualTally } from '../lib/electionVisual.js';
 import { atlasBoxes, atlasSvg } from '../lib/electionCharts/atlas.js';
@@ -129,7 +130,6 @@ function cardHtml(row) {
   const sub = [
     ...(seat?.group ? [esc(seat.group)] : []),
     ...(total ? [T(`${reported}/${total} places reported`, `已报 ${reported}/${total} 投票站`)] : []),
-    ...(row.projected ? [`Projected by RSI AI · ${esc(row.projected.name)}`] : []),
     `2022 ${row.prior.winner ? partyName(row.prior.winner) : '—'} → ${leads(row) ? partyName(row.party) : T('No lead', '未领先')}`,
   ].join(' · ');
   const tcp = row.tcp
@@ -149,7 +149,12 @@ function cardHtml(row) {
       return `<span>${partyName(id)}</span><span class="el-v2-pv-bars"><i style="inline-size:${width(before)}%"></i><i style="inline-size:${width(now)}%;background:${colourOf(id)}"></i><span class="el-sr">2022 ${before.toFixed(1)}%, 2026 ${now.toFixed(1)}%</span></span><em>${signed(now - before)}</em>`;
     }).join('')}</div>`
     : '';
-  return `<h2>${esc(L(row.name))}</h2><p class="el-v2-card-sub">${sub}</p>${tcp}${primary}${ctx.facts(row.seatId)}`;
+  // A status bar under the name; an RSI AI projection fills it with the projected party's colour.
+  const fill = row.projected ? colourOf(row.party) : null;
+  const statusBar = `<p class="el-status-bar${fill ? ' is-projected' : ''}"${fill ? ` style="--el-cell-fill:${fill};--el-cell-ink:${readableInk(fill)}"` : ''}>${row.projected
+    ? `Projected by RSI AI · ${esc(row.projected.name)}`
+    : leads(row) ? `${row.status === 'called' || row.status === 'final' ? T('Declared', '已宣布') : T('Ahead', '领先')} · ${partyName(row.party)}` : T('No lead yet', '尚无领先')}</p>`;
+  return `<h2>${esc(L(row.name))}</h2>${statusBar}<p class="el-v2-card-sub">${sub}</p>${tcp}${primary}${ctx.facts(row.seatId)}`;
 }
 
 function replayHtml() {
@@ -160,12 +165,10 @@ function replayHtml() {
   const shownAt = Date.parse(ctx.snapshot.publishedAt);
   const index = found >= 0 ? found : entries.reduce((at, entry, i) => (Date.parse(entry.publishedAt) <= shownAt ? i : at), 0);
   const time = timelineMoment(Date.parse(entries[index].publishedAt), ctx.lang);
-  const playLabel = ctx.playing ? T('Pause', '暂停') : T('Play the count', '播放开票过程');
   return `<section class="el-panel el-v2-replay" aria-label="${T('Replay the count', '回放开票')}">
-    ${cap(T('Seats ahead through the count', '开票过程中的领先席位'), T(`${entries.length} snapshots · Melbourne time`, `${entries.length} 个快照 · 墨尔本时间`))}
+    ${cap(T('Seats ahead through the count', '开票过程中的领先席位'), T(`${entries.length} snapshots · Melbourne time · drag to look back`, `${entries.length} 个快照 · 墨尔本时间 · 拖动回看`))}
     ${timelineSvg(ctx.timeline, { parties: ctx.parties, lang: ctx.lang, majority: ctx.office.majority, index, width: widths.replay })}
     <div class="el-v2-play">
-      <button type="button" class="el-v2-play-btn" data-v2-play aria-pressed="${ctx.playing}" aria-label="${playLabel}"><span aria-hidden="true">${ctx.playing ? '❚❚' : '▶'}</span></button>
       <input type="range" class="el-v2-range" min="0" max="${entries.length - 1}" value="${index}" aria-label="${T('Snapshot', '快照')}" aria-valuetext="${time}">
       <output>${time}</output>
       ${ctx.replayIndex !== null ? `<button type="button" class="el-btn el-btn-o el-btn-sm" data-replay="exit">${T('Back to latest', '回到最新')}</button>` : ''}
@@ -175,7 +178,7 @@ function replayHtml() {
 
 const SLOTS = {
   status: () => ctx.status,
-  hemi: () => hemicycleSvg(ctx.rows, { parties: ctx.parties, majority: ctx.office.majority, lang: ctx.lang, width: widths.hemi }),
+  hemi: () => hemicycleSvg(ctx.rows, { parties: ctx.parties, majority: ctx.office.majority, lang: ctx.lang, width: widths.hemi, eventId: ctx.event.id, officeId: ctx.office.id }),
   chips: chipsHtml,
   flow: () => seatFlowSvg(ctx.rows, { parties: ctx.parties, lang: ctx.lang, width: widths.flow }),
   shades: shadesHtml,
@@ -254,7 +257,7 @@ function rememberFocus(host) {
   const el = document.activeElement;
   const scope = el && host.contains(el) ? el.closest('[data-v2-slot]') : null;
   if (!scope) return null;
-  const attribute = ['data-seat', 'data-shade', 'data-v2-play', 'data-replay'].find((item) => el.hasAttribute(item));
+  const attribute = ['data-seat', 'data-shade', 'data-replay'].find((item) => el.hasAttribute(item));
   if (!attribute && !el.classList.contains('el-v2-range')) return null;
   // Two charts can share a slot (the state and Melbourne maps), so the chart is kept by its place in the slot.
   const svg = el.closest('svg');
@@ -307,6 +310,11 @@ function paint(host, names = null) {
   if (replay && (!names || names.includes('replay'))) observer?.observe(replay);
   applyDim(host);
   paintLink(host);
+  if (intro?.host === host) {
+    // Any redraw (a new count, a resize) draws the latest count: remember it again; the next frame paints over it.
+    intro.finals = recordFinals(host, names, intro.finals);
+    intro.frame = -1;
+  }
   const target = focus && recallFocus(host, focus);
   if (target) {
     if (target.closest('svg')) rove(target);
@@ -354,7 +362,97 @@ function watchWidths(host) {
 export function refreshVisual(next) {
   ctx = next;
   const host = root();
-  if (host) paint(host);
+  if (!host) return;
+  paint(host);
+  maybeIntro(host);
+}
+
+/* ---------- The count fills in by itself ----------
+   On arrival the seat chart and the maps step through the recorded count (timeline.json: each seat's leader
+   at every snapshot), from the first snapshot to the latest in about INTRO_MS, then stay on the live count.
+   It runs once per house and visit, waits for the map, and never runs for reduced motion or during a replay. */
+const INTRO_MS = 7000;
+const introDone = new Set();
+let intro = null;
+
+const INTRO_MARKS = '[data-v2-slot="hemi"] .el-v2-mark, [data-v2-slot="atlas"] [data-seat], [data-v2-slot="equal"] [data-seat]';
+const INTRO_TEXT = '.el-v2-hemi-n, .el-v2-chips b, .el-v2-play output';
+const introTarget = (mark) => (mark.matches('g') ? mark.querySelector('circle') : mark);
+
+// What the latest count shows, so ending the fill-in puts it back in place. Nothing is redrawn, so a click or
+// key press that ends it still lands on the element it was aimed at.
+// Only the slots just drawn (`names`, or all) hold the latest count; elsewhere the fill-in may be showing.
+function recordFinals(host, names = null, previous = null) {
+  const drawn = (node) => !names || names.includes(node.closest('[data-v2-slot]')?.dataset.v2Slot);
+  const keep = (entries) => (previous ? entries.filter(([node]) => node.isConnected && !drawn(node)) : []);
+  const range = host.querySelector('.el-v2-range');
+  return {
+    fills: [...keep(previous?.fills ?? []), ...[...host.querySelectorAll(INTRO_MARKS)].filter(drawn).map((mark) => [introTarget(mark), introTarget(mark).getAttribute('fill')])],
+    texts: [...keep(previous?.texts ?? []), ...[...host.querySelectorAll(INTRO_TEXT)].filter(drawn).map((node) => [node, node.textContent])],
+    range: range && drawn(range) ? [range, range.value] : previous?.range?.[0].isConnected ? previous.range : null,
+  };
+}
+
+function stopIntro() {
+  if (!intro) return;
+  cancelAnimationFrame(intro.raf);
+  intro.host.classList.remove('is-intro');
+  intro = null;
+}
+
+function endIntro() {
+  if (!intro) return;
+  const { finals } = intro;
+  stopIntro();
+  for (const [node, fill] of finals.fills) if (fill !== null) node.setAttribute('fill', fill);
+  for (const [node, text] of finals.texts) node.textContent = text;
+  if (finals.range) finals.range[0].value = finals.range[1];
+}
+
+function maybeIntro(host) {
+  const entries = ctx.timeline?.entries ?? [];
+  const key = `${ctx.event.id}/${ctx.office.id}`;
+  if (intro || introDone.has(key) || entries.length < 2 || !ctx.map || ctx.replayIndex !== null) return;
+  introDone.add(key);
+  if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+  const ids = ctx.seats.map((seat) => seat.seatId);
+  intro = { host, frame: -1, start: performance.now(), raf: 0, finals: recordFinals(host) };
+  host.classList.add('is-intro');
+  const step = (now) => {
+    if (!intro || root() !== host) return;
+    const raw = Math.min(1, (now - intro.start) / INTRO_MS);
+    const eased = raw < 0.5 ? 2 * raw * raw : 1 - ((-2 * raw + 2) ** 2) / 2;
+    const frame = Math.round(eased * (entries.length - 1));
+    if (frame !== intro.frame) {
+      intro.frame = frame;
+      paintIntroFrame(host, entries[frame], ids, frame, entries.length);
+    }
+    if (raw < 1) intro.raf = requestAnimationFrame(step);
+    else endIntro();
+  };
+  intro.raf = requestAnimationFrame(step);
+}
+
+// One recorded moment: each seat in its leader's colour (grey with no leader), the counts and the time.
+function paintIntroFrame(host, entry, ids, index, total) {
+  const fills = new Map(ids.map((id, i) => [id, ctx.parties[entry.lead[i]]?.color ?? NEUTRAL]));
+  for (const mark of host.querySelectorAll(INTRO_MARKS)) {
+    const fill = fills.get(mark.dataset.seat);
+    if (fill) introTarget(mark).setAttribute('fill', fill);
+  }
+  const { none, ...seats } = entry.seats;
+  const top = Object.entries(seats).reduce((best, item) => (item[1] > best[1] ? item : best), ['', 0]);
+  const count = host.querySelector('.el-v2-hemi-n');
+  if (count) count.textContent = String(top[1]);
+  for (const chip of host.querySelectorAll('.el-v2-chips li[data-party]')) {
+    const value = chip.dataset.party === 'none' ? none : seats[chip.dataset.party];
+    const b = chip.querySelector('b');
+    if (b && value !== undefined) b.textContent = String(value);
+  }
+  const range = host.querySelector('.el-v2-range');
+  if (range) range.value = String(Math.round((index / (total - 1)) * Number(range.max)));
+  const output = host.querySelector('.el-v2-play output');
+  if (output) output.textContent = timelineMoment(Date.parse(entry.publishedAt), ctx.lang);
 }
 
 /** Highlights one seat in every chart and shows it on the card; null goes back to the selected seat. */
@@ -401,7 +499,7 @@ function announce(mark) {
   }, ANNOUNCE_MS);
 }
 
-export function bindVisual(host, { onSelect, onShade, onReplay, onPlay, selected: current = () => null }) {
+export function bindVisual(host, { onSelect, onShade, onReplay, selected: current = () => null }) {
   selected = current;
   const markOf = (target) => {
     const mark = target?.closest?.('[data-seat]');
@@ -438,7 +536,6 @@ export function bindVisual(host, { onSelect, onShade, onReplay, onPlay, selected
       }
       const shade = event.target.closest?.('[data-shade]');
       if (shade && shade.getAttribute('aria-pressed') !== 'true') onShade(shade.dataset.shade);
-      if (event.target.closest?.('[data-v2-play]')) onPlay();
     },
     change: (event) => {
       if (event.target.classList?.contains('el-v2-range')) onReplay(Number(event.target.value));
@@ -465,9 +562,14 @@ export function bindVisual(host, { onSelect, onShade, onReplay, onPlay, selected
     },
   };
   for (const [type, handler] of Object.entries(handlers)) host.addEventListener(type, handler);
+  // Any touch, click or key ends the fill-in at once and shows the latest count.
+  for (const type of ['pointerdown', 'keydown']) host.addEventListener(type, endIntro, true);
   applyDim(host);
   watchWidths(host);
+  maybeIntro(host);
   return () => {
+    for (const type of ['pointerdown', 'keydown']) host.removeEventListener(type, endIntro, true);
+    stopIntro();
     clearTimeout(announceTimer);
     observer?.disconnect();
     observer = null;

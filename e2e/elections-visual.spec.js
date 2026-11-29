@@ -467,3 +467,67 @@ test('the calendar header is one row too, and the party counts sit in two even c
   expect(new Set(chips.map(([, w]) => w)).size).toBe(1);
   expect(new Set(chips.map(([x]) => x)).size).toBe(2);
 });
+
+/* ---------- Roadmap R3, R7 and the merged source ---------- */
+
+test('the count fills in by itself, once, then shows the latest; no play button; reduced motion skips it', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await serveVicFeed(page, { stage: 'counting', timeline });
+  await page.goto(V2);
+  await expect(page.locator('#el-v2.is-intro')).toBeAttached();
+  await expect(page.locator('[data-v2-play]')).toHaveCount(0);
+  await expect(page.locator('#el-v2.is-intro')).toHaveCount(0, { timeout: 12_000 });
+  await expect(page.locator('.el-v2-hemi-n')).toHaveText(String(expectedTop));
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.reload();
+  await mapsDrawn(page);
+  await expect(page.locator('.el-v2-hemi-n')).toHaveText(String(expectedTop));
+  await expect(page.locator('#el-v2.is-intro')).toHaveCount(0);
+});
+
+test('a click during the fill-in lands, and ends it on the latest count', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await serveVicFeed(page, { stage: 'counting', timeline });
+  await page.goto(V2);
+  await expect(page.locator('#el-v2.is-intro')).toBeAttached();
+  await page.locator('.el-v2-hemi [data-seat="brunswick"]').click();
+  await expect(page).toHaveURL(/race=brunswick/);
+  await expect(page.locator('#el-v2.is-intro')).toHaveCount(0);
+  await expect(page.locator('.el-v2-hemi-n')).toHaveText(String(expectedTop));
+});
+
+test('VEC is named once: in the header, not again in the count panel', async ({ page }) => {
+  await serveVicFeed(page, { stage: 'counting', timeline });
+  await page.goto(V2);
+  await expect(page.locator('.el-strip b')).toHaveText('Source · VEC');
+  await expect(page.locator('#el-vic-official')).toHaveCount(0);
+  await page.locator('#el-source-btn').click();
+  await expect(page.locator('#el-sources a', { hasText: 'VEC' }).first()).toBeVisible();
+});
+
+test('the seat chart has the chamber\'s shape: government on the Speaker\'s right, opposition on the left', async ({ page }) => {
+  await serveVicFeed(page, { stage: 'counting', timeline });
+  await page.goto(V2);
+  await expect(page.locator('.el-v2-room')).toContainText('Speaker');
+  const sides = await page.locator('.el-v2-hemi-side').allTextContents();
+  expect(sides[0]).toMatch(/^Government · /);
+  expect(sides[1]).toMatch(/^Opposition · /);
+});
+
+test('a Projected by RSI AI seat card has a status bar in the party colour with readable text', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'the seat card is the desktop panel; phones use the sheet');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await serveVicFeed(page, { stage: 'counting', timeline, projected: ['ashwood'] });
+  await page.goto(`${V2}&race=ashwood`);
+  const bar = page.locator('#el-v2-card .el-status-bar.is-projected');
+  await expect(bar).toContainText('Projected by RSI AI');
+  // The card is redrawn when new data arrives, so the bar is looked up afresh on each read.
+  const hex = (rgb) => `#${(rgb.match(/\d+/g) ?? [0, 0, 0]).slice(0, 3).map((n) => Number(n).toString(16).padStart(2, '0')).join('')}`;
+  await expect.poll(async () => {
+    const [background, color] = await page.evaluate(() => {
+      const node = document.querySelector('#el-v2-card .el-status-bar.is-projected');
+      return node ? [getComputedStyle(node).backgroundColor, getComputedStyle(node).color] : ['', ''];
+    });
+    return contrastRatio(hex(background), hex(color));
+  }).toBeGreaterThanOrEqual(4.5);
+});
