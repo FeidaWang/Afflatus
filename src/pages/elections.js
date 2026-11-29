@@ -18,10 +18,11 @@ import {
   eventPhase,
   nextEvent,
   officeById,
+  readableInk,
   statusVocabulary,
 } from '../lib/electionRules.js';
 import { baselineFor, baselineUrl } from '../lib/electionBaseline.js';
-import { seatCatalogue, sortSeats } from '../lib/electionCatalogue.js';
+import { firstSeatPerArea, seatCatalogue, sortSeats } from '../lib/electionCatalogue.js';
 import { bindSeatCatalogue, chamberSvg, createChamberLayout, seatMark, tallySeats } from '../lib/chamberLayout.js';
 import {
   areaBox,
@@ -41,14 +42,14 @@ import {
   seatFeature,
   zoomViewBox,
 } from '../lib/electionGeography.js';
-import { parseState, serializeState, visualEnabled, visualPossible, withEvent, withGeography, withOffice, withRace, withShade } from '../lib/electionState.js';
+import { parseState, serializeState, visualByRegion, visualEnabled, visualPossible, withEvent, withGeography, withOffice, withRace, withShade } from '../lib/electionState.js';
 import { ELECTION_FEED_BASE, VEC_POLLS_CLOSE, VEC_PUBLIC_FEED_BASE, isVecElectionNight, sourceById } from '../config/electionSources.js';
 import { CIVIC_BASE, createCivicReader } from '../lib/civicApi.js';
 import { renderCandidatePartyBadge, renderPartyBadge } from '../lib/electionPartyMarkup.js';
 import { activeVicProjection, ageSeconds, contestLeader, coveredSeats, isLocalHost, partyTally, primaryLeader, raceFreshness, raceIndex, seatStates, snapshotErrors, vicOfficeCount } from '../lib/electionResults.js';
 import { VISIBLE_CHECK_MS, createFeedController, fetchFeedJson } from '../lib/electionFeed.js';
-import { electionLabel, electionLocale, renderElectionHub, setElectionText, stopElectionHub } from './electionsHub.js';
-import { timelineEntry, validTimeline } from '../../scripts/elections/timeline.mjs';
+import { DATA_NOTICE, SOURCE_PREFIX, dataNoticeHtml, electionLabel, electionLocale, renderElectionHub, setElectionText, setStripFlag, stopElectionHub } from './electionsHub.js';
+import { timelineEntry, timelineFile, validTimeline } from '../../scripts/elections/timeline.mjs';
 
 const $ = (id) => document.getElementById(id);
 const DASH = '—';
@@ -77,6 +78,9 @@ const L = (pair) => electionLabel(pair, lang);
 
 let state = parseState(window.location.search);
 let table = { key: 'seat', direction: 'asc', expanded: false, query: '' };
+// Column widths a reader dragged on the race table, kept until the table changes shape.
+let columnWidths = null;
+const MIN_COLUMN_PX = 48;
 // Which spatial panel owns the primary Stage slot on desktop/tablet ('explore' or 'chamber').
 let stagePrimary = 'explore';
 let activeMap = null;
@@ -96,10 +100,9 @@ let replayPlaying = false;
 let replayTimer = null;
 // The chart layout (?layout=v2): its map, the compact count timeline and the rows for the shown snapshot.
 let feedBase = null;
-let timeline = null;
-let timelineRequestedAt = 0;
-let timelinePending = false;
-let timelineView = null;
+// Per office (timeline.json, timeline-council.json): { doc, requestedAt, pending, view }.
+let timelines = {};
+const timelineOf = (officeId) => (timelines[officeId] ??= { doc: null, requestedAt: 0, pending: false, view: null });
 // timeline.json is read again (at most this often) while it lacks the latest snapshot or failed to load.
 const TIMELINE_RETRY_MS = 60_000;
 let visualMap = null;
@@ -233,32 +236,10 @@ function defaultStagePrimary(event, office) {
 
 const isAssemblyElectionNight = () => state.event === 'vic-2026' && state.office === 'assembly' && isVecElectionNight();
 const isVicCouncil = () => state.event === 'vic-2026' && state.office === 'council';
-const coverageContests = (seats) => isVicCouncil() ? [...new Map(seats.map((seat) => [seat.area, seat])).values()] : seats;
-
-function renderFeedButton() {
-  if (!feed?.state.pointer) return '';
-  return `<button type="button" class="el-btn el-btn-o el-cmd-btn" id="el-feed-toggle" ${isReplay() ? 'disabled' : ''}>${feed.state.paused ? T('Resume updates', '恢复更新') : T('Pause updates', '暂停更新')}</button>`;
-}
-
-function syncFeedButton() {
-  const slot = $('el-feed-slot');
-  if (!slot) return;
-  if (!feed?.state.pointer) {
-    slot.innerHTML = '';
-    return;
-  }
-  const existing = $('el-feed-toggle');
-  if (existing) {
-    existing.disabled = isReplay();
-    existing.textContent = feed.state.paused ? T('Resume updates', '恢复更新') : T('Pause updates', '暂停更新');
-  } else {
-    slot.innerHTML = renderFeedButton();
-  }
-}
+const coverageContests = (seats) => isVicCouncil() ? firstSeatPerArea(seats) : seats;
 
 function renderConsole(now) {
   if (visualPossible(state)) loadVisual();
-  holdVisualHeader();
   const event = eventById(state.event);
   const office = officeById(event, state.office);
   const seats = seatCatalogue(event.id, office.id);
@@ -276,13 +257,13 @@ function renderConsole(now) {
 
   const eventsNav = $('el-events');
   eventsNav.hidden = false;
-  eventsNav.innerHTML = `<a class="el-events-all" href="${hubHref()}" data-nav aria-label="${T('All elections', '全部选举')}">← ${T('All', '全部')}</a>
-    <ul>${ELECTION_EVENTS.map((item) => `<li><a href="${eventHref(item.id)}" data-nav ${item.id === event.id ? 'aria-current="page"' : ''}>${L(item.short)}<small>${phaseLabel(item, now)}</small></a></li>`).join('')}</ul>`;
+  // One row: the first item goes back to the calendar; the current election, highlighted, is the page's title.
+  eventsNav.innerHTML = `<ul><li><a href="${hubHref()}" data-nav>${T('All elections', '全部选举')}</a></li>${ELECTION_EVENTS.map((item) => `<li><a href="${eventHref(item.id)}" data-nav ${item.id === event.id ? 'aria-current="page"' : ''}>${L(item.short)}<small>${phaseLabel(item, now)}</small></a></li>`).join('')}</ul>`;
 
   syncFeed(event);
-  $('el-hero-controls').innerHTML = `${event.offices.length > 1 ? `<div class="el-seg" role="group" aria-label="${T('Office', '议院')}">
+  $('el-hero-controls').innerHTML = event.offices.length > 1 ? `<div class="el-seg" role="group" aria-label="${T('Office', '议院')}">
     ${event.offices.map((item) => `<button type="button" data-office="${item.id}" aria-pressed="${item.id === office.id}">${L(item.name)}</button>`).join('')}
-  </div>` : ''}<span id="el-feed-slot">${renderFeedButton()}</span>`;
+  </div>` : '';
 
   renderConsoleStrip(event, office, seats);
   document.body.dataset.view = 'console';
@@ -338,6 +319,7 @@ function renderConsole(now) {
     </div>
     <section class="el-panel el-sources" id="el-sources" popover="auto" aria-labelledby="el-sources-title">${renderSourcesInner(event, seats)}</section>
     <p class="el-foot" id="el-foot">${footText()}</p>
+    ${dataNoticeHtml(lang)}
     <p class="el-sr" id="el-live" role="status"></p>`;
 
   syncWorkbenchOrder();
@@ -351,14 +333,6 @@ function renderConsole(now) {
 /* ---------- Chart layout (?layout=v2) ---------- */
 
 const wantVisual = () => visualModule !== false && visualEnabled(state, shown?.snapshot);
-
-// With layout=v2 the console header keeps the shape it has with results (elections.css), so their
-// arrival does not push the page down. Once a snapshot rules the chart layout out, the header is the
-// usual one. Without layout=v2, or for an office that can never use it, the attribute is never set.
-function holdVisualHeader() {
-  if (visualPossible(state) && (!hasShownForOffice() || wantVisual())) document.body.dataset.layout = 'v2';
-  else delete document.body.dataset.layout;
-}
 
 // Once the module arrives, the console is drawn again if the layout on the page is not the one due. If it
 // fails, the console is always drawn again: refreshResults may have skipped a snapshot while it loaded.
@@ -376,14 +350,14 @@ function renderVisualConsole(event, office, seats) {
     ${visualModule.renderVisual(visualContext())}
     <section class="el-panel el-sources" id="el-sources" popover="auto" aria-labelledby="el-sources-title">${renderSourcesInner(event, seats)}</section>
     <p class="el-foot" id="el-foot">${footText()}</p>
+    ${dataNoticeHtml(lang)}
     <p class="el-sr" id="el-live" role="status"></p>`;
   unbindVisual?.();
   unbindVisual = visualModule.bindVisual($('el-v2'), {
     onSelect: (seatId, trigger) => (seatId ? selectSeat(seatId, trigger) : go(withRace(state, null), { push: false })),
     onShade: (shade) => go(withShade(state, shade), { push: false }),
     onReplay: replayToTimeline,
-    onPlay: playVisualReplay,
-    selected: () => state.raceId,
+    selected: selectedTableRow,
   });
   syncChangeTicker();
   renderRaces();
@@ -395,29 +369,53 @@ function visualContext() {
   const event = eventById(state.event);
   const office = officeById(event, state.office);
   const seats = seatCatalogue(event.id, office.id);
+  const byRegion = visualByRegion(state);
   if (visualCache?.shown !== shown || visualCache.office !== office.id) {
-    visualCache = { shown, office: office.id, rows: visualModule.visualRows(seats, shown.snapshot, shown.states, event.id === 'vic-2026' ? visualModule.VIC_2022_WINNERS : null, shown.pointer) };
+    const rows = byRegion
+      ? visualModule.regionRows(seats, shown.snapshot, shown.pointer)
+      : visualModule.visualRows(seats, shown.snapshot, shown.states, event.id === 'vic-2026' ? visualModule.VIC_2022_WINNERS : null, shown.pointer);
+    visualCache = { shown, office: office.id, rows, seatRows: byRegion ? visualModule.regionSeatRows(rows) : null };
   }
+  const recorded = visualTimeline(office, seats);
   const map = visualMap?.key === `${event.id}/${office.id}` ? visualMap : null;
   return {
     event,
     office,
     seats,
     rows: visualCache.rows,
+    seatRows: visualCache.seatRows,
+    byRegion,
     snapshot: shown.snapshot,
     map: map?.map ?? null,
     mapFailed: Boolean(map?.failed),
     state,
     lang,
     parties: partiesOf(event),
-    timeline: visualTimeline(office, seats),
+    timeline: recorded,
+    // What the fill-in steps through on arrival: the recorded count, or for the Council without one, its regions
+    // in the order of their latest update (once its file has been asked for and is not there).
+    intro: recorded?.entries.length > 1 ? recorded.entries : byRegion && !timelineOf(office.id).pending ? regionUpdateOrder(visualCache.rows) : null,
     replayIndex,
-    playing: replayPlaying,
     status: renderVicContext(event, office),
     primaryTable: renderVicPrimary(event, office, true),
-    replayBar: renderReplay(),
+    replayBar: byRegion ? '' : renderReplay(),
     facts: (seatId) => visualFacts(event, office, seatId),
   };
+}
+
+// The Council's regions coloured one at a time, by the time of each region's latest update. It is not the course
+// of the count, and the page says so.
+function regionUpdateOrder(rows) {
+  const parties = partiesOf(eventById(state.event));
+  const updated = (row) => Date.parse(currentRaces().get(row.seatId)?.provenance.sourceUpdatedAt) || 0;
+  const order = rows.filter((row) => row.status === 'leading').sort((a, b) => updated(a) - updated(b) || a.index - b.index);
+  const lead = rows.map(() => -1);
+  const entries = [{ publishedAt: shown.snapshot.publishedAt, lead: [...lead] }];
+  for (const row of order) {
+    lead[row.index] = parties.findIndex(({ id }) => id === row.party);
+    entries.push({ publishedAt: shown.snapshot.publishedAt, lead: [...lead] });
+  }
+  return entries.length > 1 ? entries : null;
 }
 
 // The seat card's lower half: the drawer's decision, progress and source time.
@@ -446,33 +444,39 @@ function loadVisualMap(event, office) {
 // Read when the chart layout first draws, then again (throttled) while it lacks the latest snapshot: the
 // publisher writes it after latest.json and it is cached. A missing or malformed file leaves the existing
 // replay bar in place.
-function ensureTimeline(event) {
-  if (!feedBase || timelinePending) return;
+function ensureTimeline(event, officeId = state.office) {
+  const record = timelineOf(officeId);
+  if (!feedBase || record.pending || !timelineFile(officeId)) return;
   const latest = feed?.state.snapshot?.snapshotId;
-  const current = timelineRequestedAt && timeline?.entries.some((entry) => entry.snapshotId === latest);
-  if (current || (timelineRequestedAt && Date.now() - timelineRequestedAt < TIMELINE_RETRY_MS)) return;
-  timelineRequestedAt = Date.now();
-  timelinePending = true;
+  const current = record.requestedAt && record.doc?.entries.some((entry) => entry.snapshotId === latest);
+  if (current || (record.requestedAt && Date.now() - record.requestedAt < TIMELINE_RETRY_MS)) return;
+  record.requestedAt = Date.now();
+  record.pending = true;
   const owner = feed;
-  fetchFeedJson(`${feedBase}${event.id}/timeline.json`).then((doc) => {
-    if (feed !== owner || !validTimeline(doc)) return;
-    timeline = doc;
-    if ($('el-v2')) visualModule.refreshVisual(visualContext());
+  fetchFeedJson(`${feedBase}${event.id}/${timelineFile(officeId)}`).then((doc) => {
+    if (feed !== owner || !validTimeline(doc, officeId)) return;
+    record.doc = doc;
+    if ($('el-v2') && state.office === officeId) visualModule.refreshVisual(visualContext());
   }).catch(() => {}).finally(() => {
-    if (feed === owner) timelinePending = false;
+    if (feed !== owner) return;
+    record.pending = false;
+    // Without the file the Council fills in by update order, which waited for this answer.
+    if (!record.doc && visualByRegion(state) && $('el-v2') && state.office === officeId) visualModule.refreshVisual(visualContext());
   });
 }
 
 // The timeline as drawn: the file, plus the live snapshot when the file does not have it yet, worked out
 // on the page with the same seatStates() rule the publisher uses.
 function visualTimeline(office, seats) {
+  const record = timelineOf(office.id);
+  const { doc } = record;
   const live = feed?.state.snapshot;
-  if (!timeline || !live || timeline.entries.some((entry) => entry.snapshotId === live.snapshotId)
-    || Date.parse(live.publishedAt) < Date.parse(timeline.entries.at(-1)?.publishedAt)) return timeline;
-  if (timelineView?.timeline !== timeline || timelineView.live !== live) {
-    timelineView = { timeline, live, doc: { ...timeline, entries: [...timeline.entries, timelineEntry(live, office.id, seats)] } };
+  if (!doc || !live || doc.entries.some((entry) => entry.snapshotId === live.snapshotId)
+    || Date.parse(live.publishedAt) < Date.parse(doc.entries.at(-1)?.publishedAt)) return doc;
+  if (record.view?.doc !== doc || record.view.live !== live) {
+    record.view = { doc, live, merged: { ...doc, entries: [...doc.entries, timelineEntry(live, office.id, seats)] } };
   }
-  return timelineView.doc;
+  return record.view.merged;
 }
 
 function replayToTimeline(index) {
@@ -493,15 +497,6 @@ function replayToTimeline(index) {
   }
   stopReplayPlay();
   stepReplay(at);
-}
-
-function playVisualReplay() {
-  if (isReplay()) {
-    toggleReplayPlay();
-    return;
-  }
-  replayPlaying = true;
-  stepReplay(0).then(scheduleReplay);
 }
 
 // The old replay bar when it is on the page; otherwise the chart layout's own replay controls.
@@ -571,7 +566,7 @@ function renderVicContext(event, office, now = Date.now()) {
   const hasResults = officeRacesOf(office.id).length > 0;
   const source = shown?.pointer?.sources?.[0];
   const houseFeed = source?.feeds?.find((item) => item.office === office.id);
-  const delayed = !isReplay() && !feed?.state.paused && source && ageSeconds(source.lastCheckedAt, now) >= 20 * 60;
+  const delayed = !isReplay() && source && ageSeconds(source.lastCheckedAt, now) >= 20 * 60;
   const failed = !isReplay() && (feed?.state.status === 'error' || houseFeed?.status === 'error' || houseFeed?.status === 'delayed');
   const beforeClose = now < Date.parse(VEC_POLLS_CLOSE);
 
@@ -579,7 +574,6 @@ function renderVicContext(event, office, now = Date.now()) {
   if (isReplay()) status = T('Recorded snapshot', '历史快照');
   else if (shown?.snapshot.isSynthetic) status = T('Synthetic test data', '合成测试数据');
   else if (failed || delayed) status = hasResults ? T('Updates delayed', '更新延迟') : T('Feed unavailable', '暂时无法获取结果');
-  else if (feed?.state.paused) status = T('Updates paused', '更新已暂停');
   else if (hasResults) status = T('Counting updates', '计票更新');
   else status = beforeClose ? `${L(event.dateLabel)} · ${L(event.pollsClose)}` : T('Polls closed', '投票已结束');
 
@@ -591,13 +585,13 @@ function renderVicContext(event, office, now = Date.now()) {
   const metrics = hasResults
     ? `<span><b>${reported}</b>/${contests} ${reportingLabel}</span><span><b>${declared}</b> ${council ? T('regions declared', '大区已宣布') : T('declared', '已宣布')}</span>${projected ? `<span><b>${projected}</b> ${L(PROJECTION_WORDS)}</span>` : ''}`
     : '';
+  // Before any result the panel links the district list. Once VEC results arrive the header names VEC as the
+  // source and its popover links the official site, so the panel does not repeat it.
   const districtLink = !council && beforeClose && !hasResults;
-  const officialHref = districtLink ? 'https://www.vec.vic.gov.au/electoral-boundaries/state-districts' : event.officialUrl;
-  const officialText = districtLink ? T('VEC districts', 'VEC 选区') : T('VEC official', 'VEC 官方');
   return `<div class="el-tally-context" id="el-vic-summary">
     <span class="el-tally-badge${failed || delayed ? ' is-delayed' : ''}">${status}</span>
     ${metrics}
-    <a id="el-vic-official" href="${officialHref}" target="_blank" rel="noopener noreferrer">${officialText} ↗</a>
+    ${districtLink ? `<a id="el-vic-official" href="https://www.vec.vic.gov.au/electoral-boundaries/state-districts" target="_blank" rel="noopener noreferrer">${T('VEC districts', 'VEC 选区')} ↗</a>` : ''}
   </div>`;
 }
 
@@ -688,6 +682,7 @@ function renderTally(event, office, seats, unit, now = Date.now(), primaryOpen =
   ];
   return `<section class="el-panel el-tally" id="el-tally" aria-label="${T('Seat tally', '席位统计')}">
     <div class="el-tally-sweep" id="el-tally-sweep" aria-hidden="true" hidden><i id="el-tally-sweep-bar"></i></div>
+    <p class="el-tally-sweep-note" id="el-tally-sweep-note" aria-hidden="true" hidden></p>
     ${renderVicContext(event, office, now)}
     <div class="el-tally-main">
       ${bars}
@@ -700,7 +695,7 @@ function renderTally(event, office, seats, unit, now = Date.now(), primaryOpen =
 }
 
 function chamberMarkup(event, office, seats) {
-  const bound = bindSeatCatalogue(event.id, office.id, seats);
+  const bound = bindSeatCatalogue(event.id, office.id, seats, currentStates(), partiesOf(event));
   return chamberSvg(bound, {
     states: currentStates(),
     parties: partiesOf(event),
@@ -1033,10 +1028,12 @@ function renderRaces() {
     const forecast = projectedCandidate(race);
     const badge = forecast ? renderCandidatePartyBadge(event.family, forecast, 'xs')
       : mark?.party ? renderPartyBadge(event.family, mark.party.id, 'xs') : '';
+    const fill = projectedFill(forecast, event);
+    const fillStyle = fill ? ` style="--el-cell-fill:${fill};--el-cell-ink:${readableInk(fill)}"` : '';
     const seatCell = `<th scope="row"><button type="button" class="el-seat-link" data-seat="${seat.seatId}">${isVicCouncil() ? esc(seat.group) : L(seat.label)}</button></th>`;
     const fullStatus = seatStatus(seat);
     const shortStatus = tableStatus(seat);
-    const status = `<td class="el-col-status"><span class="el-status${seat.onBallot ? '' : ' is-off'}" data-status="${esc(currentStates()[seat.seatId]?.status || 'neutral')}" title="${esc(fullStatus)}">${badge}<span>${shortStatus}</span></span></td>`;
+    const status = `<td class="el-col-status${fill ? ' is-projected' : ''}"${fillStyle}><span class="el-status${seat.onBallot ? '' : ' is-off'}" data-status="${esc(currentStates()[seat.seatId]?.status || 'neutral')}" title="${esc(fullStatus)}">${badge}<span>${shortStatus}</span></span></td>`;
     const age = showUpdated ? (race ? sourceAgeCell(race) : numCell(null, true, null)) : '';
     const cells = us
       ? [
@@ -1061,9 +1058,15 @@ function renderRaces() {
   }).join('');
 
   const canExpand = !query && seats.length > INITIAL_ROWS;
-  host.innerHTML = `<div class="el-table-scroll" tabindex="0" role="region" aria-labelledby="el-table-caption"><table class="el-table">
+  const widthKey = `${event.id}/${state.office}/${head.length}`;
+  const widths = columnWidths?.key === widthKey ? columnWidths.widths : null;
+  const cols = head.map((_, index) => `<col${widths ? ` style="width:${widths[index]}px"` : ''}>`).join('');
+  // Each heading ends in a grip that drags its column wider or narrower (desktop pointers only).
+  const headings = head.map((cell, index) => cell.replace(/<\/th>$/, `<span class="el-col-grip" data-col-grip="${index}" aria-hidden="true"></span></th>`));
+  host.innerHTML = `<div class="el-table-scroll" tabindex="0" role="region" aria-labelledby="el-table-caption"><table class="el-table${widths ? ' is-sized' : ''}" data-width-key="${widthKey}"${widths ? ` style="inline-size:${widths.reduce((sum, width) => sum + width, 0)}px"` : ''}>
       <caption class="el-sr" id="el-table-caption">${L(event.name)} · ${L(officeById(event, state.office).fullName)}</caption>
-      <thead><tr>${head.join('')}</tr></thead><tbody>${body}</tbody>
+      <colgroup>${cols}</colgroup>
+      <thead><tr>${headings.join('')}</tr></thead><tbody>${body}</tbody>
     </table></div>
     <div class="el-races-foot">
       <span class="el-races-count" id="el-races-count">${rows.length} / ${seats.length}</span>
@@ -1169,6 +1172,7 @@ function renderSourcesInner(event, seats) {
       ${officeFileTime ? `<dt>${T('Latest file for this house', '本议院最新文件')}</dt><dd>${formatTime(officeFileTime)}</dd>` : ''}
     </dl>
     <p class="el-note">${L(event.note)}</p>
+    <div class="el-sources-notice">${DATA_NOTICE.full.map((paragraph) => `<p class="el-note">${L(paragraph)}</p>`).join('')}</div>
     <details class="el-legend">
       <summary>${T('Status legend', '状态图例')}</summary>
       <ul>${legend}</ul>
@@ -1203,6 +1207,8 @@ const ERROR_WORDS = Object.freeze({
 
 const localFeedBase = () => (isLocalHost(window.location.hostname) && window.__ELECTION_FEED_BASE__) || ELECTION_FEED_BASE;
 const civicSource = sourceById('civicapi');
+const SOURCE_SHORT_NAMES = Object.freeze({ 'vec-2026': 'VEC' });
+const sourceShortName = (sourceId) => SOURCE_SHORT_NAMES[sourceId] ?? sourceById(sourceId)?.name ?? sourceId;
 const browserFeed = (event) => (!localFeedBase() && event?.id === civicSource.eventId && civicSource.enabled && civicSource.browserDirect
   ? { base: CIVIC_BASE, fetchJson: createCivicReader({ fetchJson: fetchCivicJson }) }
   : null);
@@ -1217,7 +1223,6 @@ function modeLabel() {
   }
   const kind = shown.snapshot.isSynthetic ? { en: 'synthetic test data', zh: '合成测试数据' } : { en: 'unofficial count', zh: '非正式计票' };
   if (isReplay()) return { en: `Replay · ${kind.en}`, zh: `回放 · ${kind.zh}` };
-  if (feed?.state.paused) return { en: `Paused · ${kind.en}`, zh: `已暂停 · ${kind.zh}` };
   if (feed?.state.status === 'error') return { en: `Last good data · ${kind.en}`, zh: `上次的有效数据 · ${kind.zh}` };
   return { en: `Refreshing · ${kind.en}`, zh: `自动刷新 · ${kind.zh}` };
 }
@@ -1244,7 +1249,7 @@ function renderFeedBanner() {
   const note = feed?.state.pointer
     ? feed.state.status === 'error'
       ? T(`Could not refresh at ${formatTime(feed.state.lastAttemptAt)}. This is the last good data.`, `${formatTime(feed.state.lastAttemptAt)} 刷新失败，这是上次的有效数据。`)
-      : feed.state.paused ? T(`Paused. Checked ${formatTime(feed.state.lastAttemptAt)}.`, `已暂停，上次检查 ${formatTime(feed.state.lastAttemptAt)}。`) : ''
+      : ''
     : '';
   const changes = state.event === 'vic-2026' ? [] : shown?.snapshot.changes || [];
   if (!note && !changes.length) return '<div class="el-feed-banner" id="el-feed-banner" hidden></div>';
@@ -1257,6 +1262,14 @@ function renderFeedBanner() {
 }
 
 function tickerChangeDetail(change, race) {
+  // A Council projection names seats per group: "One Nation 2 · Coalition 1".
+  if (change.type === 'projection' && Array.isArray(change.seats)) {
+    return change.seats.map(({ candidateId, count }) => {
+      const group = groupAsCandidate(race.candidates.find((candidate) => candidate.candidateId === candidateId));
+      const party = PARTIES.au.find(({ id }) => id === displayPartyId(group));
+      return `${party && party.id !== 'other' ? L(party) : group?.name ?? candidateId} ${count}`;
+    }).join(' · ');
+  }
   if (change.type === 'projection') {
     return race.candidates.find(({ candidateId }) => candidateId === change.candidateId)?.name ?? '';
   }
@@ -1355,7 +1368,6 @@ function renderReplay() {
 
 function renderConsoleStrip(event, office, seats) {
   const strip = $('el-strip');
-  const flag = $('el-strip-flag');
   const hasOfficeData = hasShownForOffice(office.id);
   const baseline = isBaselineForOffice(office.id);
   strip.dataset.mode = isReplay()
@@ -1367,11 +1379,14 @@ function renderConsoleStrip(event, office, seats) {
         : 'preview';
   updateAttribute(strip, 'data-snapshot-id', shown?.snapshot.snapshotId ?? null);
   updateAttribute(strip, 'data-revision', shown?.pointer ? String(shown.pointer.revision) : null);
-  if (!hasOfficeData) setText(flag, 'Preview', '预览');
-  else if (isReplay()) setText(flag, 'Replay · not live', '回放 · 非实时');
-  else if (baseline) setText(flag, shown.snapshot.baselineLabel.en, shown.snapshot.baselineLabel.zh);
-  else if (shown.snapshot.isSynthetic) setText(flag, 'Synthetic test data', '合成测试数据');
-  else setText(flag, 'Unofficial results', '非正式结果');
+  if (!hasOfficeData) setStripFlag({ en: 'Preview', zh: '预览' }, lang);
+  else if (isReplay()) setStripFlag({ en: 'Replay · not live', zh: '回放 · 非实时' }, lang);
+  else if (baseline) setStripFlag(shown.snapshot.baselineLabel, lang);
+  else if (shown.snapshot.isSynthetic) setStripFlag({ en: 'Synthetic test data', zh: '合成测试数据' }, lang);
+  else {
+    const name = sourceShortName(shown.snapshot.sourceIds[0]);
+    setStripFlag({ en: name, zh: name }, lang, SOURCE_PREFIX);
+  }
 
   const races = hasOfficeData ? officeRacesOf(office.id) : [];
   const stale = races.filter((race) => raceFreshness(race, shown.pointer) === 'stale').length;
@@ -1383,7 +1398,19 @@ function renderConsoleStrip(event, office, seats) {
     ...(stale ? [`<em>${T(`${stale} stale`, `${stale} 场已过时`)}</em>`] : []),
     event.timeLabel,
   ].map((item) => `<span>${item}</span>`).join('');
-  $('el-strip-meta').innerHTML = `${meta}<button type="button" class="el-source-btn" id="el-source-btn" popovertarget="el-sources">${T('Sources', '来源')} <span aria-hidden="true">ⓘ</span></button>`;
+  $('el-strip-meta').innerHTML = `${meta}<button type="button" class="el-source-btn" id="el-source-btn" popovertarget="el-sources"><span class="el-source-word">${T('Sources', '来源')}</span> <span aria-hidden="true">ⓘ</span></button>`;
+  revealCurrentElection();
+}
+
+// The strip's width sets how much of the switcher shows, so after each strip change the current election is
+// brought into view if it is cut off; when it already shows, a reader's own scroll is left alone.
+function revealCurrentElection() {
+  const list = $('el-events')?.firstElementChild;
+  const current = list?.querySelector('[aria-current]')?.parentElement;
+  if (!current) return;
+  const start = current.offsetLeft - list.firstElementChild.offsetLeft;
+  const shown = start >= list.scrollLeft && start + current.offsetWidth <= list.scrollLeft + list.clientWidth;
+  if (!shown) list.scrollLeft = start + current.offsetWidth > list.clientWidth ? start : 0;
 }
 
 function setShown(snapshot, pointer, { isBaseline = false } = {}) {
@@ -1424,9 +1451,7 @@ function syncFeed(event) {
   shown = null;
   replayIndex = null;
   feedBase = null;
-  timeline = null;
-  timelineRequestedAt = 0;
-  timelinePending = false;
+  timelines = {};
   feedEventId = event?.id ?? null;
   const direct = browserFeed(event);
   const local = localFeedBase();
@@ -1534,6 +1559,10 @@ function repaintMarks(svg, markup) {
     mark.toggleAttribute('data-record', source.hasAttribute('data-record'));
     if (source.hasAttribute('style')) mark.setAttribute('style', source.getAttribute('style'));
     else mark.removeAttribute('style');
+    // Chamber seats move to their party's side of the room when the leader changes.
+    for (const name of ['cx', 'cy', 'x', 'y', 'transform']) {
+      if (source.hasAttribute(name)) mark.setAttribute(name, source.getAttribute(name));
+    }
   }
 }
 
@@ -1560,7 +1589,6 @@ function refreshFeedStatus() {
   const office = officeById(event, state.office);
   const seats = seatCatalogue(event.id, office.id);
   keepFocus(() => {
-    syncFeedButton();
     renderConsoleStrip(event, office, seats);
     $('el-feed-banner').outerHTML = renderFeedBanner();
     const summary = $('el-vic-summary');
@@ -1574,7 +1602,6 @@ function refreshFeedStatus() {
 function refreshResults() {
   stopTimelineSweep(true);
   const visual = wantVisual();
-  holdVisualHeader();
   if (visual && !visualModule) return; // loadVisual draws the chart layout when it arrives
   if (visual !== Boolean($('el-v2'))) {
     renderConsole(new Date());
@@ -1585,7 +1612,6 @@ function refreshResults() {
   const seats = seatCatalogue(event.id, office.id);
   const unit = office.unit ? L(office.unit) : T('seats', '席');
   keepFocus(() => {
-    syncFeedButton();
     renderConsoleStrip(event, office, seats);
     $('el-feed-banner').outerHTML = renderFeedBanner();
     const ticker = $('el-change-ticker');
@@ -1643,6 +1669,17 @@ function raceMarginRatio(race) {
   return counted.length === 1 && sum > 0 ? 1 : 0;
 }
 
+// When polls close in each state, in hours after midnight Eastern Time on election day (the last close where a
+// state spans two time zones). civicAPI gives no time for each count, so the US map fills in this order and says so.
+const US_POLLS_CLOSE_ET = Object.freeze({
+  GA: 19, IN: 19, KY: 19, SC: 19, VT: 19, VA: 19, NC: 19.5, OH: 19.5, WV: 19.5,
+  AL: 20, CT: 20, DE: 20, DC: 20, FL: 20, IL: 20, ME: 20, MD: 20, MA: 20, MS: 20, MO: 20, NH: 20, NJ: 20, OK: 20, PA: 20, RI: 20, TN: 20,
+  AR: 20.5, AZ: 21, CO: 21, IA: 21, KS: 21, LA: 21, MI: 21, MN: 21, NE: 21, NM: 21, NY: 21, SD: 21, TX: 21, WI: 21, WY: 21,
+  MT: 22, ND: 22, NV: 22, UT: 22, CA: 23, ID: 23, OR: 23, WA: 23, HI: 24, AK: 25,
+});
+const pollsCloseAt = (seat) => US_POLLS_CLOSE_ET[(seat.group || seat.seatId).slice(0, 2).toUpperCase()] ?? 22;
+const clockText = (hours) => `${String(Math.floor(hours) % 24).padStart(2, '0')}:${hours % 1 ? '30' : '00'}`;
+
 function orderSweepSeats(event, colored) {
   const races = currentRaces();
   const centroids = new Map();
@@ -1677,8 +1714,9 @@ function orderSweepSeats(event, colored) {
     const waveScore = event.family === 'us'
       ? (0.68 * geoRank) + (0.32 * marginRank)
       : (0.46 * geoRank) + (0.54 * marginRank);
-    return { ...item, timeMs: Number.isFinite(decidedMs) ? decidedMs : null, waveScore };
+    return { ...item, timeMs: Number.isFinite(decidedMs) ? decidedMs : null, waveScore, closeAt: event.family === 'us' ? pollsCloseAt(item.seat) : null };
   });
+  if (event.family === 'us') return scored.sort((a, b) => a.closeAt - b.closeAt || a.waveScore - b.waveScore);
 
   const distinctTimes = new Set(scored.map((s) => s.timeMs).filter((t) => t !== null));
   scored.sort((a, b) => {
@@ -1703,8 +1741,6 @@ function stopTimelineSweep(snapToFinal = true) {
 
 function maybeStartTimelineSweep() {
   if (!state.event || isReplay()) return;
-  // Official VEC colours are visible immediately, including on first entry.
-  if (state.event === 'vic-2026' && shown?.snapshot.mode === 'live') return;
   const viewKey = `${state.event}/${state.office}`;
   if (animatedViews.has(viewKey) || activeSweep?.viewKey === viewKey) return;
   const event = eventById(state.event);
@@ -1764,7 +1800,8 @@ function maybeStartTimelineSweep() {
     if (saved.html !== null) saved.el.innerHTML = saved.html;
   };
 
-  const targets = ordered.map(({ seat, mark }) => ({
+  const targets = ordered.map(({ seat, mark, closeAt }) => ({
+    closeAt,
     partyId: mark.party.id,
     kind: mark.status === 'leading' ? 'leading' : 'decided',
     map: captureEl(mapSvgEl?.querySelector(`[data-seat="${seat.seatId}"]`), 'el-feature is-neutral'),
@@ -1795,6 +1832,15 @@ function maybeStartTimelineSweep() {
     sweepWrap.hidden = false;
     sweepBar.style.transform = 'scaleX(0)';
   }
+  // Says what order the map fills in: by poll closing time in the US, by the count elsewhere.
+  const sweepNote = $('el-tally-sweep-note');
+  const noteText = (item) => (event.family === 'us'
+    ? T(`Filling in by poll closing time, state by state · ${clockText(item.closeAt)} ET`, `按各州投票结束时间填色 · 美东 ${clockText(item.closeAt)}`)
+    : T('Filling in through the count', '按计票时间填色'));
+  if (sweepNote) {
+    sweepNote.hidden = false;
+    sweepNote.textContent = noteText(targets[0]);
+  }
   document.body.dataset.sweeping = 'true';
 
   const syncTallyFrame = (countsObj, remaining) => {
@@ -1819,7 +1865,8 @@ function maybeStartTimelineSweep() {
   syncTallyFrame(running, targets.length);
 
   let cursor = 0;
-  const duration = targets.length <= 5 ? 300 : targets.length <= 100 ? 1360 : 1560;
+  // About six and a half seconds from the first seat to the last, then the page stays live.
+  const duration = targets.length <= 5 ? 300 : 6500;
   const start = performance.now();
 
   const finish = () => {
@@ -1833,6 +1880,7 @@ function maybeStartTimelineSweep() {
     syncTallyFrame(finalCounts, 0);
     if (tagsGroup) tagsGroup.removeAttribute('style');
     if (sweepWrap) sweepWrap.hidden = true;
+    if (sweepNote) sweepNote.hidden = true;
     delete document.body.dataset.sweeping;
   };
 
@@ -1849,6 +1897,7 @@ function maybeStartTimelineSweep() {
       cursor += 1;
     }
     syncTallyFrame(running, targets.length - cursor);
+    if (sweepNote && cursor) sweepNote.textContent = noteText(targets[cursor - 1]);
     if (sweepBar) sweepBar.style.transform = `scaleX(${eased.toFixed(4)})`;
     if (raw < 1) {
       activeSweep.rafId = requestAnimationFrame(step);
@@ -1923,6 +1972,11 @@ function exitReplay() {
 }
 
 /* ---------- Selection ---------- */
+
+// An RSI AI projection shows in the projected party's colour, with black or white text (readableInk).
+function projectedFill(candidate, event) {
+  return candidate ? candidateTint(candidate, event) || partiesOf(event).find((party) => party.id === 'other').color : null;
+}
 
 function candidateTint(candidate, event) {
   const listed = partiesOf(event).find((party) => party.id === displayPartyId(candidate) && party.id !== 'other');
@@ -2029,12 +2083,16 @@ function renderRaceDrawer(event, office, seat, race) {
   const baseline = shown?.isBaseline ? baselineFor(event.id) : null;
   const mark = seat.onBallot ? seatMark(seat, currentStates()[seat.seatId], partiesOf(event)) : null;
   const subBadge = mark?.party ? renderPartyBadge(event.family, mark.party.id, 'sm') : '';
+  const fill = projectedFill(projectedCandidate(race), event);
+  const status = fill
+    ? `<span class="el-status-bar is-projected" style="--el-cell-fill:${fill};--el-cell-ink:${readableInk(fill)}">${seatStatus(seat)}</span>`
+    : `<span>${seatStatus(seat)}</span>`;
   const baselineLater = Boolean(shown?.isBaseline && race.electionDate > `${shown.snapshot.baselineYear}-12-31`);
   const cycleLater = !shown?.isBaseline && race.electionDate !== event.pollDate;
   return `<div class="el-drawer-head">
       <div>
         <h3 id="el-drawer-title" tabindex="-1">${L(seat.label)}</h3>
-        <p class="el-drawer-sub">${L(office.fullName)} · ${subBadge}<span>${seatStatus(seat)}</span></p>
+        <p class="el-drawer-sub">${L(office.fullName)} · ${subBadge}${status}</p>
       </div>
       <button type="button" class="el-drawer-close" data-close aria-label="${T('Close race details', '关闭比赛详情')}">×</button>
     </div>
@@ -2263,7 +2321,7 @@ document.addEventListener('click', (event) => {
     }
   }
 
-  const target = event.target.closest('[data-nav], [data-office], [data-geo], [data-stage], #el-zoom-seat, [data-seat], [data-sort], [data-expand], [data-close], #el-explore-toggle, #el-feed-toggle, [data-replay]');
+  const target = event.target.closest('[data-nav], [data-office], [data-geo], [data-stage], #el-zoom-seat, [data-seat], [data-sort], [data-expand], [data-close], #el-explore-toggle, [data-replay]');
   if (!target) return;
   if (target.matches('[data-nav]')) {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
@@ -2304,9 +2362,6 @@ document.addEventListener('click', (event) => {
     document.querySelector('[data-expand]')?.focus();
   } else if (target.matches('[data-close]')) {
     closeDrawer();
-  } else if (target.matches('#el-feed-toggle')) {
-    if (feed.state.paused) feed.resume();
-    else feed.pause();
   } else if (target.matches('[data-replay]')) {
     const step = target.dataset.replay;
     if (step === 'exit') exitReplay();
@@ -2328,6 +2383,30 @@ document.addEventListener('click', (event) => {
     applyMapView();
   }
 });
+
+document.addEventListener('pointerdown', (down) => {
+  const grip = down.target.closest?.('[data-col-grip]');
+  if (!grip || down.button !== 0) return;
+  down.preventDefault();
+  const sized = grip.closest('table');
+  const cols = [...sized.querySelectorAll('col')];
+  const widths = [...sized.tHead.rows[0].cells].map((cell) => Math.ceil(cell.getBoundingClientRect().width));
+  const index = Number(grip.dataset.colGrip);
+  const from = widths[index];
+  const resize = (move) => {
+    widths[index] = Math.max(MIN_COLUMN_PX, Math.round(from + move.clientX - down.clientX));
+    cols.forEach((col, i) => { col.style.width = `${widths[i]}px`; });
+    sized.classList.add('is-sized');
+    sized.style.inlineSize = `${widths.reduce((sum, width) => sum + width, 0)}px`;
+    columnWidths = { key: sized.dataset.widthKey, widths: [...widths] };
+  };
+  grip.setPointerCapture(down.pointerId);
+  grip.addEventListener('pointermove', resize);
+  grip.addEventListener('lostpointercapture', () => grip.removeEventListener('pointermove', resize), { once: true });
+});
+
+// The mono font arriving changes the switcher's widths once.
+document.fonts?.ready.then(revealCurrentElection);
 
 document.addEventListener('change', (event) => {
   if (event.target.id === 'el-replay-range') {

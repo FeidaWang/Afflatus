@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>席位去向 · B</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;700&display=swap">
+<link rel="stylesheet" href="shared.css">
+<style>
+.bars{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(0,1fr) auto;gap:8px 0;align-items:center}
+.bars .h{font-family:var(--mono);font-size:10.5px;color:var(--muted)}
+.bars .h.l{text-align:right;padding-right:8px}.bars .h.r{padding-left:8px}
+.bars .who{display:flex;flex-direction:column;padding-right:10px;font-size:13px}
+.bars .who small{font-family:var(--mono);font-size:10.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+.half{display:flex;align-items:center;gap:5px;block-size:22px;font-family:var(--mono);font-size:12px;font-weight:700;font-variant-numeric:tabular-nums}
+.half.l{justify-content:flex-end;border-right:1.5px solid var(--ink);padding-right:2px}
+.half.r{padding-left:2px}
+.half .bar{display:flex;block-size:18px;gap:1px}
+.half .bar i{display:block;block-size:100%}
+.half.l .bar{border-radius:3px 0 0 3px;overflow:hidden}.half.r .bar{border-radius:0 3px 3px 0;overflow:hidden}
+.net{font-size:16px;font-weight:800;text-align:right;padding-left:10px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.key{margin:8px 0 0;font-family:var(--mono);font-size:10.5px;color:var(--muted)}
+.groups{margin-top:14px;display:flex;flex-direction:column;gap:12px}
+.grp h3{margin:0 0 4px;display:flex;align-items:baseline;gap:6px;font-size:13.5px;font-weight:600;border-bottom:1px solid var(--rule-soft);padding-bottom:3px}
+.grp h3 b{margin-left:auto;font-size:18px;font-weight:800;font-variant-numeric:tabular-nums}
+.names{display:flex;flex-wrap:wrap;gap:2px 2px}
+.names button{background:none;border:0;border-radius:3px;padding:1px 5px;font-size:12.5px;line-height:1.5;color:var(--ink)}
+.names button:hover{background:#EEEBE4}
+.names button[aria-pressed=true]{background:var(--ink);color:var(--card)}
+.held{margin-top:12px;display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12.5px;color:var(--muted)}
+.held b{color:var(--ink);font-variant-numeric:tabular-nums}
+</style>
+</head>
+<body>
+<main class="wrap"><div class="grid">
+  <div id="placeholder" aria-hidden="true"></div>
+  <section class="panel">
+    <div class="cap"><h2 id="title"></h2><span id="sub"></span><span id="lang"></span></div>
+    <div id="chart"></div>
+    <div id="readout" aria-live="polite"></div>
+    <p id="foot"></p>
+  </section>
+</div></main>
+<script src="data.js"></script>
+<script src="shared.js"></script>
+<script>
+chrome(T('Where the seats went', '席位去向'), T('B · net change + changed seats', 'B · 净增减 + 换手清单'));
+const parties = ORDER.filter(id => S.some(s => s.prior === id || s.party === id));
+const lost = id => flows.filter(f => f.from === id), won = id => flows.filter(f => f.to === id);
+const n = list => list.reduce((t, f) => t + f.seats.length, 0);
+const max = Math.max(...parties.map(id => Math.max(n(lost(id)), n(won(id)))));
+// Each bar is split by the other party in the swap, so the colours trace where the seats went.
+const seg = (list, other) => list.map(f => `<i style="inline-size:${f.seats.length / n(list) * 100}%;background:${col(f[other])}" title="${pn(f.from)} → ${pn(f.to)} ${f.seats.length}"></i>`).join('');
+let h = `<div class="bars"><div></div><div class="h l">← ${T('seats lost', '失去')}</div><div class="h r">${T('seats won', '赢得')} →</div><div class="h" style="text-align:right">${T('net', '净')}</div>`;
+for (const id of parties) {
+  const L = n(lost(id)), W = n(won(id)), before = S.filter(s => s.prior === id).length, after = S.filter(s => s.party === id).length;
+  h += `<div class="who">${tag(id)}<small>${before} → ${after}</small></div>`
+    + `<div class="half l">${L ? `−${L}` : ''}<span class="bar" style="inline-size:${L / max * 82}%;flex-direction:row-reverse">${seg(lost(id), 'to')}</span></div>`
+    + `<div class="half r"><span class="bar" style="inline-size:${W / max * 82}%">${seg(won(id), 'from')}</span>${W ? `+${W}` : ''}</div>`
+    + `<div class="net">${W - L > 0 ? '+' : W - L < 0 ? '−' : '±'}${Math.abs(W - L)}</div>`;
+}
+h += `</div><p class="key">${T('Each bar is split by the other party in the swap.', '条内颜色 = 交换席位的另一方。')}</p><div class="groups">`;
+for (const f of flows) {
+  h += `<div class="grp"><h3>${tag(f.from)} → ${tag(f.to)}<b>${f.seats.length}</b></h3><div class="names">${f.seats.map(s => `<button data-seat="${s.id}" aria-pressed="false">${esc(s.n)}</button>`).join('')}</div></div>`;
+}
+const held = ORDER.filter(id => S.some(s => s.prior === id && s.party === id)).map(id => `<span>${tag(id)} <b>${S.filter(s => s.prior === id && s.party === id).length}</b></span>`).join('');
+h += `</div><div class="held"><span>${T('Held', '守住')} <b>${S.length - changed.length}</b>:</span>${held}</div>`;
+document.getElementById('chart').innerHTML = h;
+readout(null);
+</script>
+</body>
+</html>

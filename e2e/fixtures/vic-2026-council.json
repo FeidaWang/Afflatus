@@ -1,0 +1,457 @@
+{
+ "source": "Copied from the published VEC snapshot vic-2026-20261129T105743265Z-039b3c99 (Legislative Council first preferences by group), for browser tests only.",
+ "regions": [
+  {
+   "name": "Eastern Victoria",
+   "returned": 238,
+   "groups": [
+    [
+     "Liberal / The Nationals",
+     55513
+    ],
+    [
+     "One Nation Victoria",
+     52689
+    ],
+    [
+     "The Greens",
+     21486
+    ],
+    [
+     "Australian Labor Party",
+     20397
+    ],
+    [
+     "Legalise Cannabis Victoria",
+     4909
+    ],
+    [
+     "Victorian Socialists",
+     4279
+    ],
+    [
+     "Animal Justice Party",
+     3060
+    ],
+    [
+     "Shooters, Fishers and Farmers Party Victoria",
+     2406
+    ],
+    [
+     "Labour DLP",
+     1764
+    ],
+    [
+     "Affordable Housing Now – Sustainable Australia Party",
+     1589
+    ],
+    [
+     "Group J",
+     1254
+    ]
+   ],
+   "ungrouped": 0
+  },
+  {
+   "name": "North-Eastern Metropolitan",
+   "returned": 186,
+   "groups": [
+    [
+     "Liberal",
+     62631
+    ],
+    [
+     "Australian Labor Party",
+     30981
+    ],
+    [
+     "The Greens",
+     26448
+    ],
+    [
+     "One Nation Victoria",
+     23941
+    ],
+    [
+     "Victorian Socialists",
+     5862
+    ],
+    [
+     "Legalise Cannabis Victoria",
+     4566
+    ],
+    [
+     "Family First",
+     2871
+    ],
+    [
+     "Affordable Housing Now – Sustainable Australia Party",
+     1664
+    ],
+    [
+     "Labour DLP",
+     1152
+    ],
+    [
+     "Australian Democrats",
+     1089
+    ],
+    [
+     "Libertarian (formerly Liberal Democrats)",
+     847
+    ],
+    [
+     "Group J",
+     595
+    ]
+   ],
+   "ungrouped": 0
+  },
+  {
+   "name": "Northern Metropolitan",
+   "returned": 157,
+   "groups": [
+    [
+     "The Greens",
+     35305
+    ],
+    [
+     "Liberal",
+     30525
+    ],
+    [
+     "Australian Labor Party",
+     27438
+    ],
+    [
+     "One Nation Victoria",
+     18197
+    ],
+    [
+     "Victorian Socialists",
+     13984
+    ],
+    [
+     "Legalise Cannabis Victoria",
+     4657
+    ],
+    [
+     "Labour DLP",
+     2350
+    ],
+    [
+     "Group J",
+     1816
+    ],
+    [
+     "Family First",
+     1581
+    ],
+    [
+     "Affordable Housing Now – Sustainable Australia Party",
+     1270
+    ],
+    [
+     "Socialist Alliance",
+     1094
+    ],
+    [
+     "Australian Democrats",
+     1060
+    ],
+    [
+     "Group B",
+     368
+    ]
+   ],
+   "ungrouped": 42
+  },
+  {
+   "name": "Northern Victoria",
+   "returned": 266,
+   "groups": [
+    [
+     "One Nation Victoria",
+     52029
+    ],
+    [
+     "Liberal / The Nationals",
+     47596
+    ],
+    [
+     "Australian Labor Party",
+     18071
+    ],
+    [
+     "The Greens",
+     15686
+    ],
+    [
+     "Animal Justice Party",
+     4447
+    ],
+    [
+     "Legalise Cannabis Victoria",
+     3458
+    ],
+    [
+     "Shooters, Fishers and Farmers Party Victoria",
+     3270
+    ],
+    [
+     "Family First",
+     2784
+    ],
+    [
+     "Victorian Socialists",
+     2640
+    ],
+    [
+     "Affordable Housing Now – Sustainable Australia Party",
+     1562
+    ],
+    [
+     "Group B",
+     1062
+    ],
+    [
+     "Citizens Party",
+     974
+    ],
+    [
+     "Labour DLP",
+     769
+    ]
+   ],
+   "ungrouped": 85
+  },
+  {
+   "name": "South-Eastern Metropolitan",
+   "returned": 182,
+   "groups": [
+    [
+     "Liberal",
+     47333
+    ],
+    [
+     "Australian Labor Party",
+     32622
+    ],
+    [
+     "One Nation Victoria",
+     31554
+    ],
+    [
+     "The Greens",
+     21314
+    ],
+    [
+     "Legalise Cannabis Victoria",
+     4656
+    ],
+    [
+     "Victorian Socialists",
+     3456
+    ],
+    [
+     "Libertarian (formerly Liberal Democrats)",
+     2055
+    ],
+    [
+     "Affordable Housing Now – Sustainable Australia Party",
+     1620
+    ],
+    [
+     "Christian Alliance Party - Reform AU",
+     1373
+    ],
+    [
+     "Labour DLP",
+     1347
+    ],
+    [
+     "Australian Democrats",
+     752
+    ],
+    [
+     "Citizens Party",
+     743
+    ]
+   ],
+   "ungrouped": 98
+  },
+  {
+   "name": "Southern Metropolitan",
+   "returned": 186,
+   "groups": [
+    [
+     "Liberal",
+     61893
+    ],
+    [
+     "The Greens",
+     27491
+    ],
+    [
+     "Australian Labor Party",
+     23871
+    ],
+    [
+     "One Nation Victoria",
+     12415
+    ],
+    [
+     "Victorian Socialists",
+     4728
+    ],
+    [
+     "Legalise Cannabis Victoria",
+     3015
+    ],
+    [
+     "Group J",
+     1790
+    ],
+    [
+     "Family First",
+     1341
+    ],
+    [
+     "Australian Democrats",
+     1194
+    ],
+    [
+     "Affordable Housing Now – Sustainable Australia Party",
+     1147
+    ],
+    [
+     "Labour DLP",
+     444
+    ]
+   ],
+   "ungrouped": 0
+  },
+  {
+   "name": "Western Metropolitan",
+   "returned": 109,
+   "groups": [
+    [
+     "Liberal",
+     24443
+    ],
+    [
+     "Australian Labor Party",
+     18805
+    ],
+    [
+     "One Nation Victoria",
+     17125
+    ],
+    [
+     "The Greens",
+     13547
+    ],
+    [
+     "Victorian Socialists",
+     5734
+    ],
+    [
+     "Legalise Cannabis Victoria",
+     3007
+    ],
+    [
+     "Labour DLP",
+     2533
+    ],
+    [
+     "Family First",
+     2095
+    ],
+    [
+     "The West Party",
+     1967
+    ],
+    [
+     "Affordable Housing Now – Sustainable Australia Party",
+     737
+    ],
+    [
+     "Australian Democrats",
+     435
+    ],
+    [
+     "The Republican",
+     224
+    ]
+   ],
+   "ungrouped": 27
+  },
+  {
+   "name": "Western Victoria",
+   "returned": 243,
+   "groups": [
+    [
+     "Liberal / The Nationals",
+     41963
+    ],
+    [
+     "One Nation Victoria",
+     38083
+    ],
+    [
+     "The Greens",
+     24654
+    ],
+    [
+     "Australian Labor Party",
+     22164
+    ],
+    [
+     "Legalise Cannabis Victoria",
+     4896
+    ],
+    [
+     "Victorian Socialists",
+     2589
+    ],
+    [
+     "Family First",
+     2374
+    ],
+    [
+     "Affordable Housing Now – Sustainable Australia Party",
+     1972
+    ],
+    [
+     "Shooters, Fishers and Farmers Party Victoria",
+     1903
+    ],
+    [
+     "Group H",
+     1224
+    ],
+    [
+     "Australian Democrats",
+     785
+    ],
+    [
+     "Libertarian (formerly Liberal Democrats)",
+     749
+    ],
+    [
+     "Labour DLP",
+     715
+    ],
+    [
+     "Socialist Alliance",
+     583
+    ],
+    [
+     "The Republican",
+     144
+    ]
+   ],
+   "ungrouped": 74
+  }
+ ]
+}

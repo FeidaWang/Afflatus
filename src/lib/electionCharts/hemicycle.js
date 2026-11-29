@@ -1,36 +1,22 @@
 /* ============================================================
-   Hemicycle: one mark per seat, grouped by party from left to right. Who leads
-   comes from each row (seatStates() upstream); this file only draws.
+   Seat chart for the chart layout: the real room's shape, one mark per seat.
+   The Victorian Legislative Assembly is a Westminster horseshoe. It is drawn
+   with the Speaker at the bottom facing the seats, so the Speaker's right hand
+   is the viewer's right: the government (the larger of Labor and the
+   Coalition) sits on the right bench, the opposition on the left, the
+   crossbench round the far end (seatingOrder in chamberLayout.js). Parties sit
+   in blocks; this is not a seating plan of individual members. Who leads comes
+   from each row (seatStates() upstream); this file only draws.
    ============================================================ */
+import { createChamberLayout, seatingOrder } from '../chamberLayout.js';
 import { shadeFill } from '../electionVisual.js';
 import { esc, num, partyOf, pick, seatLabel } from './shared.js';
 
-const ORDER = ['greens', 'labor', 'teal', 'other', 'none', 'onenation', 'coalition'];
-const LEFT_BLOC = new Set(['greens', 'labor', 'teal', 'other']);
-const ROWS = 5;
-const INNER = 156;
-const OUTER = 330;
-const MARK_R = 14;
-const CX = 360;
-const CY = 344;
-
-/** Slot centres for `total` marks, ordered left to right. */
-function slots(total) {
-  const radii = Array.from({ length: ROWS }, (_, i) => INNER + (OUTER - INNER) * i / (ROWS - 1));
-  const sum = radii.reduce((a, b) => a + b, 0);
-  const counts = radii.map((r) => Math.floor(total * r / sum));
-  counts[ROWS - 1] += total - counts.reduce((a, b) => a + b, 0);
-  return radii
-    .flatMap((r, i) => Array.from({ length: counts[i] }, (_, k) => {
-      const angle = Math.PI * (1 - (counts[i] === 1 ? 0.5 : k / (counts[i] - 1)));
-      return { angle, r, x: CX + r * Math.cos(angle), y: CY - r * Math.sin(angle) };
-    }))
-    .sort((a, b) => b.angle - a.angle || a.r - b.r);
-}
+const ORDER = ['greens', 'labor', 'teal', 'other', 'onenation', 'coalition'];
 
 const groupOf = (row, parties) => {
-  if (!row.party || row.status === 'none' || row.status === 'unavailable') return 'none';
-  return ORDER.includes(row.party) ? row.party : (partyOf(parties, row.party) ? 'other' : 'none');
+  if (!row.party || row.status === 'none' || row.status === 'unavailable') return null;
+  return ORDER.includes(row.party) ? row.party : (partyOf(parties, row.party) ? 'other' : null);
 };
 
 const inkFor = (hex) => {
@@ -38,43 +24,75 @@ const inkFor = (hex) => {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.55 ? '#1A1A1A' : '#FFFFFF';
 };
 
-// Same geometry at every width; drawn small, the letters and caption grow so they render at 10.5 px or more.
-export function hemicycleSvg(rows, { parties, majority, lang, width = 720 }) {
-  const least = Math.ceil((10.5 * 720) / Math.max(width, 320));
-  const [tagSize, subSize] = [Math.min(22, Math.max(12, least)), Math.min(24, Math.max(15, least))];
-  const groups = Object.fromEntries(ORDER.map((id) => [id, []]));
-  for (const row of rows) groups[groupOf(row, parties)].push(row);
-  // Within a group the tightest seat sits nearest the opposing side.
-  for (const id of ORDER) {
-    const margin = (row) => row.leadPct ?? 100;
-    if (LEFT_BLOC.has(id)) groups[id].sort((a, b) => margin(b) - margin(a));
-    else if (id !== 'none') groups[id].sort((a, b) => margin(a) - margin(b));
-  }
-  const ordered = ORDER.flatMap((id) => groups[id]);
-  const places = slots(ordered.length);
+// Same geometry at every width; drawn small, the letters and captions grow so they render at 10.5 px or more.
+// `emptyNote` replaces the count while no seat has a leader (the Council before any RSI AI projection).
+export function hemicycleSvg(rows, { parties, majority, lang, width = 720, eventId = 'vic-2026', officeId = 'assembly', emptyNote = null }) {
+  const layout = createChamberLayout(eventId, officeId);
+  const [, , W, H] = layout.viewBox;
+  const scale = Math.max(width, 320) / W;
+  const least = Math.ceil(10.5 / scale);
+  const [tagSize, subSize] = [Math.min(22, Math.max(12, least)), Math.min(22, Math.max(15, least))];
 
-  const top = ORDER.filter((id) => id !== 'none').reduce((best, id) => (groups[id].length > groups[best].length ? id : best), 'labor');
-  const topCount = groups[top].length;
+  const counts = Object.fromEntries(ORDER.map((id) => [id, 0]));
+  for (const row of rows) if (groupOf(row, parties)) counts[groupOf(row, parties)] += 1;
+  const top = ORDER.reduce((best, id) => (counts[id] > counts[best] ? id : best), 'labor');
+  const topCount = counts[top];
   const topParty = partyOf(parties, top);
+  const government = counts.coalition > counts.labor ? 'coalition' : 'labor';
+  const opposition = government === 'labor' ? 'coalition' : 'labor';
+
+  const seated = seatingOrder('au', rows, (row) => groupOf(row, parties));
+  // Rotated half a turn: the Speaker's chair at the bottom, the seats in front of it.
+  const turn = (x, y) => ({ x: W - x, y: H - y });
+  const slots = layout.slots.slice(0, seated.length).map((slot) => turn(slot.x, slot.y));
+  const R = layout.radius;
+
+  // An upper house is presided over by its President, a lower house by its Speaker.
+  const [chairEn, chairZh] = layout.chairLabel === 'president' ? ['President', '主席'] : ['Speaker', '议长'];
   const label = topCount
-    ? pick(lang, `Seat chart: ${topParty?.en ?? top} lead in ${topCount} of ${rows.length} seats; ${majority} needed for a majority`, `议席图：${topParty?.zh ?? top}领先 ${topCount} 席（共 ${rows.length} 席），过半需 ${majority} 席`)
+    ? pick(lang, `Seat chart in the shape of the chamber: ${topParty?.en ?? top} lead in ${topCount} of ${rows.length} seats; ${majority} needed for a majority. Government benches on the ${chairEn}'s right, opposition on the left.`, `按议会会场形状排列的议席图：${topParty?.zh ?? top}领先 ${topCount} 席（共 ${rows.length} 席），过半需 ${majority} 席。执政方坐${chairZh}右侧，反对方坐左侧。`)
     : pick(lang, `Seat chart: no seat has a leader yet; ${majority} needed for a majority`, `议席图：暂无选区出现领先者，过半需 ${majority} 席`);
 
-  const marks = ordered.map((row, i) => {
-    const { x, y } = places[i];
+  const marks = seated.map((row, i) => {
+    const { x, y } = slots[i];
     const { fill, ring, projected } = shadeFill(row, 'lead', parties);
     const announced = row.status === 'called' || row.status === 'final';
     const party = partyOf(parties, row.party);
     const tag = party?.tag ? esc(pick(lang, party.tag.en, party.tag.zh)) : '';
+    const dot = R * 0.62;
     return `<g class="el-v2-mark${row.stale ? ' is-stale' : ''}" data-seat="${esc(row.seatId)}" data-x="${num(x)}" tabindex="${i === 0 ? 0 : -1}" role="graphics-symbol" aria-label="${esc(seatLabel(row, parties, lang))}">`
-      + `<circle cx="${num(x)}" cy="${num(y)}" r="${MARK_R}" fill="${fill}"${ring ? ' stroke="#1A1A1A" stroke-opacity="0.55" stroke-width="1"' : ''}/>`
+      + `<circle cx="${num(x)}" cy="${num(y)}" r="${R}" fill="${fill}"${ring ? ' stroke="#1A1A1A" stroke-opacity="0.55" stroke-width="1"' : ''}/>`
       + (tag ? `<text x="${num(x)}" y="${num(y + tagSize / 3)}" text-anchor="middle" font-size="${tagSize}" font-weight="700" fill="${inkFor(fill)}">${tag}</text>` : '')
-      + (announced ? `<circle cx="${num(x + 9)}" cy="${num(y - 9)}" r="3" fill="#1A1A1A"/>` : '')
-      + (projected ? `<circle class="el-v2-proj-dot" cx="${num(x + 9)}" cy="${num(y - 9)}" r="3" fill="#FAF8F4" stroke="#1A1A1A" stroke-width="1.2"/>` : '')
+      + (announced ? `<circle cx="${num(x + dot)}" cy="${num(y - dot)}" r="3" fill="#1A1A1A"/>` : '')
+      + (projected ? `<circle class="el-v2-proj-dot" cx="${num(x + dot)}" cy="${num(y - dot)}" r="3" fill="#FAF8F4" stroke="#1A1A1A" stroke-width="1.2"/>` : '')
       + '</g>';
   }).join('');
 
-  return `<svg class="el-v2-hemi" viewBox="0 0 720 358" role="img" aria-label="${esc(label)}">${marks}`
-    + `<text class="el-v2-hemi-n" x="${CX}" y="${CY - 36}" text-anchor="middle" font-size="64" font-weight="700">${topCount}</text>`
-    + `<text class="el-v2-hemi-sub" x="${CX}" y="${CY - 8}" text-anchor="middle" font-size="${subSize}">${esc(pick(lang, `${majority} for a majority`, `过半需 ${majority} 席`))}</text></svg>`;
+  // The Speaker's chair and the table in front of it, turned with the seats.
+  const { chair } = layout;
+  const chairBox = turn(chair.x + chair.width, chair.y + chair.height);
+  const tableTop = chair.y + chair.height + 24;
+  const tableHeight = layout.benchSeats * layout.pitch * 0.6;
+  const table = turn(W / 2 + 24, tableTop + tableHeight);
+  const chairWord = pick(lang, chairEn, chairZh);
+  const room = `<g class="el-v2-room" aria-hidden="true"><rect x="${num(chairBox.x)}" y="${num(chairBox.y)}" width="${chair.width}" height="${chair.height}" rx="3"/>`
+    + `<text x="${W / 2}" y="${num(chairBox.y + chair.height / 2 + subSize / 3)}" text-anchor="middle" font-size="${subSize}">${chairWord}</text>`
+    + `<rect class="el-v2-room-table" x="${num(table.x)}" y="${num(table.y)}" width="48" height="${num(tableHeight)}" rx="3"/></g>`;
+
+  // Which bench is which, beside the chair: government on the Speaker's right (the viewer's right).
+  const benchY = H + 22;
+  const sideWord = (id, en, zh) => (counts[id] ? `${pick(lang, en, zh)} · ${esc(pick(lang, partyOf(parties, id)?.en ?? id, partyOf(parties, id)?.zh ?? id))}` : pick(lang, en, zh));
+  const half = layout.inner + (layout.rows - 1) * layout.pitch / 2;
+  const sides = topCount
+    ? `<text class="el-v2-hemi-side" x="${num(W / 2 + half)}" y="${num(benchY)}" text-anchor="middle" font-size="${subSize}">${sideWord(government, 'Government', '执政方')}</text>`
+      + `<text class="el-v2-hemi-side" x="${num(W / 2 - half)}" y="${num(benchY)}" text-anchor="middle" font-size="${subSize}">${sideWord(opposition, 'Opposition', '反对方')}</text>`
+    : '';
+
+  // In a small room (the Council) the count sits above the table rather than over it.
+  const centreY = Math.min(H - (layout.top + layout.benchSeats * layout.pitch + layout.gangway) + 30, table.y - 24);
+  const centre = !topCount && emptyNote
+    ? `<text class="el-v2-hemi-sub" x="${W / 2}" y="${num(centreY)}" text-anchor="middle" font-size="${subSize}">${esc(emptyNote)}</text>`
+    : `<text class="el-v2-hemi-n" x="${W / 2}" y="${num(centreY - 20)}" text-anchor="middle" font-size="64" font-weight="700">${topCount}</text>`
+      + `<text class="el-v2-hemi-sub" x="${W / 2}" y="${num(centreY + 12)}" text-anchor="middle" font-size="${subSize}">${esc(pick(lang, `${majority} for a majority`, `过半需 ${majority} 席`))}</text>`;
+  return `<svg class="el-v2-hemi" viewBox="0 0 ${W} ${H + 34}" role="img" aria-label="${esc(label)}">${room}${marks}${sides}${centre}</svg>`;
 }

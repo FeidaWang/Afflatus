@@ -23,6 +23,16 @@ export const PARTIES = Object.freeze({
   ],
 });
 
+const channel = (value) => (value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
+const luminance = (hex) => [1, 3, 5].reduce((sum, at, i) => sum + [0.2126, 0.7152, 0.0722][i] * channel(parseInt(hex.slice(at, at + 2), 16) / 255), 0);
+/** WCAG contrast ratio of two #RRGGBB colours. */
+export const contrastRatio = (a, b) => {
+  const [light, dark] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (light + 0.05) / (dark + 0.05);
+};
+/** Black or white text on a party fill, whichever contrasts more (never below 4.58:1). */
+export const readableInk = (fill) => (contrastRatio(fill, '#000000') >= contrastRatio(fill, '#FFFFFF') ? '#000000' : '#FFFFFF');
+
 export const PARTY_ICONS = Object.freeze({
   'us-dem': Object.freeze({ src: '/assets/elections/parties/us-dem.svg', width: 18, height: 18 }),
   'us-rep': Object.freeze({ src: '/assets/elections/parties/us-rep.svg', width: 18, height: 18 }),

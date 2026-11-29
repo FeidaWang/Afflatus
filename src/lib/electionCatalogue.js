@@ -114,6 +114,9 @@ export function seatCatalogue(eventId, officeId) {
   return cache.get(key);
 }
 
+/** A multi-member house's regions, each as its first seat (the seat that stands for the region). */
+export const firstSeatPerArea = (seats) => seats.filter((seat, index) => seats.findIndex((other) => other.area === seat.area) === index);
+
 /** Stable sort for the race table. Equal keys keep catalogue order. */
 export function sortSeats(seats, key, direction, statusOf) {
   const value = {

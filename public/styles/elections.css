@@ -48,15 +48,21 @@
 .el-command h1:focus{outline:none}
 .el-command h1 span:last-child{color:var(--el-muted);font-weight:500;font-size:.82em}
 .el-hero-controls{display:inline-flex;flex-wrap:wrap;align-items:safe center;gap:8px}
-.el-hero-controls:empty,#el-feed-slot:empty{display:none}
+.el-hero-controls:empty{display:none}
+/* Every elections page keeps the bar on one row: the election switcher scrolls sideways when it runs out of room. */
+:is(.el-command,.el-command-start,.el-command-end,.el-hero-controls,.el-strip,.el-strip-meta){flex-wrap:nowrap}
+.el-command{gap:10px 12px}
+.el-command-start{flex:1 1 auto}
+.el-command-end{flex:none;gap:8px}
+body[data-view="console"] .el-command h1{position:absolute;inline-size:1px;block-size:1px;margin:-1px;padding:0;overflow:clip;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.el-strip{white-space:nowrap}
 
 .el-events{display:flex;flex-wrap:wrap;align-items:safe center;gap:6px 10px;min-inline-size:0}
 .el-events[hidden]{display:none}
-.el-events-all{display:inline-flex;align-items:center;min-block-size:36px;padding:0 8px;border-radius:4px;font:500 12px/1.2 var(--el-mono);color:var(--el-muted);text-decoration:none;white-space:nowrap}
-.el-events-all:hover{color:var(--el-ink);background:var(--el-surface)}
-.el-events ul{display:flex;max-inline-size:100%;overflow-x:auto;padding:2px;background:var(--el-surface);border-radius:5px;gap:2px;font:12px/1.2 var(--el-mono)}
+.el-events ul{display:flex;max-inline-size:100%;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;padding:2px;background:var(--el-surface);border-radius:5px;gap:2px;font:12px/1.2 var(--el-mono)}
+.el-events ul::-webkit-scrollbar{display:none}
 .el-events li{flex:none}
-.el-events li a{display:inline-flex;align-items:baseline;gap:6px;min-block-size:34px;padding:7px 10px;border-radius:4px;text-decoration:none;white-space:nowrap;color:var(--el-ink)}
+.el-events li a{display:inline-flex;align-items:baseline;gap:5px;min-block-size:34px;padding:7px 8px;border-radius:4px;text-decoration:none;white-space:nowrap;color:var(--el-ink)}
 .el-events li a:hover{background:var(--el-card)}
 .el-events li a[aria-current]{background:var(--el-ink);color:var(--el-bg);font-weight:700}
 .el-events small{font-size:12px;color:var(--el-muted);font-weight:400}
@@ -88,6 +94,7 @@
 .el-note{font-size:12.5px;line-height:1.45;color:var(--el-muted)}
 .el-empty{padding:28px 14px;color:var(--el-muted);font-size:13.5px;text-align:center}
 .el-foot{margin-block-start:20px;padding-block-start:12px;border-block-start:1px solid var(--el-rule);font:12px/1.5 var(--el-mono);color:var(--el-muted)}
+.el-foot-note{margin-block-start:6px;font:12px/1.5 var(--el-mono);color:var(--el-muted)}
 .el-num{text-align:right;font-family:var(--el-mono);font-variant-numeric:tabular-nums}
 
 .el-btn{
@@ -100,8 +107,6 @@ a.el-btn:not(.el-btn-o){color:var(--el-bg)}
 .elections-body .el-btn-o{background:var(--el-card);color:var(--el-ink);border:1px solid var(--el-rule-strong)}
 .elections-body .el-btn-o:hover{border-color:var(--el-ink);background:var(--el-card-subtle);opacity:1}
 .elections-body .el-btn-sm{min-block-size:34px;padding:5px 12px;font:500 12px/1.2 var(--el-mono)}
-.elections-body .el-cmd-btn{min-block-size:36px;padding:0 12px;font:500 12px/1 var(--el-mono)}
-.elections-body .el-cmd-btn:disabled{color:var(--el-muted);border-color:var(--el-rule);cursor:not-allowed}
 .el-link{display:inline-flex;align-items:center;min-block-size:34px;font:500 13px/1.3 var(--el-sans);text-underline-offset:3px}
 
 .el-seg{display:inline-flex;padding:2px;background:var(--el-surface);border:1px solid var(--el-rule);border-radius:5px;font:600 12px/1 var(--el-mono)}
@@ -115,16 +120,21 @@ a.el-btn:not(.el-btn-o){color:var(--el-bg)}
 .el-kv dt{color:var(--el-muted)}
 
 /* ---------- Hub: Timeline Rail + Silhouette Bento Grid ---------- */
-.el-rail{position:relative;padding:30px 0 68px;margin-block-end:8px}
+.el-rail{position:relative;padding:30px 0 88px;margin-block-end:8px}
 .el-rail-line{position:relative;block-size:2px;background:var(--el-rule-strong)}
 .el-rail-now{position:absolute;inset-block-start:0;transform:translateX(-50%);padding:2px 8px;border-radius:4px;background:var(--el-ink);color:var(--el-bg);font:600 12px/1.4 var(--el-mono);white-space:nowrap}
 .el-rail-now::after{content:"";position:absolute;inset-inline-start:50%;inset-block-start:100%;inline-size:1px;block-size:12px;background:var(--el-ink)}
 .el-rail-stop{position:absolute;inset-block-start:-6px;inline-size:18%;transform:translateX(-50%);text-align:center}
 .el-rail-stop a{display:block;font:12px/1.35 var(--el-mono);color:var(--el-muted);text-decoration:none;word-break:keep-all}
 .el-rail-stop a:hover b{text-decoration:underline}
-.el-rail-stop i{display:block;inline-size:13px;block-size:13px;margin:0 auto 6px;border-radius:50%;background:var(--el-card);border:2px solid var(--el-ink)}
-.el-rail-stop.past i{background:var(--el-ink)}
-.el-rail-stop.next i{background:var(--el-amber);border-color:var(--el-ink)}
+.el-rail-stop a > i{display:block;inline-size:13px;block-size:13px;margin:0 auto 6px;border-radius:50%;background:var(--el-card);border:2px solid var(--el-ink)}
+.el-rail-stop.past a > i{background:var(--rail,var(--el-ink));border-color:var(--rail,var(--el-ink))}
+/* A held election's result under its stop: the two largest parties by seats. */
+.el-rail-result{display:flex;justify-content:center;flex-wrap:wrap;gap:2px 10px;margin-block-start:4px;font:700 12px/1.35 var(--el-mono);font-style:normal;color:var(--el-ink)}
+.el-rail-result:empty{display:none}
+.el-rail-result span{display:inline-flex;align-items:center;gap:4px}
+.el-rail-result i{display:inline-block;inline-size:8px;block-size:8px;margin:0;border:0;border-radius:50%;background:var(--seat)}
+.el-rail-stop.next a > i{background:var(--el-amber);border-color:var(--el-ink)}
 .el-rail-stop b{display:block;font:700 13px/1.3 var(--el-sans);color:var(--el-ink)}
 
 .el-bento{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:16px}
@@ -148,9 +158,17 @@ a.el-btn:not(.el-btn-o){color:var(--el-bg)}
 .el-live-flag::before{content:"";inline-size:8px;block-size:8px;border-radius:50%;background:#E5484D}
 .el-hub-count{align-self:stretch;display:grid;gap:8px}
 .el-hub-count:empty{display:none}
-.el-hub-count .el-tally-rows{padding-block-start:18px}
-.el-hub-count .el-tally-row{grid-template-columns:minmax(0,6.5em) minmax(0,1fr) 2.2em;font-size:13px}
-.el-hub-count .el-tally-row b{font:700 17px/1 var(--el-mono);text-align:right;font-variant-numeric:tabular-nums}
+/* One house's count on the calendar: its chamber seated by party beside the seats by party. */
+.el-hub-office{display:grid;grid-template-columns:minmax(110px,200px) minmax(0,1fr);gap:16px;align-items:center}
+.el-hub-office .el-mini-chamber{inline-size:100%;max-block-size:150px}
+.el-hub-office h4{margin-block-end:6px;font:700 13px/1.3 var(--el-mono);text-transform:uppercase;letter-spacing:.04em;color:var(--el-muted)}
+.el-hub-parties{display:flex;flex-wrap:wrap;gap:6px 16px;margin-block-end:6px}
+/* The frame drawn while the count is read keeps one row for the parties, so filling it barely moves the page. */
+.el-hub-office.is-loading .el-hub-parties{min-block-size:22px}
+.el-hub-parties li{display:inline-flex;align-items:center;gap:6px;font-size:14px;font-weight:600}
+.el-hub-parties b{font:800 22px/1 var(--el-sans);font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.el-hub-offices-result{display:grid;gap:16px}
+.el-card-result{display:grid;gap:10px}
 .el-hub-offices{display:flex;flex-wrap:wrap;gap:8px}
 .el-tally-seg.is-ahead{opacity:.7}
 
@@ -171,6 +189,14 @@ a.el-btn:not(.el-btn-o){color:var(--el-bg)}
 .el-mini-chamber{display:block;inline-size:108px;block-size:auto;max-block-size:74px;flex:none}
 .el-card-wide .el-mini-chamber{inline-size:150px;max-block-size:94px}
 .el-mini-chamber circle,.el-mini-chamber rect{fill:var(--el-unknown);stroke:var(--el-unknown-line);stroke-width:.8;vector-effect:non-scaling-stroke}
+.el-mini-chamber.is-coloured :is(circle,rect).is-off{fill:transparent;stroke:var(--el-rule-strong)}
+/* An election still to come: one compact row (outline, name and date, days to go). */
+.el-card-compact a{flex-direction:row;align-items:center;gap:14px;padding:12px 16px}
+.el-card-compact .el-mini-chamber{inline-size:64px;max-block-size:44px}
+.el-card-compact h3{font-size:16px;margin-block-end:2px}
+.el-card-compact .el-card-facts{display:block;margin-block-start:2px}
+.el-card-days{margin-inline-start:auto;font:600 12px/1 var(--el-mono);color:var(--el-muted);white-space:nowrap}
+.el-card-days b{font:700 22px/1 var(--el-mono);color:var(--el-ink);font-variant-numeric:tabular-nums}
 .el-mini-scale .el-mini-track{fill:var(--el-unknown);stroke:var(--el-unknown-line)}
 .el-mini-scale .el-mini-line{stroke:var(--el-ink);stroke-width:2}
 .el-mini-scale .el-mini-num{fill:var(--el-ink);font:700 13px/1 var(--el-mono)}
@@ -201,6 +227,8 @@ a.el-btn:not(.el-btn-o){color:var(--el-bg)}
 .el-tally{position:relative;overflow:clip;display:flex;flex-direction:column;gap:10px;margin-block-end:14px;padding:14px 18px}
 .el-tally-sweep{position:absolute;inset:0 0 auto;block-size:2.5px;background:var(--el-surface);pointer-events:none}
 .el-tally-sweep[hidden]{display:none}
+.el-tally-sweep-note{margin-block-end:8px;font:600 12px/1.4 var(--el-mono);color:var(--el-muted);font-variant-numeric:tabular-nums}
+.el-tally-sweep-note[hidden]{display:none}
 .el-tally-sweep i{display:block;inline-size:100%;block-size:100%;background:var(--el-ink);transform-origin:left center;will-change:transform}
 .el-tally-context{
   display:flex;flex-wrap:wrap;align-items:safe center;gap:6px 16px;
@@ -451,7 +479,8 @@ a.el-btn:not(.el-btn-o){color:var(--el-bg)}
   container:races / inline-size;
   max-block-size:560px;overflow:auto;scrollbar-gutter:stable;overscroll-behavior:contain;
 }
-.el-table{inline-size:100%;border-collapse:separate;border-spacing:0;font-size:12.5px}
+/* Columns take the width their content needs; the table does not stretch, so no column is left with a gap. */
+.el-table{inline-size:max-content;border-collapse:separate;border-spacing:0;font-size:12.5px}
 .el-table thead th,.el-table tbody th,.el-table td{padding-inline:5px;vertical-align:middle}
 .el-table thead th:first-child,.el-table tbody th:first-child,.el-table td:first-child{padding-inline-start:0}
 .el-table thead th:last-child,.el-table tbody th:last-child,.el-table td:last-child{padding-inline-end:0}
@@ -468,23 +497,32 @@ a.el-btn:not(.el-btn-o){color:var(--el-bg)}
   text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--el-rule-strong);
 }
 .el-table tbody th,.el-table td{padding-block:3px;border-block-end:1px solid var(--el-rule);text-align:left;font-weight:400}
+/* The seat column stays put while the rest scrolls sideways. */
+.el-table thead th:first-child,.el-table tbody th[scope="row"]{position:sticky;inset-inline-start:0;background:var(--el-card);box-shadow:inset -1px 0 0 var(--el-rule)}
+.el-table thead th:first-child{z-index:2}
 .el-table td.el-col-code{white-space:nowrap;font:12px/1.3 var(--el-mono);color:var(--el-muted)}
-.el-table td.el-col-text{max-inline-size:11.5ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
-.el-table tr:has(td.el-col-text ~ td.el-col-text) td.el-col-text{max-inline-size:10.5ch}
-.el-table tr:has(td.el-col-text ~ td.el-col-text ~ td.el-col-text) td.el-col-text{max-inline-size:8.8ch}
-.el-table tr:has(> :nth-child(7)) td.el-col-text{max-inline-size:7ch}
+.el-table td.el-col-text{white-space:nowrap;text-align:left}
+/* WebKit sizes the columns too narrow for a party badge without this. */
+.el-table:not(.is-sized) :is(th,td){min-inline-size:max-content}
+.el-table .el-col-text .el-party-badge{margin-inline-end:6px}
 .el-table td.el-num{text-align:right;color:var(--el-ink);white-space:nowrap}
-.el-table thead th.el-col-progress,.el-table td.el-col-progress{text-align:center}
+.el-table thead th.el-col-progress,.el-table td.el-col-progress{text-align:right}
+.el-table.is-sized{table-layout:fixed}
+.el-table.is-sized :is(th,td){overflow:hidden;text-overflow:ellipsis}
+.el-col-grip{position:absolute;inset-block:0;inset-inline-end:0;z-index:3;inline-size:8px;cursor:col-resize;touch-action:none}
+.el-col-grip::after{content:"";position:absolute;inset-block:7px;inset-inline-end:0;inline-size:1px;background:var(--el-rule)}
+.el-col-grip:hover::after{inset-block:3px;inline-size:2px;background:var(--el-ink)}
+@media not ((hover:hover) and (pointer:fine)){
+  .el-col-grip{display:none}
+}
 .el-table td[title]{color:var(--el-muted)}
 .el-table tr.is-selected th,.el-table tr.is-selected td{background:var(--el-surface)}
 .elections-body .el-seat-link{
   display:inline-flex;align-items:center;min-block-size:32px;
   font-weight:700;text-align:left;text-decoration:underline;text-decoration-color:var(--el-rule-strong);text-underline-offset:3px;white-space:nowrap;
 }
-.elections-body :where(.el-table tr:has(> :nth-child(6))) .el-seat-link{max-inline-size:13.5ch;overflow:hidden;text-overflow:ellipsis}
-.elections-body :where(.el-table tr:has(> :nth-child(7))) .el-seat-link{max-inline-size:11ch}
 .el-col-status{white-space:nowrap}
-.el-status{display:inline-flex;align-items:center;gap:5px;font:11.5px/1.3 var(--el-mono);white-space:nowrap}
+.el-status{display:inline-flex;align-items:center;gap:6px;font:11.5px/1.3 var(--el-mono);white-space:nowrap}
 .el-status::before{content:"";flex:none;inline-size:8px;block-size:8px;border-radius:1px;background:var(--el-unknown)}
 .el-status:has(.el-party-badge)::before{content:none}
 .el-status.is-off::before{background:transparent;box-shadow:inset 0 0 0 1px var(--el-muted)}
@@ -492,13 +530,18 @@ a.el-btn:not(.el-btn-o){color:var(--el-bg)}
 .el-status[data-status="called"]::before,.el-status[data-status="final"]::before{background:var(--el-ink)}
 .el-status[data-status="unavailable"]::before{background:transparent;box-shadow:inset 0 0 0 1px var(--el-ink)}
 .el-table td.is-stale{color:var(--el-warn-ink);font-weight:700}
+/* Projected by RSI AI: the status cell in the projected party's colour, with black or white text (≥ 4.5:1). */
+.el-table td.el-col-status.is-projected{background:var(--el-cell-fill);color:var(--el-cell-ink);font-weight:700}
+.el-table td.is-projected .el-party-badge{padding:1px 2px;border-radius:2px;background:#FFFFFF}
+/* A seat's status bar (seat card, race sheet); an RSI AI projection fills it with the projected party's colour. */
+.el-status-bar{display:inline-block;margin-block:6px 2px;padding:3px 8px;border-radius:3px;background:var(--el-surface);color:var(--el-ink);font:600 12px/1.4 var(--el-mono)}
+.el-status-bar.is-projected{background:var(--el-cell-fill);color:var(--el-cell-ink);font-weight:700}
+.el-drawer-sub .el-status-bar{margin-block:0}
 .el-races-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-block-start:10px;padding-block-start:8px;border-block-start:1px solid var(--el-rule)}
 .el-races-count{font:12px/1.3 var(--el-mono);color:var(--el-muted);font-variant-numeric:tabular-nums}
 
 @container races (inline-size < 430px){
-  .el-opt{display:none}
-  .el-col-status,.el-status{white-space:normal}
-  .elections-body .el-seat-link{max-inline-size:none;min-block-size:42px;white-space:normal;text-align:left}
+  .elections-body .el-seat-link{max-inline-size:9.5em;min-block-size:42px;white-space:normal;text-align:left}
 }
 
 /* ---------- Provenance Popover (#el-sources) ---------- */
@@ -593,13 +636,17 @@ a.el-btn:not(.el-btn-o){color:var(--el-bg)}
   .el-drawer .el-cands:not(.el-cands-two) .el-party-badge-sm{--el-icon-h:12px}
   .el-workbench > .el-search{grid-column:1}
   .el-page{padding-inline:14px}
-  .el-command{padding:10px 12px;gap:8px 10px}
-  .el-command-start,.el-command-end{inline-size:100%;margin-inline-start:0}
-  .el-events{inline-size:100%}
-  .el-hero-controls{inline-size:100%}
-  .el-hero-controls .el-seg{flex:1}
-  .elections-body .el-hero-controls .el-seg button{flex:1;min-block-size:40px;padding:0 8px}
-  .el-strip{inline-size:100%;justify-content:space-between}
+  /* Phones: switcher, office and source on one row. Coverage and check time stay in the Sources popover. */
+  .el-command{gap:6px;padding:6px 8px 6px 12px}
+  .el-command-end{gap:6px}
+  .elections-body .el-hero-controls .el-seg button{min-block-size:38px;padding:0 7px}
+  .el-strip{gap:2px;padding:2px 2px 2px 8px;min-block-size:38px}
+  :is(.el-strip-prefix,.el-strip-meta > span:not(:has(em)),.el-events small){display:none}
+  /* One box for the source: the ⓘ button sits inside the strip without a second border. */
+  .elections-body .el-source-btn{min-inline-size:34px;padding:0 8px;border-color:transparent;background:transparent}
+  /* The switcher fades at its right edge, so a cut-off election reads as "more this way". */
+  .el-events ul{mask-image:linear-gradient(90deg,#000 calc(100% - 22px),transparent)}
+  .el-source-word{position:absolute;inline-size:1px;block-size:1px;margin:-1px;overflow:clip;clip:rect(0,0,0,0);white-space:nowrap}
   .elections-body .el-source-btn{min-block-size:38px}
 
   .el-rail{display:none}
@@ -609,6 +656,10 @@ a.el-btn:not(.el-btn-o){color:var(--el-bg)}
   .el-next-visual .el-mini-chamber{max-inline-size:120px;max-block-size:80px}
   .el-card,.el-card-wide{grid-column:1}
   .el-card a{padding:16px}
+  /* A house's count on a phone: the chamber across the card, the seats by party in one row beneath. */
+  .el-hub-office{grid-template-columns:minmax(0,1fr);gap:10px}
+  .el-hub-office .el-mini-chamber{inline-size:min(100%,260px);max-block-size:170px;margin-inline:auto}
+  .el-hub-parties li{white-space:nowrap}
 
   .el-panel{padding:14px}
   .elections-body .el-pip-swap,.el-chamber-tools{display:none}
@@ -636,10 +687,8 @@ a.el-btn:not(.el-btn-o){color:var(--el-bg)}
   .el-explore-body.is-open{display:block}
   .el-tile-map{--tile:26px;max-block-size:none}
   .el-tile-map.is-compact{--tile:20px}
-  .el-table-scroll{max-block-size:none}
-  .el-opt{display:none}
-  .el-col-status,.el-status{white-space:normal}
-  .elections-body .el-seat-link{max-inline-size:none;min-block-size:44px;white-space:normal;text-align:left}
+  .el-table-scroll{max-block-size:min(560px,70dvh)}
+  .elections-body .el-seat-link{max-inline-size:9.5em;min-block-size:44px;white-space:normal;text-align:left}
 
   .el-drawer{
     position:fixed;inset:auto 0 0;inline-size:auto;min-inline-size:0;max-block-size:58dvh;
@@ -683,8 +732,15 @@ a.el-btn:not(.el-btn-o){color:var(--el-bg)}
 .el-v2 svg{display:block;inline-size:100%;block-size:auto;overflow:visible}
 .el-v2 svg text{font-family:var(--el-mono)}
 .el-v2 svg text:not([fill]){fill:var(--el-muted)}
-.el-v2 :is(.el-v2-flow,.el-v2-dumb) text:not([fill]){fill:var(--el-ink);font-family:var(--el-sans)}
+.el-v2 .el-v2-dumb text:not([fill]){fill:var(--el-ink);font-family:var(--el-sans)}
 .el-v2 .el-v2-hemi-n{fill:var(--el-ink);font-family:var(--el-sans);font-weight:800}
+.el-v2 svg.el-v2-hemi{display:block;inline-size:100%;max-block-size:520px;margin-inline:auto}
+/* While the count fills in by itself (electionsVisual.js maybeIntro): colours ease, letters wait for the end. */
+.el-v2.is-intro :is(.el-v2-hemi circle,.el-v2-atlas [data-seat],.el-v2-equal [data-seat]){transition:fill 380ms ease-out}
+.el-v2.is-intro .el-v2-hemi .el-v2-mark :is(text,circle + circle){opacity:0}
+.el-v2-room rect{fill:none;stroke:var(--el-rule-strong);stroke-width:1.5}
+.el-v2-room text,.el-v2-hemi-side{fill:var(--el-muted);font-family:var(--el-mono)}
+.el-v2-hemi-side{font-weight:700}
 .el-v2-hemi-panel .el-tally-context{margin-block-end:12px}
 
 .el-v2-chips{display:flex;flex-wrap:wrap;align-items:center;gap:6px 18px;margin-block-start:10px}
@@ -704,8 +760,25 @@ a.el-btn:not(.el-btn-o){color:var(--el-bg)}
 .el-v2-area select{min-block-size:42px;max-inline-size:220px;padding:0 10px;border-radius:4px;background:var(--el-card);border:1px solid var(--el-rule-strong);color:var(--el-ink);font:13.5px/1.2 var(--el-sans)}
 .el-v2-maps{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:12px;align-items:center}
 .el-v2-atlas{overflow:hidden}
-.el-v2 svg.el-v2-atlas{overflow:hidden}
+.el-v2 svg:is(.el-v2-atlas,.el-v2-arrows){overflow:hidden}
 .el-v2-credit{margin-block-start:8px;font:11px/1.4 var(--el-mono);color:var(--el-muted)}
+.el-v2-flows{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 22px;margin-block-end:12px}
+.el-v2-flows li{display:inline-flex;align-items:baseline;gap:6px;font-size:14px;font-weight:600}
+.el-v2-flows i{align-self:center;inline-size:10px;block-size:10px;border-radius:50%}
+.el-v2-flows b{font:800 22px/1 var(--el-sans);font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.el-v2-flows-arrow{font-size:17px;font-weight:800}
+.el-v2-flows li[data-flow="held"]{color:var(--el-muted)}
+.el-v2-arrow-maps{align-items:start}
+.el-v2-arrows .el-v2-mark{stroke:var(--el-card);stroke-width:.7;vector-effect:non-scaling-stroke}
+.el-v2-arrow{cursor:pointer}
+.el-v2-arrow-halo{fill:none;stroke:var(--el-card);stroke-width:5;stroke-linecap:round}
+.el-v2-arrow.is-linked .el-v2-arrow-halo{stroke:var(--el-ink);stroke-width:6.5}
+.el-v2-arrow.is-dim{opacity:.25}
+.el-v2-arrow-frame{fill:none;stroke:var(--el-ink);stroke-width:1;stroke-dasharray:3 2}
+.el-v2-arrow-scale{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin-block-start:8px;font:11px/1.4 var(--el-mono);color:var(--el-muted)}
+.el-v2-arrow-keys{display:inline-flex;gap:14px;color:var(--el-ink)}
+.el-v2-arrow-keys span{display:inline-flex;align-items:center;gap:5px}
+.el-v2 svg.el-v2-arrow-key{display:inline-block;inline-size:auto}
 
 .el-v2-mark{cursor:pointer}
 .el-v2-atlas .el-v2-mark{stroke:var(--el-card);stroke-width:.8;vector-effect:non-scaling-stroke}
@@ -733,6 +806,10 @@ a.el-btn:not(.el-btn-o){color:var(--el-bg)}
 .el-v2-pv-bars i:first-child{block-size:4px;background:var(--el-unknown)}
 .el-v2-pv em{font-style:normal;font-family:var(--el-mono);font-variant-numeric:tabular-nums}
 .el-v2-card .el-kv{margin-block-start:14px}
+.el-v2-region-seats{display:flex;gap:2px;block-size:26px;margin-block:8px 4px}
+.el-v2-region-seats span{display:flex;align-items:center;min-inline-size:0;padding-inline:7px;border-radius:3px;background:var(--el-cell-fill);color:var(--el-cell-ink);font:700 12px/1 var(--el-mono);white-space:nowrap;overflow:hidden}
+.el-v2-region-seats .is-open{background:var(--el-unknown);color:var(--el-ink)}
+.el-v2-order-note{max-inline-size:72ch}
 .el-v2-card .el-drawer-flag{margin-block-start:12px}
 
 .el-v2-table{margin-block-start:10px}
@@ -757,30 +834,23 @@ a.el-btn:not(.el-btn-o){color:var(--el-bg)}
   .el-v2-head,.el-v2-atlas-row,.el-v2-compare{grid-template-columns:minmax(0,1fr)}
   .el-v2-card{display:none}
   .el-v2-head{order:1}
+  .el-v2-arrows-row{order:1}
   .el-v2-shades{order:2}
   .el-v2-atlas-row{order:3}
   .el-v2-strip-row{order:4}
+  .el-v2-regions{order:4}
   .el-v2-votes{order:5}
   .el-v2-compare{order:6}
   .el-v2-replay-row{order:7}
 }
 @media (max-width:560px){
   .el-v2-maps{grid-template-columns:minmax(0,1fr)}
+  /* The party counts under the seat chart: two even columns across the card, counts aligned right. */
+  .el-v2-chips{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 18px}
+  .el-v2-chips b{margin-inline-start:auto}
   .el-v2-ramp{margin-inline-start:0}
   .elections-body .el-v2-shade-seg button{padding:0 10px}
 }
 @media (prefers-reduced-motion:reduce){
   .el-v2-mark{transition:none}
-}
-/* layout=v2: the console header holds the shape it has once results arrive, so their arrival does not
-   push the charts down. body[data-layout] is set only for layout=v2 (holdVisualHeader in elections.js). */
-@media (min-width:641px){
-  body[data-view="console"][data-layout="v2"] .el-command-end{flex-basis:100%;justify-content:flex-end}
-}
-@media (min-width:641px) and (max-width:1023px){
-  body[data-view="console"][data-layout="v2"] .el-command-end{flex-direction:column;align-items:flex-end}
-}
-@media (max-width:640px){
-  /* Two lines of meta under the flag: what "Coverage, Checked, time, Sources" needs on a phone. */
-  body[data-view="console"][data-layout="v2"] .el-strip-meta{flex-basis:100%;min-block-size:58px}
 }

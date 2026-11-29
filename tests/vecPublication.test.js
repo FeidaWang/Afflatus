@@ -140,7 +140,9 @@ it('separates test identity, election-day collection, and explicitly enabled pub
   refusePointer = false;
   await expect(publishVecLatest(store, { env, fetchImpl })).resolves.toBe('published');
   await expect(publishVecLatest(store, { env, fetchImpl })).resolves.toBe('unchanged');
-  expect(uploaded).toHaveLength(3); // snapshot, pointer, timeline
+  // snapshot, pointer, then the Assembly and Council timelines
+  expect(uploaded).toEqual(expect.arrayContaining(['/afflatus-elections/vic-2026/timeline.json', '/afflatus-elections/vic-2026/timeline-council.json']));
+  expect(uploaded).toHaveLength(4);
 
   const res = { status: vi.fn().mockReturnThis(), json: vi.fn(), setHeader: vi.fn() };
   const request = (file) => handler({ method: 'GET', query: { event: 'vic-2026', file } }, res);

@@ -15,7 +15,7 @@ export function seatLabel(row, parties, lang) {
   const party = row.party && row.status !== 'none' && row.status !== 'unavailable' ? partyOf(parties, row.party) : null;
   if (!party) return `${name} · ${pick(lang, 'no leader', '未领先')}`;
   const status = row.status === 'called' || row.status === 'final' ? pick(lang, 'declared', '已宣布')
-    : row.projected ? 'Projected by RSI AI' : pick(lang, 'ahead', '领先');
+    : row.projected ? 'Projected by RSI AI' : row.byRegion ? pick(lang, 'first-preference leader', '第一优先票领先') : pick(lang, 'ahead', '领先');
   const share = row.leadPct === null || row.leadPct === undefined ? [] : [`${row.leadPct.toFixed(1)}%`];
   return [name, pick(lang, party.en, party.zh), status, ...share].join(' · ');
 }

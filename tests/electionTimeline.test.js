@@ -10,7 +10,7 @@ import { seatStates } from '../src/lib/electionResults.js';
 import { PARTIES } from '../src/lib/electionRules.js';
 import { collectOnce, directoryTransport } from '../scripts/elections/collector.mjs';
 import { publishVecLatest } from '../scripts/elections/publish.mjs';
-import { timelineDocument, timelineEntry, validTimeline } from '../scripts/elections/timeline.mjs';
+import { timelineDocument, timelineEntry, timelineFile, validTimeline } from '../scripts/elections/timeline.mjs';
 import { publicFile, validPublicDocument } from '../scripts/elections/vec-public-store.mjs';
 import { contestXml, feedXml, zipOf } from './helpers/electionFixtures.js';
 
@@ -47,6 +47,47 @@ describe('timelineEntry', () => {
     seats.forEach((s, i) => expect(e.lead[i]).toBe(states[s.seatId]?.party ? PARTIES.au.findIndex((p) => p.id === states[s.seatId].party) : -1));
     expect(e.seats.none).toBe(20);
     expect(e.seats.labor + e.seats.coalition + e.seats.greens + e.seats.onenation + e.seats.teal).toBe(68);
+  });
+});
+
+describe('Council timeline', () => {
+  const councilSeats = seatCatalogue('vic-2026', 'council');
+  const group = (id, name, votes) => ({ candidateId: id, name, party: null, partyId: null, votes });
+  const region = (id, candidates) => ({
+    ...race({ seatId: `${id}-1` }, 0), raceId: `vic-2026/council/${id}`, office: 'council', seatIds: [1, 2, 3, 4, 5].map((n) => `${id}-${n}`), positions: 5,
+    candidates, twoCandidate: null, leaderBasis: null, counting: { method: 'stv', status: 'counting', round: null },
+  });
+  const councilSnapshot = {
+    ...snapshot,
+    races: [
+      region('northern-victoria', [group('vec-group-1', 'One Nation Victoria', 520), group('vec-group-2', 'Liberal / The Nationals', 400)]),
+      region('northern-metropolitan', [group('vec-group-3', 'The Greens', 300), group('vec-group-4', 'Australian Labor Party', 200)]),
+    ],
+  };
+  it('每个快照记下 8 个大区的第一优先票领先方', () => {
+    const e = timelineEntry(councilSnapshot, 'council', councilSeats);
+    expect(e.lead).toHaveLength(8);
+    const index = (id) => PARTIES.au.findIndex((party) => party.id === id);
+    const regions = [...new Set(councilSeats.map((seat) => seat.area))];
+    expect(e.lead[regions.indexOf('northern-victoria')]).toBe(index('onenation'));
+    expect(e.lead[regions.indexOf('northern-metropolitan')]).toBe(index('greens'));
+    expect(e.seats).toMatchObject({ onenation: 1, greens: 1, none: 6 });
+    expect(e.formal).toBe(2000);
+    const doc = timelineDocument([e], 'council');
+    expect(doc.office).toBe('council');
+    expect(validTimeline(doc, 'council')).toBe(true);
+    // An Assembly file is not a Council file, and the other way round.
+    expect(validTimeline(doc)).toBe(false);
+    expect(validTimeline(timelineDocument([entry('2026-11-28T09:00:00.000Z')]), 'council')).toBe(false);
+  });
+  it('is a public file of its own, timeline-council.json', () => {
+    expect(timelineFile('council')).toBe('timeline-council.json');
+    expect(timelineFile('assembly')).toBe('timeline.json');
+    expect(timelineFile('senate')).toBe(null);
+    const doc = timelineDocument([timelineEntry(councilSnapshot, 'council', councilSeats)], 'council');
+    expect(publicFile('timeline-council.json')).toBe(true);
+    expect(validPublicDocument('timeline-council.json', doc)).toBe(true);
+    expect(validPublicDocument('timeline.json', doc)).toBe(false);
   });
 });
 

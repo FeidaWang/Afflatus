@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>席位去向 · A</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;700&display=swap">
+<link rel="stylesheet" href="shared.css">
+<style>
+.mx{display:grid;grid-template-columns:auto repeat(var(--cols),minmax(0,1fr)) auto;gap:4px;align-items:stretch}
+.mx .h{font-family:var(--mono);font-size:10.5px;color:var(--muted);align-self:end;padding-bottom:2px}
+.mx .ch{display:flex;flex-direction:column;gap:2px;align-self:end;font-size:12.5px;padding:0 2px 2px;min-width:0}
+.mx .rh{display:flex;align-items:flex-start;padding-top:6px;padding-right:4px;font-size:12.5px}
+.mx .tot{font-family:var(--mono);font-size:12px;font-weight:700;text-align:right;padding:6px 0 0 4px;font-variant-numeric:tabular-nums}
+.mx .ft{font-family:var(--mono);font-size:12px;font-weight:700;padding:2px 4px;font-variant-numeric:tabular-nums}
+.cell{border:1px solid var(--rule-soft);border-radius:4px;padding:5px 5px 6px;min-height:40px;min-width:0}
+.cell.diag{background:#EEEBE4;border-color:#E2DFD7}
+.cell b{display:block;font-size:15px;font-weight:800;line-height:1.1;margin-bottom:4px;font-variant-numeric:tabular-nums}
+.cell.zero b{color:var(--rule);font-weight:600}
+.dots{display:flex;flex-wrap:wrap;gap:3px}
+.dots button{inline-size:11px;block-size:11px;border-radius:50%;border:0;padding:0;background:var(--c)}
+.diag .dots button{background:color-mix(in srgb,var(--c) 55%,#FAF8F4)}
+.mx .ch .tag{white-space:normal;align-items:flex-start;line-height:1.2}.mx .ch .tag i{margin-top:3px}
+.corner{line-height:1.25}
+@media(max-width:480px){.dots{gap:3px}.dots button{inline-size:10px;block-size:10px}.cell{padding:4px 4px 5px}.mx{gap:3px}.mx .rh{font-size:12px}.mx .ch{font-size:12px}}
+.dots button[aria-pressed=true]{outline:2px solid var(--ink);outline-offset:1.5px}
+.sum{display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:10px;font-size:13px}
+.sum b{font-size:16px;font-weight:800;font-variant-numeric:tabular-nums}
+.sum span.k{font-family:var(--mono);font-size:10.5px;color:var(--muted)}
+</style>
+</head>
+<body>
+<main class="wrap"><div class="grid">
+  <div id="placeholder" aria-hidden="true"></div>
+  <section class="panel">
+    <div class="cap"><h2 id="title"></h2><span id="sub"></span><span id="lang"></span></div>
+    <div id="chart"></div>
+    <div id="readout" aria-live="polite"></div>
+    <p id="foot"></p>
+  </section>
+</div></main>
+<script src="data.js"></script>
+<script src="shared.js"></script>
+<script>
+chrome(T('Where the seats went', '席位去向'), T('A · seat-change matrix · 88 seats', 'A · 换手点阵 · 88 席'));
+const present = k => ORDER.filter(id => S.some(s => s[k] === id));
+const rows = present('prior'), cols = ORDER.filter(id => rows.includes(id) || S.some(s => s.party === id));
+const cell = (r, c) => S.filter(s => s.prior === r && s.party === c).sort(byName);
+let h = `<div class="mx" style="--cols:${cols.length}"><div class="h corner">2022 ↓<br>2026 →</div>`;
+h += cols.map(c => `<div class="ch">${tag(c)}</div>`).join('') + `<div class="h" style="text-align:right">2022</div>`;
+for (const r of rows) {
+  h += `<div class="rh">${tag(r)}</div>`;
+  for (const c of cols) {
+    const seats = cell(r, c);
+    h += `<div class="cell${r === c ? ' diag' : ''}${seats.length ? '' : ' zero'}"><b>${seats.length || '0'}</b><div class="dots">${seats.map(s => `<button data-seat="${s.id}" aria-pressed="false" style="--c:${col(c)}" aria-label="${esc(s.n)}: 2022 ${pn(r)} → 2026 ${pn(c)}" title="${esc(s.n)}"></button>`).join('')}</div></div>`;
+  }
+  h += `<div class="tot">${S.filter(s => s.prior === r).length}</div>`;
+}
+h += `<div class="h">2026</div>` + cols.map(c => `<div class="ft">${S.filter(s => s.party === c).length}</div>`).join('') + '<div></div></div>';
+const held = S.length - changed.length;
+h += `<div class="sum"><span><b>${changed.length}</b> ${T('seats changed hands', '席换手')}</span><span><b>${held}</b> ${T('held (shaded diagonal)', '席守住（灰底对角线）')}</span><span class="k">${T('One dot = one district; colour = 2026 leader', '一点 = 一个选区；颜色 = 2026 领先方')}</span></div>`;
+document.getElementById('chart').innerHTML = h;
+readout(null);
+</script>
+</body>
+</html>

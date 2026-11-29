@@ -3,7 +3,7 @@ import { PARTIES } from '../src/lib/electionRules.js';
 import { seatCatalogue } from '../src/lib/electionCatalogue.js';
 import { seatStates } from '../src/lib/electionResults.js';
 import { VIC_2022_WINNERS } from '../src/config/vicPriorWinners.generated.js';
-import { shadeFill, visualEnabled, visualRows, visualTally } from '../src/lib/electionVisual.js';
+import { regionRows, regionSeatRows, shadeFill, visualEnabled, visualRows, visualTally } from '../src/lib/electionVisual.js';
 import { visualPossible } from '../src/lib/electionState.js';
 
 const candidate = (id, party, votes) => ({ candidateId: id, name: id, party, partyId: party, votes });
@@ -110,13 +110,15 @@ describe('visualEnabled', () => {
   it('开关三个条件缺一不可', () => {
     expect(visualEnabled({ layout: 'v2', event: 'vic-2026', office: 'assembly' }, withComparison)).toBe(true);
     expect(visualEnabled({ layout: null, event: 'vic-2026', office: 'assembly' }, withComparison)).toBe(false);
-    expect(visualEnabled({ layout: 'v2', event: 'vic-2026', office: 'council' }, withComparison)).toBe(false);
+    expect(visualEnabled({ layout: 'v2', event: 'vic-2026', office: 'council' }, withComparison)).toBe(true);
     expect(visualEnabled({ layout: 'v2', event: 'vic-2026', office: 'assembly' }, { ...withComparison, comparison: null })).toBe(false);
+    expect(visualEnabled({ layout: 'v2', event: 'vic-2026', office: 'council' }, { ...withComparison, comparison: { ...comparison, offices: { assembly: {} } } })).toBe(false);
   });
-  it('只有单席选区的议院才可能用新版面（不看快照）', () => {
+  it('只有单席选区的议院和维州立法院才可能用新版面（不看快照）', () => {
     expect(visualPossible({ layout: 'v2', event: 'vic-2026', office: 'assembly' })).toBe(true);
     expect(visualPossible({ layout: null, event: 'vic-2026', office: 'assembly' })).toBe(false);
-    expect(visualPossible({ layout: 'v2', event: 'vic-2026', office: 'council' })).toBe(false);
+    expect(visualPossible({ layout: 'v2', event: 'vic-2026', office: 'council' })).toBe(true);
+    expect(visualPossible({ layout: 'classic', event: 'vic-2026', office: 'council' })).toBe(false);
     expect(visualPossible({ layout: 'v2', event: 'us-2026', office: 'senate' })).toBe(false);
     expect(visualPossible({ layout: 'v2', event: 'nsw-2027', office: 'council' })).toBe(false);
   });
@@ -133,5 +135,48 @@ describe('VIC_2022_WINNERS', () => {
     expect(Object.keys(VIC_2022_WINNERS)).toHaveLength(88);
     expect(Object.keys(VIC_2022_WINNERS).sort()).toEqual(seatCatalogue('vic-2026', 'assembly').map(({ seatId }) => seatId).sort());
     expect(Object.values(VIC_2022_WINNERS).every((party) => typeof party === 'string')).toBe(true);
+  });
+});
+
+describe('regionRows', () => {
+  const councilSeats = seatCatalogue('vic-2026', 'council');
+  const group = (id, name, votes) => ({ candidateId: id, name, party: null, partyId: null, votes });
+  const region = (id, candidates, projection) => race({
+    raceId: `vic-2026/council/${id}`, office: 'council', seatIds: [1, 2, 3, 4, 5].map((n) => `${id}-${n}`), positions: 5,
+    candidates, twoCandidate: null, leaderBasis: null, counting: { method: 'stv', status: 'counting', round: null }, ...(projection ? { projection } : {}),
+  });
+  const council = {
+    eventId: 'vic-2026', mode: 'live',
+    races: [
+      region('northern-victoria', [group('vec-group-1', 'One Nation Victoria', 520), group('vec-group-2', 'Liberal / The Nationals', 400)],
+        { version: 'v', status: 'projected', seats: [{ candidateId: 'vec-group-1', count: 2 }, { candidateId: 'vec-group-2', count: 1 }], decidedAt: '2026-11-28T10:00:00.000Z' }),
+      region('eastern-victoria', [group('vec-group-3', 'Liberal / The Nationals', 30), group('vec-group-4', 'Australian Labor Party', 30)]),
+    ],
+    comparison: { offices: { council: {} }, races: { 'vic-2026/council/northern-victoria': { primary: [primaryRow('onenation', 3.6, 31.1), primaryRow('labor', 26.5, 12)] } } },
+  };
+  const rows = regionRows(councilSeats, council);
+
+  it('一个大区一行，以该区第一席为键，按第一优先票领先者着色', () => {
+    expect(rows).toHaveLength(8);
+    const north = rows.find((row) => row.areaId === 'northern-victoria');
+    expect(north).toMatchObject({ seatId: 'northern-victoria-1', feature: 'northern-victoria', status: 'leading', party: 'onenation', positions: 5, byRegion: true });
+    expect(north.primary.onenation).toBe(31.1);
+    expect(north.laborDelta).toBeCloseTo(-14.5);
+    expect(shadeFill(north, 'result', PARTIES.au)).toEqual({ fill: '#F36C21', ring: false });
+    // A tie has no leader; a region without a race has none either.
+    expect(rows.find((row) => row.areaId === 'eastern-victoria')).toMatchObject({ status: 'none', party: null });
+    expect(rows.find((row) => row.areaId === 'western-victoria')).toMatchObject({ status: 'none', party: null });
+  });
+
+  it('议席只按 RSI AI 推算上色，其余席位待定', () => {
+    expect(rows.find((row) => row.areaId === 'northern-victoria').projectedSeats).toEqual([
+      { party: 'onenation', name: 'One Nation Victoria', count: 2 }, { party: 'coalition', name: 'Liberal / The Nationals', count: 1 },
+    ]);
+    const seated = regionSeatRows(rows);
+    expect(seated).toHaveLength(40);
+    const north = seated.filter((row) => row.seatId === 'northern-victoria-1');
+    expect(north.map((row) => row.party)).toEqual(['onenation', 'onenation', 'coalition', null, null]);
+    expect(north.slice(0, 3).every((row) => row.projected)).toBe(true);
+    expect(visualTally(seated)).toEqual({ onenation: 2, coalition: 1, none: 37 });
   });
 });

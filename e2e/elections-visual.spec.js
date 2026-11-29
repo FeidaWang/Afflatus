@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
-import { serveVicFeed, vicFeedFixture } from './helpers/vicFeed.js';
+import { contrastRatio } from '../src/lib/electionRules.js';
+import { VIC_CHECKED, serveVicFeed, vicFeedFixture } from './helpers/vicFeed.js';
 
 const V2 = '/en/elections.html?event=vic-2026&office=assembly&layout=v2';
 
@@ -52,30 +53,24 @@ test('RSI AI projections show in every chart, apart from declarations, and on th
   await expect(page.locator('#el-v2')).toContainText('Projected by RSI AI · ');
 });
 
-test('switching to the Council returns to the current layout and keeps layout in the URL', async ({ page }) => {
+test('switching to the Council keeps the chart layout, drawn region by region', async ({ page }) => {
   await serveVicFeed(page, { stage: 'counting', timeline });
   await page.goto(V2);
   await expect(page.locator('#el-v2')).toBeVisible();
   await page.getByRole('button', { name: 'Council' }).click();
-  await expect(page.locator('#el-v2')).toHaveCount(0);
-  await expect(page.locator('#el-tally')).toBeVisible();
+  await expect(page.locator('#el-v2.is-region')).toBeVisible();
+  await expect(page.locator('#el-tally')).toHaveCount(0);
   expect(page.url()).not.toContain('layout=');
-  // The chart layout's listeners left with it.
-  const silenced = await page.evaluate(() => {
-    const event = new ErrorEvent('error', { message: 'ResizeObserver loop completed with undelivered notifications.', cancelable: true });
-    window.dispatchEvent(event);
-    return event.defaultPrevented;
-  });
-  expect(silenced).toBe(false);
+  // The Assembly's charts left with it.
+  await expect(page.locator('.el-v2-flow, .el-v2-equal, .el-v2-scatter, .el-v2-strip')).toHaveCount(0);
 });
 
-test('Council with layout=v2 neither holds the header nor downloads the chart code', async ({ page }) => {
+test('Council with layout=classic keeps the earlier layout and does not download the chart code', async ({ page }) => {
   const chunks = [];
   page.on('request', (request) => request.url().includes('electionsVisual') && chunks.push(request.url()));
   await serveVicFeed(page, { stage: 'counting', timeline });
-  await page.goto('/en/elections.html?event=vic-2026&office=council&layout=v2');
-  await expect(page.locator('#el-hero-controls')).not.toBeEmpty();
-  await expect(page.locator('body')).not.toHaveAttribute('data-layout');
+  await page.goto('/en/elections.html?event=vic-2026&office=council&layout=classic');
+  await expect(page.locator('#el-tally')).toBeVisible();
   await page.waitForLoadState('networkidle');
   expect(chunks).toEqual([]);
 });
@@ -199,7 +194,7 @@ test('only the ResizeObserver loop report is silenced; other page errors still s
   await expect.poll(() => errors).toEqual(['a real failure']);
 });
 
-test('results arriving do not push the visual layout down; the old layout has no hold', async ({ page }) => {
+test('results arriving do not push the visual layout down', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await serveVicFeed(page, { stage: 'counting', timeline });
   let release;
@@ -207,15 +202,11 @@ test('results arriving do not push the visual layout down; the old layout has no
   await page.route('**/elections-feed/vic-2026/latest.json', async (route) => { await gate; await route.fallback(); });
   await page.goto(V2);
   await expect(page.locator('#el-hero-controls')).not.toBeEmpty();
-  await expect(page.locator('body')).toHaveAttribute('data-layout', 'v2');
   const top = () => page.locator('#el-view').evaluate((element) => Math.round(element.getBoundingClientRect().top));
   const before = await top();
   release();
   await expect(page.locator('#el-v2')).toBeVisible();
   expect(await top()).toBe(before);
-  await page.goto('/en/elections.html?event=vic-2026&office=assembly&layout=classic');
-  await expect(page.locator('#el-tally')).toBeVisible();
-  await expect(page.locator('body')).not.toHaveAttribute('data-layout');
 });
 
 test('a declared seat is drawn with its ring and marker', async ({ page }) => {
@@ -327,4 +318,390 @@ test('the calendar page does not download D3', async ({ page }) => {
   const visual = await scriptsOf(V2);
   await expect(page.locator('#el-v2')).toBeVisible();
   expect(visual.some((text) => text.includes('alphaDecay'))).toBe(true);
+});
+
+/* ---------- Roadmap R1: one header row, no pause, a named source ---------- */
+
+const headerCentres = (page) => page.locator('.el-command').evaluate((bar) => [...bar.querySelectorAll('.el-events ul, .el-seg, .el-strip')]
+  .map((element) => element.getBoundingClientRect()).map((box) => box.top + box.height / 2));
+
+test('every election page keeps its header on one row at 1512 and 390 px, in both languages', async ({ page }) => {
+  await serveVicFeed(page, { stage: 'counting', timeline });
+  await page.route('https://civicapi.org/**', (route) => route.abort());
+  for (const width of [1512, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const lang of ['en', 'zh']) {
+      for (const query of ['event=us-2026&office=house', 'event=vic-2026&office=assembly', 'event=vic-2026&office=council', 'event=nsw-2027', 'event=au-2028', 'event=us-2028']) {
+        await page.goto(`/${lang}/elections.html?${query}`);
+        await expect(page.locator('.el-events [aria-current="page"]')).toBeVisible();
+        const centres = await headerCentres(page);
+        expect(Math.max(...centres) - Math.min(...centres), `${width} ${lang} ${query} ${centres}`).toBeLessThanOrEqual(2);
+        // The election switcher starts with the way back; the current election is the title, not a second heading.
+        await expect(page.locator('.el-events li').first()).toHaveText(lang === 'en' ? 'All elections' : '全部选举');
+        await expect(page.locator('.el-events-all')).toHaveCount(0);
+        expect((await page.locator('#el-title').boundingBox()).width).toBeLessThanOrEqual(1);
+        // Grouped so that a plain search of the code for the removed labels finds nothing.
+        await expect(page.locator('body')).not.toContainText(/(Pause|Resume) updates|(暂停|恢复)更新|Unofficial (results)|非正式(结果)/);
+      }
+    }
+  }
+});
+
+test('the Victorian strip names VEC as the source and still opens the source notes', async ({ page }) => {
+  await serveVicFeed(page, { stage: 'counting', timeline });
+  await page.goto('/zh/elections.html?event=vic-2026&office=assembly');
+  await expect(page.locator('.el-strip b')).toHaveText('数据来源 · VEC');
+  await expect(page.locator('.el-strip')).toContainText('覆盖 88/88');
+  await expect(page.locator('.el-strip')).toContainText('检查');
+  await page.locator('#el-source-btn').click();
+  await expect(page.locator('#el-sources')).toBeVisible();
+  await page.goto('/en/elections.html?event=vic-2026&office=assembly');
+  await expect(page.locator('.el-strip b')).toHaveText('Source · VEC');
+});
+
+test('the calendar names VEC as the source and uses the official Chinese house names', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(VIC_CHECKED));
+  await serveVicFeed(page, { stage: 'counting', timeline });
+  await page.route('https://civicapi.org/**', (route) => route.abort());
+  await page.goto('/zh/elections.html?view=calendar');
+  await expect(page.locator('.el-strip b')).toHaveText('数据来源 · VEC');
+  await expect(page.locator('#el-hub-count')).toContainText('立法议会 ');
+  await expect(page.getByRole('link', { name: '立法院结果 →' })).toBeVisible();
+  await expect(page.locator('main')).not.toContainText(/下议院|上议院/);
+});
+
+/* ---------- Roadmap R2: the race table ---------- */
+
+const openTable = async (page) => {
+  await page.locator('details.el-v2-table', { has: page.locator('#el-races-table') }).locator('summary').click();
+  await page.locator('[data-expand]').click();
+  await expect(page.locator('.el-table tbody tr')).toHaveCount(88);
+};
+
+test('all 88 Victorian rows show whole names with a gap after every party badge, in both languages', async ({ page }) => {
+  await serveVicFeed(page, { stage: 'counting', timeline });
+  for (const width of [1512, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const lang of ['en', 'zh']) {
+      await page.goto(`/${lang}/elections.html?event=vic-2026&office=assembly`);
+      await openTable(page);
+      const report = await page.locator('.el-table').evaluate((table) => ({
+        cut: [...table.querySelectorAll('th, td')].filter((cell) => cell.scrollWidth > cell.clientWidth + 1).map((cell) => cell.textContent.trim()),
+        gaps: [...table.querySelectorAll('.el-party-badge')].map((badge) => {
+          const range = document.createRange();
+          const text = [...badge.parentElement.childNodes].find((node) => node !== badge && node.textContent.trim());
+          range.selectNodeContents(text);
+          return range.getBoundingClientRect().left - badge.getBoundingClientRect().right;
+        }),
+        numbersRight: [...table.querySelectorAll('td.el-num')].every((cell) => getComputedStyle(cell).textAlign === 'right' && getComputedStyle(cell).fontVariantNumeric.includes('tabular-nums')),
+      }));
+      expect(report.cut, `${width} ${lang}`).toEqual([]);
+      expect(Math.min(...report.gaps), `${width} ${lang}`).toBeGreaterThanOrEqual(6);
+      expect(report.numbersRight).toBe(true);
+    }
+  }
+});
+
+test('a Projected by RSI AI row fills only its status cell, in the party colour, with readable text', async ({ page }) => {
+  await serveVicFeed(page, { stage: 'counting', timeline, projected: ['ashwood'] });
+  await page.goto(V2);
+  await openTable(page);
+  const cells = await page.locator('tr[data-row="ashwood"]').evaluate((row) => [...row.cells].map((cell) => ({
+    projected: cell.classList.contains('is-projected'),
+    background: getComputedStyle(cell).backgroundColor,
+    color: getComputedStyle(cell).color,
+  })));
+  const hex = (rgb) => `#${rgb.match(/\d+/g).slice(0, 3).map((n) => Number(n).toString(16).padStart(2, '0')).join('')}`;
+  const [status] = cells.filter((cell) => cell.projected);
+  expect(status).toBeTruthy();
+  expect(status.background).not.toBe('rgba(0, 0, 0, 0)');
+  expect(contrastRatio(hex(status.background), hex(status.color))).toBeGreaterThanOrEqual(4.5);
+  for (const cell of cells.filter((item) => !item.projected)) expect(cell.background).not.toBe(status.background);
+  await expect(page.locator('tr[data-row="ashwood"] td.is-projected')).toContainText('Projected by RSI AI');
+  await expect(page.locator('td.is-projected')).toHaveCount(1);
+});
+
+test('the table header stays in view, and a desktop column can be dragged wider', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'dragging a column edge needs a mouse');
+  await serveVicFeed(page, { stage: 'counting', timeline });
+  await page.goto(V2);
+  await openTable(page);
+  const scroller = page.locator('.el-table-scroll');
+  await scroller.evaluate((element) => { element.scrollTop = 400; });
+  const [boxTop, headTop] = await scroller.evaluate((element) => [element.getBoundingClientRect().top, element.querySelector('thead th').getBoundingClientRect().top]);
+  expect(Math.abs(headTop - boxTop)).toBeLessThanOrEqual(1);
+  const header = page.locator('.el-table thead th').nth(1);
+  await header.scrollIntoViewIfNeeded();
+  const before = (await header.boundingBox()).width;
+  const grip = await page.locator('.el-table thead th').nth(1).locator('.el-col-grip').boundingBox();
+  await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(grip.x + grip.width / 2 + 60, grip.y + grip.height / 2, { steps: 4 });
+  await page.mouse.up();
+  await expect.poll(async () => (await header.boundingBox()).width - before).toBeCloseTo(60, -1);
+  // Sorting redraws the table; the width stays.
+  await page.locator('[data-sort="status"]').click();
+  await expect.poll(async () => (await page.locator('.el-table thead th').nth(1).boundingBox()).width - before).toBeCloseTo(60, -1);
+});
+
+test('the calendar header is one row too, and the party counts sit in two even columns on a phone', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(VIC_CHECKED));
+  await serveVicFeed(page, { stage: 'counting', timeline });
+  await page.route('https://civicapi.org/**', (route) => route.abort());
+  for (const width of [1512, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/zh/elections.html?view=calendar');
+    await expect(page.locator('.el-strip b')).toHaveText('数据来源 · VEC');
+    const [title, strip] = await Promise.all(['#el-title', '#el-strip'].map(async (selector) => {
+      const box = await page.locator(selector).boundingBox();
+      return box.y + box.height / 2;
+    }));
+    expect(Math.abs(title - strip), `${width}`).toBeLessThanOrEqual(2);
+  }
+  await page.goto(V2);
+  await expect(page.locator('.el-v2-chips li').first()).toBeVisible();
+  const chips = await page.locator('.el-v2-chips li').evaluateAll((items) => items.map((item) => item.getBoundingClientRect()).map((box) => [Math.round(box.x), Math.round(box.width)]));
+  expect(new Set(chips.map(([, w]) => w)).size).toBe(1);
+  expect(new Set(chips.map(([x]) => x)).size).toBe(2);
+});
+
+/* ---------- Roadmap R3, R7 and the merged source ---------- */
+
+test('the count fills in by itself, once, then shows the latest; no play button; reduced motion skips it', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await serveVicFeed(page, { stage: 'counting', timeline });
+  await page.goto(V2);
+  await expect(page.locator('#el-v2.is-intro')).toBeAttached();
+  await expect(page.locator('[data-v2-play]')).toHaveCount(0);
+  await expect(page.locator('#el-v2.is-intro')).toHaveCount(0, { timeout: 12_000 });
+  await expect(page.locator('.el-v2-hemi-n')).toHaveText(String(expectedTop));
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.reload();
+  await mapsDrawn(page);
+  await expect(page.locator('.el-v2-hemi-n')).toHaveText(String(expectedTop));
+  await expect(page.locator('#el-v2.is-intro')).toHaveCount(0);
+});
+
+test('a click during the fill-in lands, and ends it on the latest count', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await serveVicFeed(page, { stage: 'counting', timeline });
+  await page.goto(V2);
+  await expect(page.locator('#el-v2.is-intro')).toBeAttached();
+  await page.locator('.el-v2-hemi [data-seat="brunswick"]').click();
+  await expect(page).toHaveURL(/race=brunswick/);
+  await expect(page.locator('#el-v2.is-intro')).toHaveCount(0);
+  await expect(page.locator('.el-v2-hemi-n')).toHaveText(String(expectedTop));
+});
+
+test('VEC is named once: in the header, not again in the count panel', async ({ page }) => {
+  await serveVicFeed(page, { stage: 'counting', timeline });
+  await page.goto(V2);
+  await expect(page.locator('.el-strip b')).toHaveText('Source · VEC');
+  await expect(page.locator('#el-vic-official')).toHaveCount(0);
+  await page.locator('#el-source-btn').click();
+  await expect(page.locator('#el-sources a', { hasText: 'VEC' }).first()).toBeVisible();
+});
+
+test('the seat chart has the chamber\'s shape: government on the Speaker\'s right, opposition on the left', async ({ page }) => {
+  await serveVicFeed(page, { stage: 'counting', timeline });
+  await page.goto(V2);
+  await expect(page.locator('.el-v2-room')).toContainText('Speaker');
+  const sides = await page.locator('.el-v2-hemi-side').allTextContents();
+  expect(sides[0]).toMatch(/^Government · /);
+  expect(sides[1]).toMatch(/^Opposition · /);
+});
+
+test('a Projected by RSI AI seat card has a status bar in the party colour with readable text', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'the seat card is the desktop panel; phones use the sheet');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await serveVicFeed(page, { stage: 'counting', timeline, projected: ['ashwood'] });
+  await page.goto(`${V2}&race=ashwood`);
+  const bar = page.locator('#el-v2-card .el-status-bar.is-projected');
+  await expect(bar).toContainText('Projected by RSI AI');
+  // The card is redrawn when new data arrives, so the bar is looked up afresh on each read.
+  const hex = (rgb) => `#${(rgb.match(/\d+/g) ?? [0, 0, 0]).slice(0, 3).map((n) => Number(n).toString(16).padStart(2, '0')).join('')}`;
+  await expect.poll(async () => {
+    const [background, color] = await page.evaluate(() => {
+      const node = document.querySelector('#el-v2-card .el-status-bar.is-projected');
+      return node ? [getComputedStyle(node).backgroundColor, getComputedStyle(node).color] : ['', ''];
+    });
+    return contrastRatio(hex(background), hex(color));
+  }).toBeGreaterThanOrEqual(4.5);
+});
+
+/* ---------- The Victorian Council, region by region ---------- */
+
+const COUNCIL = '/en/elections.html?event=vic-2026&office=council';
+const greyRegions = (page) => page.locator('.el-v2-atlas-state [data-seat]').evaluateAll((marks) => marks.filter((mark) => mark.getAttribute('fill') === '#C7C8C4').length);
+const regionMaps = async (page) => {
+  await expect(page.locator('.el-v2-atlas')).toHaveCount(2);
+  await expect(page.locator('.el-v2-atlas-state [data-seat]')).toHaveCount(8);
+};
+
+for (const [lang, url, chair, open, empty] of [
+  ['English', COUNCIL, 'President', 'Not yet allocated', 'Seats not allocated yet'],
+  ['Chinese', COUNCIL.replace('/en/', '/zh/'), '主席', '尚未分配', '席位尚未分配'],
+]) {
+  test(`${lang} Council: horseshoe of 40 grey seats, 8 shaded regions, a region table, no replay button`, async ({ page }) => {
+    await serveVicFeed(page, { stage: 'counting', timeline });
+    await page.goto(url);
+    await expect(page.locator('#el-v2.is-region')).toBeVisible();
+    await expect(page.locator('.el-v2-hemi .el-v2-mark')).toHaveCount(40);
+    await expect(page.locator('.el-v2-room')).toContainText(chair);
+    await expect(page.locator('.el-v2-hemi')).toContainText(empty);
+    await expect(page.locator('.el-v2-chips li[data-party="none"]')).toContainText(open);
+    await expect(page.locator('.el-v2-chips li[data-party="none"] b')).toHaveText('40');
+    await regionMaps(page);
+    // Every region has a leader in the fixture, so none is drawn grey.
+    await expect.poll(() => greyRegions(page)).toBe(0);
+    await expect(page.locator('#el-races-table [data-row]')).toHaveCount(8);
+    await expect(page.locator('[data-replay], #el-replay')).toHaveCount(0);
+    await expect(page.getByText(/Replay election night|回放开票夜/)).toHaveCount(0);
+    // VEC is named in the header only.
+    await expect(page.locator('#el-vic-summary')).not.toContainText('VEC');
+    await expect(page.locator('.el-strip b')).toContainText('VEC');
+  });
+}
+
+test('Council: choosing a region on the map highlights its five seats and shows it on the card', async ({ page }) => {
+  await serveVicFeed(page, { stage: 'counting', timeline });
+  await page.goto(COUNCIL);
+  await regionMaps(page);
+  await page.locator('.el-v2-atlas-state [data-seat="northern-victoria-1"]').click();
+  await expect(page).toHaveURL(/race=northern-victoria-1/);
+  await expect(page.locator('.el-v2-hemi [data-seat="northern-victoria-1"].is-linked')).toHaveCount(5);
+  await expect(page.locator('#el-races-table [data-row="northern-victoria-1"]')).toHaveClass(/is-selected/);
+  if (!(await page.locator('#el-v2-card').isVisible())) return;
+  await expect(page.locator('#el-v2-card h2')).toHaveText('Northern Victoria');
+  await expect(page.locator('#el-v2-card .el-status-bar')).toHaveText('First-preference leader · One Nation');
+});
+
+test('Council: RSI AI projected seats are coloured in the chamber and the region card, with readable text', async ({ page, isMobile }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await serveVicFeed(page, { stage: 'counting', timeline, councilProjected: { 'Northern Victoria': [['One Nation Victoria', 2], ['Liberal / The Nationals', 1]] } });
+  await page.goto(`${COUNCIL}&race=northern-victoria-1`);
+  await expect(page.locator('.el-v2-hemi .el-v2-proj-dot')).toHaveCount(3);
+  await expect(page.locator('.el-v2-chips li[data-party="onenation"] b')).toHaveText('2');
+  await expect(page.locator('.el-v2-chips li[data-party="none"] b')).toHaveText('37');
+  await expect(page.locator('.el-v2-hemi [data-seat="northern-victoria-1"][aria-label*="Projected by RSI AI"]')).toHaveCount(3);
+  test.skip(isMobile, 'the region card is the desktop panel; phones use the sheet');
+  const bands = page.locator('#el-v2-card .el-v2-region-seats span');
+  await expect(bands).toHaveText(['One Nation 2', 'Coalition 1', '2 open']);
+  const hex = (rgb) => `#${(rgb.match(/\d+/g) ?? [0, 0, 0]).slice(0, 3).map((n) => Number(n).toString(16).padStart(2, '0')).join('')}`;
+  for (const at of [0, 1]) {
+    const [background, color] = await bands.nth(at).evaluate((node) => [getComputedStyle(node).backgroundColor, getComputedStyle(node).color]);
+    expect(contrastRatio(hex(background), hex(color))).toBeGreaterThanOrEqual(4.5);
+  }
+});
+
+test('Council: without its count history the regions fill in by update time on arrival, and the page says so', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await serveVicFeed(page, { stage: 'counting', timeline });
+  await page.goto(COUNCIL);
+  await expect(page.locator('#el-v2.is-intro')).toBeAttached();
+  await expect(page.locator('.el-v2-order-note')).toContainText('fill in by the time of their latest update');
+  await expect(page.locator('#el-v2.is-intro')).toHaveCount(0, { timeout: 12_000 });
+  await expect.poll(() => greyRegions(page)).toBe(0);
+});
+
+test('Council: with timeline-council.json the count history is drawn, by region and without a majority line', async ({ page }) => {
+  await serveVicFeed(page, { stage: 'counting', timeline, councilTimeline: 'fixture' });
+  await page.goto(COUNCIL);
+  await expect(page.locator('.el-v2-timeline')).toBeVisible();
+  await expect(page.locator('.el-v2-timeline')).toHaveAttribute('aria-label', /first-preference leader of each of 8 regions/);
+  await expect(page.locator('.el-v2-timeline-majority')).toHaveCount(0);
+  await expect(page.locator('.el-v2-order-note')).toHaveCount(0);
+});
+
+test('Council at 390 px in Chinese: one column, the region table after the chamber, no sideways scroll', async ({ page }) => {
+  await serveVicFeed(page, { stage: 'counting', timeline });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(COUNCIL.replace('/en/', '/zh/'));
+  await regionMaps(page);
+  await expect(page.locator('.el-v2-hemi-panel')).toContainText('40 席 · 8 个大区各 5 席');
+  const [hemi, table] = await Promise.all(['.el-v2-hemi-panel', '.el-v2-regions'].map((selector) => page.locator(selector).evaluate((node) => node.getBoundingClientRect().top)));
+  expect(table).toBeGreaterThan(hemi);
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+});
+
+test('Council has no serious axe violations', async ({ page }) => {
+  await serveVicFeed(page, { stage: 'counting', timeline });
+  await page.goto(COUNCIL);
+  await regionMaps(page);
+  const results = await new AxeBuilder({ page }).include('#el-v2').analyze();
+  expect(results.violations.filter((violation) => ['serious', 'critical'].includes(violation.impact))).toEqual([]);
+});
+
+/* ---------- The data statement ---------- */
+
+test('the calendar and every election page state the data sources and that they are not a political position, in both languages', async ({ page }) => {
+  await serveVicFeed(page, { stage: 'counting', timeline });
+  await page.route('https://civicapi.org/**', (route) => route.abort());
+  const short = {
+    en: /^Sources: the VEC for Victoria \(used with permission for neutral reporting, © Victorian Electoral Commission\) and civicAPI for the US\. .*not endorsed by these organisations\.$/,
+    zh: /^数据来源：维州为 VEC（经许可用于中立播报，© Victorian Electoral Commission），美国为 civicAPI。.*也未获上述机构认可。$/,
+  };
+  for (const lang of ['en', 'zh']) {
+    for (const query of ['', '?event=us-2026&office=house', '?event=vic-2026&office=assembly', '?event=vic-2026&office=council', '?event=nsw-2027', '?event=au-2028', '?event=us-2028']) {
+      await page.goto(`/${lang}/elections.html${query}`);
+      await expect(page.locator('#el-notice'), `${lang} ${query}`).toHaveText(short[lang]);
+    }
+  }
+});
+
+test('the Sources popover gives the full data statement', async ({ page }) => {
+  await serveVicFeed(page, { stage: 'counting', timeline });
+  for (const [lang, texts] of [
+    ['en', ['used with the VEC’s permission for neutral reporting of election results. © Victorian Electoral Commission', 'They are not results or decisions of the VEC', 'not affiliated with or endorsed by the VEC, civicAPI', 'accept no liability']],
+    ['zh', ['本站经 VEC 许可用于中立的选举结果播报。© Victorian Electoral Commission', '不是 VEC 或任何官方机构的结果或判定', '均无关联，也未获其认可', '不对因使用本页信息造成的任何损失负责']],
+  ]) {
+    await page.goto(`/${lang}/elections.html?event=vic-2026&office=assembly`);
+    await page.locator('#el-source-btn').click();
+    await expect(page.locator('#el-sources .el-sources-notice')).toBeVisible();
+    for (const text of texts) await expect(page.locator('#el-sources .el-sources-notice')).toContainText(text);
+    await expect(page.locator('#el-sources .el-sources-notice a[href="https://www.civicapi.org"]')).toHaveText('civicapi.org');
+  }
+});
+
+/* ---------- Where the seats went (roadmap R4, design C) ---------- */
+
+test('where the seats went: exact counts on view, one arrow per changed seat, and an arrow selects its seat', async ({ page }) => {
+  await serveVicFeed(page, { stage: 'counting', timeline });
+  await page.goto(V2);
+  await mapsDrawn(page);
+  await expect(page.locator('.el-v2-flow')).toHaveCount(0);
+  await expect(page.locator('.el-v2-arrows')).toHaveCount(2);
+  const counts = (await page.locator('.el-v2-flows li:not([data-flow="held"]) b').allTextContents()).map(Number);
+  expect(counts.length).toBeGreaterThan(0);
+  expect(counts).toEqual([...counts].sort((a, b) => b - a));
+  const arrows = await page.locator('.el-v2-arrow').count();
+  expect(counts.reduce((sum, n) => sum + n, 0)).toBe(arrows);
+  const held = Number(await page.locator('.el-v2-flows li[data-flow="held"] b').textContent());
+  expect(held + arrows).toBeLessThanOrEqual(88);
+  // Both views draw every district; each changed seat's arrow is drawn in exactly one of them.
+  await expect(page.locator('.el-v2-arrows').first().locator('path.el-v2-mark')).toHaveCount(88);
+  const seat = await page.locator('.el-v2-arrow').first().getAttribute('data-seat');
+  await expect(page.locator(`.el-v2-arrow[data-seat="${seat}"]`)).toHaveCount(1);
+  await page.locator(`.el-v2-arrow[data-seat="${seat}"]`).click({ force: true });
+  await expect(page).toHaveURL(new RegExp(`race=${seat}`));
+  await expect(page.locator(`.el-v2-arrow[data-seat="${seat}"]`)).toHaveClass(/is-linked/);
+});
+
+test('where the seats went in Chinese at 390 px: counts first, maps stacked, no sideways scroll', async ({ page }) => {
+  await serveVicFeed(page, { stage: 'counting', timeline });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(V2.replace('/en/', '/zh/'));
+  await mapsDrawn(page);
+  await expect(page.locator('.el-v2-arrows-row')).toContainText('席位去向');
+  await expect(page.locator('.el-v2-flows li[data-flow="held"]')).toContainText('守住');
+  const [first, second] = await page.locator('.el-v2-arrows').evaluateAll((svgs) => svgs.map((svg) => svg.getBoundingClientRect()));
+  expect(second.top).toBeGreaterThanOrEqual(first.bottom - 1);
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+});
+
+test('Council: a new RSI AI projection is named in the count updates with its seats', async ({ page }) => {
+  await serveVicFeed(page, { stage: 'counting', timeline, councilProjected: { 'Northern Victoria': [['One Nation Victoria', 2], ['Liberal / The Nationals', 1]] } });
+  await page.goto(COUNCIL);
+  await expect(page.locator('#el-change-track li[data-change="projection"]')).toContainText('Northern Victoria');
+  await expect(page.locator('#el-change-track li[data-change="projection"] .el-change-value')).toHaveText('One Nation 2 · Coalition 1');
 });

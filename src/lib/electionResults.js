@@ -330,6 +330,19 @@ export function activeVicProjection(race, pointer = null) {
     raceFreshness(race, pointer) === 'fresh' ? race.projection : null;
 }
 
+/** A Council region's live RSI AI projection ({ seats: [{ candidateId, count }] }), or null. */
+export function activeCouncilProjection(race, pointer = null) {
+  return race?.office === 'council' && race.projection?.status === 'projected' && race.decision?.status === 'uncalled' &&
+    raceFreshness(race, pointer) === 'fresh' ? race.projection : null;
+}
+
+/** A Council region's first-preference leader as a party id (a group stands in for its party), or null. */
+export function regionLeaderParty(race) {
+  if (!race || race.coverage === 'not_covered' || race.coverage === 'source_error') return null;
+  const leader = primaryLeader(race);
+  return leader ? displayPartyId(groupAsCandidate(leader)) : null;
+}
+
 /** seatId -> mark state for chamberSvg and mapSvg. A multi-member contest has no per-seat result, so stays neutral. */
 export function seatStates(snapshot, pointer = null) {
   const states = {};

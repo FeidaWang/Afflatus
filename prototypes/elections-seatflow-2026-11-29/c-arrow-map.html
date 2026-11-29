@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>席位去向 · C</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;700&display=swap">
+<link rel="stylesheet" href="shared.css">
+<style>
+.legend{display:flex;flex-wrap:wrap;gap:4px 16px;margin-bottom:8px;font-size:13px}
+.legend span{display:inline-flex;align-items:baseline;gap:5px}
+.legend b{font-size:16px;font-weight:800;font-variant-numeric:tabular-nums}
+.legend .k{font-family:var(--mono);font-size:10.5px;color:var(--muted)}
+.mapcap{margin:10px 0 2px;font-family:var(--mono);font-size:10.5px;letter-spacing:.04em;color:var(--muted);display:flex;justify-content:space-between;gap:8px}
+svg{display:block;width:100%;height:auto}
+svg text{font-family:var(--mono);font-size:11px;fill:var(--muted)}
+.d{stroke:var(--card);stroke-width:.7px;vector-effect:non-scaling-stroke;cursor:pointer}
+.d:hover{stroke:var(--ink);stroke-width:1px}
+.ov{fill:none;stroke:var(--ink);stroke-opacity:.45;stroke-width:.7px;vector-effect:non-scaling-stroke;pointer-events:none;stroke-linejoin:round}
+.ring{fill:none;stroke:var(--ink);stroke-width:2.2px;vector-effect:non-scaling-stroke;pointer-events:none}
+.arw{cursor:pointer}
+.arw .halo{stroke:var(--card);stroke-width:5px;fill:none;stroke-linecap:round}
+.arw .shaft{stroke-width:2.4px;fill:none;stroke-linecap:round}
+.arw[aria-pressed=true] .halo{stroke:var(--ink);stroke-width:6.5px}
+.arw:focus-visible{outline:none}.arw:focus-visible .halo{stroke:var(--focus)}
+.box{fill:none;stroke:var(--ink);stroke-width:1px;stroke-dasharray:3 2}
+</style>
+</head>
+<body>
+<main class="wrap"><div class="grid">
+  <div id="placeholder" aria-hidden="true"></div>
+  <section class="panel">
+    <div class="cap"><h2 id="title"></h2><span id="sub"></span><span id="lang"></span></div>
+    <div id="chart"></div>
+    <div id="readout" aria-live="polite"></div>
+    <p id="foot"></p>
+  </section>
+</div></main>
+<script src="data.js"></script>
+<script src="shared.js"></script>
+<script>
+chrome(T('Where the seats went', '席位去向'), T('C · arrow map · changed seats', 'C · 箭头地图 · 换手选区'));
+const W = 528, PX_PER_PT = 1.5, ANGLE = -35 * Math.PI / 180;
+const metro = S.filter(s => s.area.includes('metropolitan'));
+const pad = 30, MB = [Math.min(...metro.map(s => s.b[0])) - pad, Math.min(...metro.map(s => s.b[1])) - pad, Math.max(...metro.map(s => s.b[2])) + pad, Math.max(...metro.map(s => s.b[3])) + pad];
+const inInset = s => s.c[0] >= MB[0] && s.c[0] <= MB[2] && s.c[1] >= MB[1] && s.c[1] <= MB[3];
+const VIEW = [MB[0], MB[1], MB[2] + 90, MB[3]]; // room on the right for arrows that leave the box
+const [vx, vy, vw, vh] = D.viewBox, STATE = [vx, vy, vx + vw, vy + vh];
+const fill = s => s.prior === s.party ? '#E3E0D8' : `color-mix(in srgb,${col(s.party)} 28%,#FAF8F4)`;
+const arrow = (x, y, s, focus) => {
+  const L = Math.abs(s.dLab) * PX_PER_PT, ex = x + Math.cos(ANGLE) * L, ey = y + Math.sin(ANGLE) * L, a = 6, w = 0.5;
+  const hx = (t) => [ex + Math.cos(ANGLE + Math.PI + t) * a, ey + Math.sin(ANGLE + Math.PI + t) * a];
+  const [l, r] = [hx(w), hx(-w)];
+  const head = `M${ex},${ey}L${l}L${r}Z`;
+  return `<g class="arw" data-seat="${s.id}" aria-pressed="false" role="button"${focus ? ' tabindex="0"' : ''} aria-label="${esc(s.n)}: ${pn(s.prior)} → ${pn(s.party)}, ${T('Labor primary', '工党第一优先票')} ${pp(s.dLab)}">`
+    + `<path class="halo" d="M${x},${y}L${ex},${ey}"/><path d="${head}" fill="none" stroke="var(--card)" stroke-width="3" stroke-linejoin="round"/>`
+    + `<circle cx="${x}" cy="${y}" r="2.2" fill="${col(s.party)}"/><path class="shaft" stroke="${col(s.party)}" d="M${x},${y}L${ex},${ey}"/><path d="${head}" fill="${col(s.party)}"/></g>`;
+};
+function map(box, keep, focusable, extra = '') {
+  const k = W / (box[2] - box[0]), H = Math.round((box[3] - box[1]) * k);
+  const px = c => [(c[0] - box[0]) * k, (c[1] - box[1]) * k];
+  const paths = S.map(s => `<path class="d" data-seat="${s.id}" d="${s.d}" fill="${fill(s)}"${focusable(s) ? ' tabindex="0" role="button"' : ''} aria-label="${esc(s.n)}"/>`).join('');
+  const arrows = changed.filter(keep).sort((a, b) => b.c[1] - a.c[1]).map(s => arrow(...px(s.c), s, true)).join('');
+  return `<svg viewBox="0 0 ${W} ${H}" data-k="${k}"><g transform="scale(${k}) translate(${-box[0]},${-box[1]})">${paths}<path class="ov" d="${D.overlay}"/><path class="ring" d="" hidden/></g>${extra(px, k)}${arrows}</svg>`;
+}
+const counts = flows.map(f => `<span><b style="color:${col(f.to)};font-size:15px">↗</b>${tag(f.from)}→${tag(f.to)}<b>${f.seats.length}</b></span>`).join('');
+const nInset = changed.filter(inInset).length;
+const insetBox = (px) => { const [x0, y0] = px([MB[0], MB[1]]), [x1, y1] = px([MB[2], MB[3]]); return `<rect class="box" x="${x0}" y="${y0}" width="${x1 - x0}" height="${y1 - y0}"/>`; };
+// Same viewBox width as the maps, so the key shrinks with them on a phone.
+const scale = `<svg viewBox="0 0 ${W} 20">` + [10, 20, 30].map((v, i) => { const x = i * 120, L = v * PX_PER_PT; return `<path d="M${x},9H${x + L - 4}" stroke="var(--ink)" stroke-width="2.4"/><path d="M${x + L},9l-6,-3.5v7z" fill="var(--ink)"/><text x="${x + L + 6}" y="14" style="font-size:14px">${v}${i === 2 ? T(' points', ' 百分点') : ''}</text>`; }).join('') + '</svg>';
+document.getElementById('chart').innerHTML = `<div class="legend">${counts}<span class="k">${T('held', '守住')} ${S.length - changed.length} · ${T('grey', '灰色')}</span></div>`
+  + `<p class="mapcap"><span>${T('Victoria', '维多利亚州')} · ${changed.length - nInset} ${T('arrows', '支箭头')}</span><span>${T('dashed box = Greater Melbourne, below', '虚线框 = 大墨尔本，见下图')}</span></p>`
+  + map(STATE, s => !inInset(s), s => !inInset(s), insetBox)
+  + `<p class="mapcap"><span>${T('Greater Melbourne', '大墨尔本')} · ${nInset} ${T('arrows', '支箭头')}</span></p>`
+  + map(VIEW, inInset, inInset, () => '')
+  + `<p class="mapcap"><span>${T('Arrow length = fall in Labor first-preference share; colour = 2026 leader', '箭头长度 = 工党第一优先票下降幅度；颜色 = 2026 领先方')}</span></p>${scale}`;
+window.onSelect = id => {
+  document.querySelectorAll('svg').forEach(svg => {
+    const ring = svg.querySelector('.ring'); if (!ring) return;
+    ring.hidden = !id; ring.setAttribute('d', id ? byId[id].d : '');
+    const a = id && svg.querySelector(`.arw[data-seat="${id}"]`); if (a) svg.appendChild(a);
+  });
+};
+readout(null);
+</script>
+</body>
+</html>

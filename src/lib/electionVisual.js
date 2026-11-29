@@ -1,12 +1,13 @@
 /* ============================================================
    Per-seat view data and shading for the chart layout. Who leads and whether a
    seat is called come only from seatStates(), and whether RSI AI projects it only
-   from activeVicProjection(); nothing here compares votes to decide that. Party
-   colours come only from PARTIES.
+   from activeVicProjection() (activeCouncilProjection() for a Council region);
+   nothing here compares votes to decide that. Party colours come only from PARTIES.
    ============================================================ */
 import { interpolateRgb } from 'd3-interpolate';
-import { displayPartyId } from './electionRules.js';
-import { activeVicProjection, raceIndex } from './electionResults.js';
+import { firstSeatPerArea } from './electionCatalogue.js';
+import { displayPartyId, groupAsCandidate } from './electionRules.js';
+import { activeCouncilProjection, activeVicProjection, raceFreshness, raceIndex, regionLeaderParty } from './electionResults.js';
 
 export { VIC_2022_WINNERS } from '../config/vicPriorWinners.generated.js';
 export { visualEnabled } from './electionState.js';
@@ -68,6 +69,63 @@ export function visualRows(seats, snapshot, states, priorWinners, pointer = null
   });
 }
 
+/** One row per Council region, keyed by the region's first seat. The region is shaded by its first-preference
+    leader (regionLeaderParty()); `projectedSeats` is the RSI AI projection of how many seats each group wins. */
+export function regionRows(seats, snapshot, pointer = null) {
+  const races = raceIndex(snapshot);
+  const regions = firstSeatPerArea(seats);
+  return regions.map((seat, index) => {
+    const race = races.get(seat.seatId);
+    const primary = byParty(snapshot?.comparison?.races?.[race?.raceId]?.primary);
+    const party = regionLeaderParty(race);
+    const unavailable = race?.coverage === 'not_covered' || race?.coverage === 'source_error';
+    const projection = activeCouncilProjection(race, pointer);
+    const projectedSeats = projection ? projection.seats.map(({ candidateId, count }) => {
+      const group = groupAsCandidate(race.candidates.find((candidate) => candidate.candidateId === candidateId));
+      return { party: displayPartyId(group), name: group.name, count };
+    }) : null;
+    return {
+      seatId: seat.seatId,
+      name: { en: seat.group, zh: seat.group },
+      areaId: seat.area ?? null,
+      feature: seat.feature,
+      index,
+      byRegion: true,
+      positions: seats.filter((item) => item.area === seat.area).length,
+      status: unavailable ? 'unavailable' : party ? 'leading' : 'none',
+      stale: Boolean(race) && raceFreshness(race, pointer) === 'stale',
+      party,
+      projected: null,
+      projectedSeats,
+      leadPct: null,
+      tcp: null,
+      primary: Object.fromEntries(Object.entries(primary).map(([id, row]) => [id, row.currentPct])),
+      prior: { winner: null, primary: Object.fromEntries(Object.entries(primary).map(([id, row]) => [id, row.priorPct])) },
+      laborDelta: primary.labor ? primary.labor.deltaPp : null,
+      changed: false,
+      progress: { reported: race?.progress?.reported ?? 0, total: race?.progress?.total ?? 0 },
+    };
+  });
+}
+
+/** The chamber's seats for regionRows(): a seat is coloured only by an RSI AI projection (VEC does not allocate
+    Council seats while counting); the others stay open. Every seat points at its region. */
+export function regionSeatRows(rows) {
+  return rows.flatMap((row) => {
+    const projected = (row.projectedSeats ?? []).flatMap(({ party, name, count }) => Array.from({ length: count }, () => ({ party, name })));
+    return Array.from({ length: row.positions }, (_, i) => ({
+      seatId: row.seatId,
+      name: { en: `${row.name.en} · seat ${i + 1} of ${row.positions}`, zh: `${row.name.zh} · ${row.positions} 席之 ${i + 1}` },
+      areaId: row.areaId,
+      status: projected[i] ? 'leading' : 'none',
+      stale: row.stale,
+      party: projected[i]?.party ?? null,
+      projected: projected[i] ? { name: projected[i].name } : null,
+      leadPct: null,
+    }));
+  });
+}
+
 const toHex = (rgb) => `#${rgb.match(/\d+/g).slice(0, 3).map((part) => Number(part).toString(16).padStart(2, '0')).join('').toUpperCase()}`;
 const ramp = (color, t) => (t >= 1 ? color : toHex(interpolateRgb(PAPER, color)(t)));
 const colorOf = (parties, id) => parties.find((party) => party.id === id)?.color ?? null;
@@ -86,6 +144,8 @@ export function shadeFill(row, shade, parties) {
   if (row.status === 'called' || row.status === 'final') return { fill: color, ring: true };
   // An RSI AI projection is drawn at full colour like a result, with its own (dashed) outline.
   if (row.projected) return { fill: color, ring: false, projected: true };
+  // A Council region is shaded by its first-preference leader, at full colour: there is no two-candidate share.
+  if (row.byRegion) return { fill: color, ring: false };
   return { fill: ramp(color, 0.42 + 0.58 * clamp(((row.leadPct ?? 50) - 50) / 12)), ring: false };
 }
 

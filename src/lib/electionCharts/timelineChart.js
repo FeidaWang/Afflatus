@@ -1,5 +1,5 @@
 /* ============================================================
-   Count timeline: seats led by each party over time, as a stepped stack.
+   Count timeline: seats (or Council regions) led by each party over time, as a stepped stack.
    Reads the compact timeline file only; "who leads" was decided when the file
    was written, from seatStates(). Time is shown in Melbourne time.
    ============================================================ */
@@ -8,7 +8,6 @@ import { area, curveStepAfter, stack } from 'd3-shape';
 import { NEUTRAL, fitWidth, esc, num, partyOf, pick } from './shared.js';
 
 const M = { l: 34, r: 14, t: 14, b: 30 };
-const TOTAL = 88;
 // Bottom to top. 'other' is a real leader on the page, so it gets its own band above Labor.
 const ORDER = ['coalition', 'onenation', 'teal', 'greens', 'labor', 'other', 'none'];
 const MINUTE = 60000;
@@ -43,7 +42,9 @@ function offsetAt(ms) {
 // Rough label width in px: CJK characters are square, the rest about 0.62 em.
 export const labelWidth = (text, size) => [...text].reduce((sum, ch) => sum + (/[\u2E80-\uFFFF]/.test(ch) ? size : 0.62 * size), 0);
 
-export function timelineSvg(doc, { parties, lang, majority, index, width }) {
+// `total` is how many places each entry counts (88 Assembly seats, or 8 Council regions); `majority` is null when
+// the places are regions, which have no majority line.
+export function timelineSvg(doc, { parties, lang, majority, index, width, total = 88 }) {
   const W = fitWidth(width, 720);
   const H = W < 500 ? 220 : 260;
   const entries = doc.entries;
@@ -51,7 +52,7 @@ export function timelineSvg(doc, { parties, lang, majority, index, width }) {
   const t0 = times[0] ?? 0;
   const t1 = times.length > 1 ? times.at(-1) : t0 + 1;
   const x = scaleLinear([t0, t1], [M.l, W - M.r]);
-  const y = scaleLinear([0, TOTAL], [H - M.b, M.t]);
+  const y = scaleLinear([0, total], [H - M.b, M.t]);
   const colour = (id) => (id === 'none' ? NEUTRAL : partyOf(parties, id)?.color ?? NEUTRAL);
 
   const layers = stack().keys(ORDER).value((entry, key) => entry.seats[key] ?? 0)(entries);
@@ -78,17 +79,20 @@ export function timelineSvg(doc, { parties, lang, majority, index, width }) {
     axis.push(`<line x1="${num(at)}" x2="${num(at)}" y1="${H - M.b}" y2="${H - M.b + 4}" stroke="#7a7a74"/>`
       + (at - half >= 0 && at + half <= W ? `<text x="${num(at)}" y="${H - M.b + 17}" text-anchor="middle" font-size="11">${esc(text)}</text>` : ''));
   }
-  const rows = [0, 22, 44, 66, 88].map((v) => `<text x="${M.l - 6}" y="${num(y(v)) + 4}" text-anchor="end" font-size="11">${v}</text>`).join('');
+  const rows = [0, 1, 2, 3, 4].map((k) => Math.round((total * k) / 4)).map((v) => `<text x="${M.l - 6}" y="${num(y(v)) + 4}" text-anchor="end" font-size="11">${v}</text>`).join('');
 
-  const line = `<line class="el-v2-timeline-majority" x1="${M.l}" x2="${W - M.r}" y1="${num(y(majority))}" y2="${num(y(majority))}" stroke="#1a1a18" stroke-dasharray="4 3"/>`
+  const line = majority === null ? '' : `<line class="el-v2-timeline-majority" x1="${M.l}" x2="${W - M.r}" y1="${num(y(majority))}" y2="${num(y(majority))}" stroke="#1a1a18" stroke-dasharray="4 3"/>`
     + `<text x="${W - M.r - 4}" y="${num(y(majority)) - 5}" text-anchor="end" font-size="12" font-weight="700">${esc(pick(lang, `${majority} for a majority`, `过半需 ${majority} 席`))}</text>`;
   const now = times.length ? Math.min(Math.max(index, 0), times.length - 1) : -1;
   const nowLine = now < 0 ? '' : `<line class="el-v2-timeline-now" x1="${num(x(times[now]))}" x2="${num(x(times[now]))}" y1="${M.t}" y2="${H - M.b}" stroke="#1a1a18" stroke-width="2"/>`;
 
   const when = (ms) => (days ? timelineMoment(ms, lang) : hhmm(ms));
+  const what = majority === null ? pick(lang, `the first-preference leader of each of ${total} regions`, `${total} 个大区各自的第一优先票领先方`)
+    : pick(lang, 'seats led by each party', '各党领先席位数');
+  const goal = majority === null ? '' : pick(lang, `; ${majority} seats make a majority`, `；过半需 ${majority} 席`);
   const label = times.length
-    ? pick(lang, `Count timeline: seats led by each party in ${times.length} snapshots from ${when(t0)} to ${when(times.at(-1))} Melbourne time; ${majority} seats make a majority`,
-      `开票时间轴：${times.length} 个快照，墨尔本时间 ${when(t0)} 到 ${when(times.at(-1))}，各党领先席位数；过半需 ${majority} 席`)
-    : pick(lang, `Count timeline: no snapshots yet; ${majority} seats make a majority`, `开票时间轴：暂无快照；过半需 ${majority} 席`);
+    ? pick(lang, `Count timeline: ${what} in ${times.length} snapshots from ${when(t0)} to ${when(times.at(-1))} Melbourne time${goal}`,
+      `开票时间轴：${times.length} 个快照，墨尔本时间 ${when(t0)} 到 ${when(times.at(-1))}，${what}${goal}`)
+    : pick(lang, `Count timeline: no snapshots yet${goal}`, `开票时间轴：暂无快照${goal}`);
   return `<svg class="el-v2-timeline" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}">${areas}${line}${rows}${axis.join('')}${nowLine}</svg>`;
 }
