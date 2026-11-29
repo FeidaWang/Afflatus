@@ -15,7 +15,7 @@ import { dumbbellSvg, signed } from '../lib/electionCharts/dumbbell.js';
 import { EQUAL_SIZE, equalSeatLayout, equalSeatsSvg } from '../lib/electionCharts/equalSeats.js';
 import { hemicycleSvg } from '../lib/electionCharts/hemicycle.js';
 import { scatterSvg } from '../lib/electionCharts/scatter.js';
-import { seatFlowSvg } from '../lib/electionCharts/seatFlow.js';
+import { changedHands, inBox, seatArrowsSvg, seatFlows } from '../lib/electionCharts/seatArrows.js';
 import { seatStripSvg } from '../lib/electionCharts/seatStrip.js';
 import { NEUTRAL, esc, num } from '../lib/electionCharts/shared.js';
 import { timelineMoment, timelineSvg } from '../lib/electionCharts/timelineChart.js';
@@ -27,7 +27,7 @@ const SHADES = ['result', 'labor', 'onenation'];
 const ORDERED = new Set(['el-v2-hemi', 'el-v2-strip']);
 const STEPS = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] };
 // Charts with text are drawn for the width their slot really has, so the text renders at its named size.
-const MEASURED = ['hemi', 'flow', 'scatter', 'dumb', 'strip', 'replay'];
+const MEASURED = ['hemi', 'arrows', 'scatter', 'dumb', 'strip', 'replay'];
 const RESIZE_STEP = 24;
 // A seat reached by the keyboard is read out through the page's live region after this pause.
 const ANNOUNCE_MS = 300;
@@ -114,6 +114,40 @@ function atlasHtml() {
   const options = { shade: ctx.state.shade, parties: ctx.parties, lang: ctx.lang };
   return `<div class="el-v2-atlas-state">${atlasSvg(ctx.map, ctx.rows, { ...options, box: boxes.state, label: ctx.byRegion ? T(`Map of Victoria, ${ctx.rows.length} regions shaded by ${shade}`, `维多利亚州地图，${ctx.rows.length} 个大区按「${shade}」着色`) : T(`Map of Victoria, ${ctx.rows.length} districts shaded by ${shade}`, `维多利亚州地图，${ctx.rows.length} 个选区按「${shade}」着色`) })}</div>`
     + `<div class="el-v2-atlas-metro">${atlasSvg(ctx.map, ctx.rows, { ...options, box: boxes.metro, label: T(`Map of Greater Melbourne shaded by ${shade}`, `大墨尔本地图，按「${shade}」着色`) })}</div>`;
+}
+
+// Where the seats went: the counts of each change of hands, then the state and Greater Melbourne maps with one
+// arrow per seat that changed hands (seatArrowsSvg). The Melbourne seats' arrows are drawn only in its view.
+function arrowsHtml() {
+  if (ctx.mapFailed) return `<p class="el-geo-gap">${T('The map could not load. Every seat remains in the other charts and the table.', '地图未能加载。全部选区仍在其他图表和表格中。')}</p>`;
+  if (!ctx.map) return `<p class="el-note">${T('Loading the map…', '正在加载地图…')}</p>`;
+  const { boxes } = mapParts();
+  const metro = boxes.metro;
+  // Room on the right of the city for the arrows that leave it.
+  const view = [metro[0], metro[1], metro[2] * 1.12, metro[3]];
+  const width = widths.arrows ?? 900;
+  const stacked = window.matchMedia?.('(max-width:560px)').matches;
+  const [stateWidth, metroWidth] = stacked ? [width, width] : [(width - 12) * 0.6, (width - 12) * 0.4];
+  const { flows, held } = seatFlows(ctx.rows);
+  const inMetro = inBox(metro);
+  const options = { parties: ctx.parties, lang: ctx.lang };
+  const dot = (id) => `<i style="background:${colourOf(id)}"></i>`;
+  const legend = `<ul class="el-v2-flows">${flows.map(({ from, to, seats }) => `<li data-flow="${esc(`${from}>${to}`)}"><span class="el-v2-flows-arrow" style="color:${colourOf(to)}" aria-hidden="true">↗</span>${dot(from)}<span>${partyName(from)}</span><span aria-hidden="true">→</span><span class="el-sr">${T('to', '到')}</span>${dot(to)}<span>${partyName(to)}</span><b>${seats.length}</b></li>`).join('')}<li data-flow="held"><span>${T('Held', '守住')}</span><b>${held}</b></li></ul>`;
+  const states = ctx.map.features.filter((feature) => !inMetro(feature));
+  const changedIn = (features) => {
+    const ids = new Set(features.map((feature) => feature.id));
+    return ctx.rows.filter((row) => ids.has(row.feature ?? row.seatId) && changedHands(row)).length;
+  };
+  const scale = [10, 20, 30].map((points) => {
+    const length = Math.max(8, points * 1.5);
+    return `<span><svg class="el-v2-arrow-key" width="${length + 8}" height="12" viewBox="0 0 ${length + 8} 12" aria-hidden="true"><path d="M1,6H${length - 3}" stroke="currentColor" stroke-width="2.4"/><path d="M${length + 2},6l-6,-3.5v7z" fill="currentColor"/></svg>${points}</span>`;
+  }).join('');
+  return `${legend}
+    <div class="el-v2-maps el-v2-arrow-maps">
+      <div>${cap(T('Victoria', '维多利亚州'), T(`${changedIn(states)} arrows · dashed box = Greater Melbourne`, `${changedIn(states)} 支箭头 · 虚线框 = 大墨尔本`))}${seatArrowsSvg(ctx.map, ctx.rows, { ...options, box: boxes.state, width: stateWidth, arrowsFor: (feature) => !inMetro(feature), frame: metro, label: T('Map of Victoria: one arrow per seat that changed hands outside Greater Melbourne', '维多利亚州地图：大墨尔本以外每个换手选区一支箭头') })}</div>
+      <div>${cap(T('Greater Melbourne', '大墨尔本'), T(`${changedIn(ctx.map.features) - changedIn(states)} arrows`, `${changedIn(ctx.map.features) - changedIn(states)} 支箭头`))}${seatArrowsSvg(ctx.map, ctx.rows, { ...options, box: view, width: metroWidth, arrowsFor: inMetro, label: T('Map of Greater Melbourne: one arrow per seat that changed hands', '大墨尔本地图：每个换手选区一支箭头') })}</div>
+    </div>
+    <p class="el-v2-arrow-scale">${T('Arrow length = fall in the 2022 winner’s first-preference share, in points; colour = current leader; grey = held', '箭头长度 = 2022 当选党首选票下降的百分点；颜色 = 当前领先方；灰 = 守住')}<span class="el-v2-arrow-keys">${scale}</span></p>`;
 }
 
 function equalHtml() {
@@ -216,7 +250,7 @@ const SLOTS = {
   status: () => ctx.status,
   hemi: () => hemicycleSvg(seatRows(), { parties: ctx.parties, majority: ctx.office.majority, lang: ctx.lang, width: widths.hemi, eventId: ctx.event.id, officeId: ctx.office.id, emptyNote: ctx.byRegion ? T('Seats not allocated yet', '席位尚未分配') : null }),
   chips: chipsHtml,
-  flow: () => seatFlowSvg(ctx.rows, { parties: ctx.parties, lang: ctx.lang, width: widths.flow }),
+  arrows: arrowsHtml,
   shades: shadesHtml,
   atlas: atlasHtml,
   card: () => cardHtml(rowFor(preview ?? selected()) ?? defaultRow()),
@@ -254,7 +288,7 @@ function regionHtml(geography) {
         ${slot('hemi')}
         ${slot('chips')}
       </section>
-      <section class="el-panel el-v2-flow-panel el-v2-votes">
+      <section class="el-panel el-v2-votes">
         ${cap(T('First-preference vote', '首选票得票率'), T('○ 2022  ● 2026 counted · change in points', '○ 2022  ● 2026 已计 · 变化（百分点）'))}
         ${slot('dumb')}
         <details class="el-v2-table"><summary>${T('View as table', '以表格查看')}</summary>${slot('primary')}</details>
@@ -292,8 +326,16 @@ export function renderVisual(next) {
         ${slot('hemi')}
         ${slot('chips')}
       </section>
-      <section class="el-panel el-v2-flow-panel">${cap(T('Where the seats went', '席位去向'))}${slot('flow')}</section>
+      <section class="el-panel el-v2-votes">
+        ${cap(T('First-preference vote', '首选票得票率'), T('○ 2022  ● 2026 counted · change in points', '○ 2022  ● 2026 已计 · 变化（百分点）'))}
+        ${slot('dumb')}
+        <details class="el-v2-table"><summary>${T('View as table', '以表格查看')}</summary>${slot('primary')}</details>
+      </section>
     </div>
+    <section class="el-panel el-v2-arrows-row">
+      ${cap(T('Where the seats went', '席位去向'), T('seats that changed hands since 2022 · one arrow per seat', '2022 年以来换手的选区 · 一支箭头 = 一个选区'))}
+      ${slot('arrows')}
+    </section>
     ${slot('shades', 'div', ' class="el-v2-shades"')}
     <div class="el-v2-atlas-row">
       <section class="el-panel el-v2-maps-panel">
@@ -309,11 +351,6 @@ export function renderVisual(next) {
       <section class="el-panel">${cap(T('Every seat the same size', '每席等大'))}${slot('equal')}</section>
       <section class="el-panel">${cap(T('Labor’s loss against One Nation’s vote', '工党失票与一国党得票'), T('dot = seat, coloured by leader', '点 = 选区，按领先方着色'))}${slot('scatter')}</section>
     </div>
-    <section class="el-panel el-v2-votes">
-      ${cap(T('First-preference vote', '首选票得票率'), T('○ 2022  ● 2026 counted · change in points', '○ 2022  ● 2026 已计 · 变化（百分点）'))}
-      ${slot('dumb')}
-      <details class="el-v2-table"><summary>${T('View as table', '以表格查看')}</summary>${slot('primary')}</details>
-    </section>
     <section class="el-panel el-v2-strip-row">
       ${cap(T('Every seat by two-candidate lead', '全部席位 · 按两党对比领先幅度排序'), T('bar = leader’s share · square = 2022 holder', '柱 = 领先者得票率 · 方块 = 2022 当选方'))}
       ${slot('strip')}

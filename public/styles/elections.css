@@ -94,6 +94,7 @@ body[data-view="console"] .el-command h1{position:absolute;inline-size:1px;block
 .el-note{font-size:12.5px;line-height:1.45;color:var(--el-muted)}
 .el-empty{padding:28px 14px;color:var(--el-muted);font-size:13.5px;text-align:center}
 .el-foot{margin-block-start:20px;padding-block-start:12px;border-block-start:1px solid var(--el-rule);font:12px/1.5 var(--el-mono);color:var(--el-muted)}
+.el-foot-note{margin-block-start:6px;font:12px/1.5 var(--el-mono);color:var(--el-muted)}
 .el-num{text-align:right;font-family:var(--el-mono);font-variant-numeric:tabular-nums}
 
 .el-btn{
@@ -729,7 +730,7 @@ a.el-btn:not(.el-btn-o){color:var(--el-bg)}
 .el-v2 svg{display:block;inline-size:100%;block-size:auto;overflow:visible}
 .el-v2 svg text{font-family:var(--el-mono)}
 .el-v2 svg text:not([fill]){fill:var(--el-muted)}
-.el-v2 :is(.el-v2-flow,.el-v2-dumb) text:not([fill]){fill:var(--el-ink);font-family:var(--el-sans)}
+.el-v2 .el-v2-dumb text:not([fill]){fill:var(--el-ink);font-family:var(--el-sans)}
 .el-v2 .el-v2-hemi-n{fill:var(--el-ink);font-family:var(--el-sans);font-weight:800}
 .el-v2 svg.el-v2-hemi{display:block;inline-size:100%;max-block-size:520px;margin-inline:auto}
 /* While the count fills in by itself (electionsVisual.js maybeIntro): colours ease, letters wait for the end. */
@@ -757,8 +758,25 @@ a.el-btn:not(.el-btn-o){color:var(--el-bg)}
 .el-v2-area select{min-block-size:42px;max-inline-size:220px;padding:0 10px;border-radius:4px;background:var(--el-card);border:1px solid var(--el-rule-strong);color:var(--el-ink);font:13.5px/1.2 var(--el-sans)}
 .el-v2-maps{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:12px;align-items:center}
 .el-v2-atlas{overflow:hidden}
-.el-v2 svg.el-v2-atlas{overflow:hidden}
+.el-v2 svg:is(.el-v2-atlas,.el-v2-arrows){overflow:hidden}
 .el-v2-credit{margin-block-start:8px;font:11px/1.4 var(--el-mono);color:var(--el-muted)}
+.el-v2-flows{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 22px;margin-block-end:12px}
+.el-v2-flows li{display:inline-flex;align-items:baseline;gap:6px;font-size:14px;font-weight:600}
+.el-v2-flows i{align-self:center;inline-size:10px;block-size:10px;border-radius:50%}
+.el-v2-flows b{font:800 22px/1 var(--el-sans);font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.el-v2-flows-arrow{font-size:17px;font-weight:800}
+.el-v2-flows li[data-flow="held"]{color:var(--el-muted)}
+.el-v2-arrow-maps{align-items:start}
+.el-v2-arrows .el-v2-mark{stroke:var(--el-card);stroke-width:.7;vector-effect:non-scaling-stroke}
+.el-v2-arrow{cursor:pointer}
+.el-v2-arrow-halo{fill:none;stroke:var(--el-card);stroke-width:5;stroke-linecap:round}
+.el-v2-arrow.is-linked .el-v2-arrow-halo{stroke:var(--el-ink);stroke-width:6.5}
+.el-v2-arrow.is-dim{opacity:.25}
+.el-v2-arrow-frame{fill:none;stroke:var(--el-ink);stroke-width:1;stroke-dasharray:3 2}
+.el-v2-arrow-scale{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin-block-start:8px;font:11px/1.4 var(--el-mono);color:var(--el-muted)}
+.el-v2-arrow-keys{display:inline-flex;gap:14px;color:var(--el-ink)}
+.el-v2-arrow-keys span{display:inline-flex;align-items:center;gap:5px}
+.el-v2 svg.el-v2-arrow-key{display:inline-block;inline-size:auto}
 
 .el-v2-mark{cursor:pointer}
 .el-v2-atlas .el-v2-mark{stroke:var(--el-card);stroke-width:.8;vector-effect:non-scaling-stroke}
@@ -814,6 +832,7 @@ a.el-btn:not(.el-btn-o){color:var(--el-bg)}
   .el-v2-head,.el-v2-atlas-row,.el-v2-compare{grid-template-columns:minmax(0,1fr)}
   .el-v2-card{display:none}
   .el-v2-head{order:1}
+  .el-v2-arrows-row{order:1}
   .el-v2-shades{order:2}
   .el-v2-atlas-row{order:3}
   .el-v2-strip-row{order:4}

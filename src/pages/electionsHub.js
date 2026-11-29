@@ -135,6 +135,35 @@ export function setElectionText(element, en, zh, lang) {
 
 /** The strip's flag: a mode ("Preview") or a named source ("Source · VEC"). Phones show only the name. */
 export const SOURCE_PREFIX = Object.freeze({ en: 'Source · ', zh: '数据来源 · ' });
+// The data statement: short in every election page's footer (the calendar's too), in full in the Sources popover.
+// Worded to the VEC results data feed terms of use (no misrepresentation of the data or of the feed), the VEC
+// website's CC BY 4.0 attribution and civicAPI's attribution rule.
+const CIVIC_LINK = '<a href="https://www.civicapi.org" target="_blank" rel="noopener noreferrer">civicapi.org</a>';
+export const DATA_NOTICE = Object.freeze({
+  short: {
+    en: 'Sources: the VEC for Victoria (used with permission for neutral reporting, © Victorian Electoral Commission) and civicAPI for the US. Official results prevail; “Projected by RSI AI” marks this site’s estimates, not official results. For reference only; not the political position of RSI AI or the site’s author, and not endorsed by these organisations.',
+    zh: '数据来源：维州为 VEC（经许可用于中立播报，© Victorian Electoral Commission），美国为 civicAPI。计票数字以官方公布为准；“Projected by RSI AI”为本站推算，不是官方结果。仅供参考，不代表 RSI AI 或本站作者的政治立场，也未获上述机构认可。',
+  },
+  full: Object.freeze([
+    {
+      en: 'Victorian results: data from the Victorian Electoral Commission (VEC), used with the VEC’s permission for neutral reporting of election results. © Victorian Electoral Commission. Figures during the count are not final; the results the VEC publishes and declares prevail.',
+      zh: '维州结果：数据由维多利亚州选举委员会（VEC）提供，本站经 VEC 许可用于中立的选举结果播报。© Victorian Electoral Commission。计票期间的数字不是最终结果，以 VEC 公布和宣布的结果为准。',
+    },
+    {
+      en: `US results: data from civicAPI (${CIVIC_LINK}); states certify the official results.`,
+      zh: `美国结果：数据来自 civicAPI（${CIVIC_LINK}），正式结果由各州认证。`,
+    },
+    {
+      en: 'Seats marked “Projected by RSI AI” are this site’s statistical estimates from published counts. They are not results or decisions of the VEC or any official body, and may be wrong.',
+      zh: '标为“Projected by RSI AI”的席位是本站根据公开计票数据所作的统计推算，不是 VEC 或任何官方机构的结果或判定，可能有误。',
+    },
+    {
+      en: 'This site is not affiliated with or endorsed by the VEC, civicAPI, or any party or candidate. These figures are for reference only. They are not a statement of political position and do not represent the political positions or views of RSI AI or the site’s author. We make no warranty that the data is accurate, complete or current, and accept no liability for any loss arising from its use.',
+      zh: '本站与 VEC、civicAPI 及任何政党、候选人均无关联，也未获其认可。本页数据仅供参考，不是政治立场的展示，也不代表 RSI AI 或本站作者本人的政治立场或观点。本站不保证数据准确、完整或及时，也不对因使用本页信息造成的任何损失负责。',
+    },
+  ]),
+});
+export const dataNoticeHtml = (lang) => `<p class="el-foot-note" id="el-notice">${electionLabel(DATA_NOTICE.short, lang)}</p>`;
 export function setStripFlag(name, lang, prefix = { en: '', zh: '' }) {
   setElectionText($('el-strip-prefix'), prefix.en, prefix.zh, lang);
   setElectionText($('el-strip-name'), name.en, name.zh, lang);
@@ -352,7 +381,8 @@ export function renderElectionHub(now, lang) {
       ${lead ? renderResultsCard(lead) : next ? renderNextCard(next) : ''}
       <ul class="el-cards">${others.map((event) => renderCard(event)).join('')}</ul>
     </div>
-    <p class="el-foot">${T('Australia/Melbourne & America/New_York · Checked against official sources Nov 2026.', '墨尔本与纽约时区 · 2026 年 11 月对照官方来源核对。')}</p>`;
+    <p class="el-foot">${T('Australia/Melbourne & America/New_York · Checked against official sources Nov 2026.', '墨尔本与纽约时区 · 2026 年 11 月对照官方来源核对。')}</p>
+    ${dataNoticeHtml(lang)}`;
   repaintHubCount = () => {
     // The strip names every source whose count is on the page.
     const sources = [...(hubCount ? ['VEC'] : []), ...(usCount ? ['civicAPI'] : [])];

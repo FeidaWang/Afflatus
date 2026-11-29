@@ -48,7 +48,7 @@ import { CIVIC_BASE, createCivicReader } from '../lib/civicApi.js';
 import { renderCandidatePartyBadge, renderPartyBadge } from '../lib/electionPartyMarkup.js';
 import { activeVicProjection, ageSeconds, contestLeader, coveredSeats, isLocalHost, partyTally, primaryLeader, raceFreshness, raceIndex, seatStates, snapshotErrors, vicOfficeCount } from '../lib/electionResults.js';
 import { VISIBLE_CHECK_MS, createFeedController, fetchFeedJson } from '../lib/electionFeed.js';
-import { SOURCE_PREFIX, electionLabel, electionLocale, renderElectionHub, setElectionText, setStripFlag, stopElectionHub } from './electionsHub.js';
+import { DATA_NOTICE, SOURCE_PREFIX, dataNoticeHtml, electionLabel, electionLocale, renderElectionHub, setElectionText, setStripFlag, stopElectionHub } from './electionsHub.js';
 import { timelineEntry, timelineFile, validTimeline } from '../../scripts/elections/timeline.mjs';
 
 const $ = (id) => document.getElementById(id);
@@ -319,6 +319,7 @@ function renderConsole(now) {
     </div>
     <section class="el-panel el-sources" id="el-sources" popover="auto" aria-labelledby="el-sources-title">${renderSourcesInner(event, seats)}</section>
     <p class="el-foot" id="el-foot">${footText()}</p>
+    ${dataNoticeHtml(lang)}
     <p class="el-sr" id="el-live" role="status"></p>`;
 
   syncWorkbenchOrder();
@@ -349,6 +350,7 @@ function renderVisualConsole(event, office, seats) {
     ${visualModule.renderVisual(visualContext())}
     <section class="el-panel el-sources" id="el-sources" popover="auto" aria-labelledby="el-sources-title">${renderSourcesInner(event, seats)}</section>
     <p class="el-foot" id="el-foot">${footText()}</p>
+    ${dataNoticeHtml(lang)}
     <p class="el-sr" id="el-live" role="status"></p>`;
   unbindVisual?.();
   unbindVisual = visualModule.bindVisual($('el-v2'), {
@@ -1170,6 +1172,7 @@ function renderSourcesInner(event, seats) {
       ${officeFileTime ? `<dt>${T('Latest file for this house', '本议院最新文件')}</dt><dd>${formatTime(officeFileTime)}</dd>` : ''}
     </dl>
     <p class="el-note">${L(event.note)}</p>
+    <div class="el-sources-notice">${DATA_NOTICE.full.map((paragraph) => `<p class="el-note">${L(paragraph)}</p>`).join('')}</div>
     <details class="el-legend">
       <summary>${T('Status legend', '状态图例')}</summary>
       <ul>${legend}</ul>
@@ -1259,6 +1262,14 @@ function renderFeedBanner() {
 }
 
 function tickerChangeDetail(change, race) {
+  // A Council projection names seats per group: "One Nation 2 · Coalition 1".
+  if (change.type === 'projection' && Array.isArray(change.seats)) {
+    return change.seats.map(({ candidateId, count }) => {
+      const group = groupAsCandidate(race.candidates.find((candidate) => candidate.candidateId === candidateId));
+      const party = PARTIES.au.find(({ id }) => id === displayPartyId(group));
+      return `${party && party.id !== 'other' ? L(party) : group?.name ?? candidateId} ${count}`;
+    }).join(' · ');
+  }
   if (change.type === 'projection') {
     return race.candidates.find(({ candidateId }) => candidateId === change.candidateId)?.name ?? '';
   }

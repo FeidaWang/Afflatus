@@ -129,6 +129,11 @@ const withProjections = (snapshot, seatIds) => (seatIds.length ? {
 // { region name: [[group name, seats], …] }.
 const withCouncilProjections = (snapshot, regions) => ({
   ...snapshot,
+  // The publisher's change event for each newly projected region (raceChanges() names its seats).
+  changes: [...(snapshot.changes ?? []), ...snapshot.races.filter((race) => race.office === 'council' && regions[race.contestName.replace(/ Region$/, '')]).map((race) => ({
+    raceId: race.raceId, type: 'projection', at: VIC_CHECKED,
+    seats: regions[race.contestName.replace(/ Region$/, '')].map(([name, count]) => ({ candidateId: race.candidates.find((candidate) => candidate.name === name).candidateId, count })),
+  }))],
   races: snapshot.races.map((race) => {
     const seats = regions[race.contestName.replace(/ Region$/, '')];
     if (race.office !== 'council' || !seats) return race;

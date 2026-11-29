@@ -629,3 +629,77 @@ test('Council has no serious axe violations', async ({ page }) => {
   const results = await new AxeBuilder({ page }).include('#el-v2').analyze();
   expect(results.violations.filter((violation) => ['serious', 'critical'].includes(violation.impact))).toEqual([]);
 });
+
+/* ---------- The data statement ---------- */
+
+test('the calendar and every election page state the data sources and that they are not a political position, in both languages', async ({ page }) => {
+  await serveVicFeed(page, { stage: 'counting', timeline });
+  await page.route('https://civicapi.org/**', (route) => route.abort());
+  const short = {
+    en: /^Sources: the VEC for Victoria \(used with permission for neutral reporting, © Victorian Electoral Commission\) and civicAPI for the US\. .*not endorsed by these organisations\.$/,
+    zh: /^数据来源：维州为 VEC（经许可用于中立播报，© Victorian Electoral Commission），美国为 civicAPI。.*也未获上述机构认可。$/,
+  };
+  for (const lang of ['en', 'zh']) {
+    for (const query of ['', '?event=us-2026&office=house', '?event=vic-2026&office=assembly', '?event=vic-2026&office=council', '?event=nsw-2027', '?event=au-2028', '?event=us-2028']) {
+      await page.goto(`/${lang}/elections.html${query}`);
+      await expect(page.locator('#el-notice'), `${lang} ${query}`).toHaveText(short[lang]);
+    }
+  }
+});
+
+test('the Sources popover gives the full data statement', async ({ page }) => {
+  await serveVicFeed(page, { stage: 'counting', timeline });
+  for (const [lang, texts] of [
+    ['en', ['used with the VEC’s permission for neutral reporting of election results. © Victorian Electoral Commission', 'They are not results or decisions of the VEC', 'not affiliated with or endorsed by the VEC, civicAPI', 'accept no liability']],
+    ['zh', ['本站经 VEC 许可用于中立的选举结果播报。© Victorian Electoral Commission', '不是 VEC 或任何官方机构的结果或判定', '均无关联，也未获其认可', '不对因使用本页信息造成的任何损失负责']],
+  ]) {
+    await page.goto(`/${lang}/elections.html?event=vic-2026&office=assembly`);
+    await page.locator('#el-source-btn').click();
+    await expect(page.locator('#el-sources .el-sources-notice')).toBeVisible();
+    for (const text of texts) await expect(page.locator('#el-sources .el-sources-notice')).toContainText(text);
+    await expect(page.locator('#el-sources .el-sources-notice a[href="https://www.civicapi.org"]')).toHaveText('civicapi.org');
+  }
+});
+
+/* ---------- Where the seats went (roadmap R4, design C) ---------- */
+
+test('where the seats went: exact counts on view, one arrow per changed seat, and an arrow selects its seat', async ({ page }) => {
+  await serveVicFeed(page, { stage: 'counting', timeline });
+  await page.goto(V2);
+  await mapsDrawn(page);
+  await expect(page.locator('.el-v2-flow')).toHaveCount(0);
+  await expect(page.locator('.el-v2-arrows')).toHaveCount(2);
+  const counts = (await page.locator('.el-v2-flows li:not([data-flow="held"]) b').allTextContents()).map(Number);
+  expect(counts.length).toBeGreaterThan(0);
+  expect(counts).toEqual([...counts].sort((a, b) => b - a));
+  const arrows = await page.locator('.el-v2-arrow').count();
+  expect(counts.reduce((sum, n) => sum + n, 0)).toBe(arrows);
+  const held = Number(await page.locator('.el-v2-flows li[data-flow="held"] b').textContent());
+  expect(held + arrows).toBeLessThanOrEqual(88);
+  // Both views draw every district; each changed seat's arrow is drawn in exactly one of them.
+  await expect(page.locator('.el-v2-arrows').first().locator('path.el-v2-mark')).toHaveCount(88);
+  const seat = await page.locator('.el-v2-arrow').first().getAttribute('data-seat');
+  await expect(page.locator(`.el-v2-arrow[data-seat="${seat}"]`)).toHaveCount(1);
+  await page.locator(`.el-v2-arrow[data-seat="${seat}"]`).click({ force: true });
+  await expect(page).toHaveURL(new RegExp(`race=${seat}`));
+  await expect(page.locator(`.el-v2-arrow[data-seat="${seat}"]`)).toHaveClass(/is-linked/);
+});
+
+test('where the seats went in Chinese at 390 px: counts first, maps stacked, no sideways scroll', async ({ page }) => {
+  await serveVicFeed(page, { stage: 'counting', timeline });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(V2.replace('/en/', '/zh/'));
+  await mapsDrawn(page);
+  await expect(page.locator('.el-v2-arrows-row')).toContainText('席位去向');
+  await expect(page.locator('.el-v2-flows li[data-flow="held"]')).toContainText('守住');
+  const [first, second] = await page.locator('.el-v2-arrows').evaluateAll((svgs) => svgs.map((svg) => svg.getBoundingClientRect()));
+  expect(second.top).toBeGreaterThanOrEqual(first.bottom - 1);
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+});
+
+test('Council: a new RSI AI projection is named in the count updates with its seats', async ({ page }) => {
+  await serveVicFeed(page, { stage: 'counting', timeline, councilProjected: { 'Northern Victoria': [['One Nation Victoria', 2], ['Liberal / The Nationals', 1]] } });
+  await page.goto(COUNCIL);
+  await expect(page.locator('#el-change-track li[data-change="projection"]')).toContainText('Northern Victoria');
+  await expect(page.locator('#el-change-track li[data-change="projection"] .el-change-value')).toHaveText('One Nation 2 · Coalition 1');
+});

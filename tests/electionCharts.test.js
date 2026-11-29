@@ -4,10 +4,10 @@ import { describe, expect, it } from 'vitest';
 import { PARTIES } from '../src/lib/electionRules.js';
 import { hemicycleSvg } from '../src/lib/electionCharts/hemicycle.js';
 import { seatStripSvg } from '../src/lib/electionCharts/seatStrip.js';
-import { seatFlowSvg } from '../src/lib/electionCharts/seatFlow.js';
 import { dumbbellSvg } from '../src/lib/electionCharts/dumbbell.js';
 import { scatterSvg } from '../src/lib/electionCharts/scatter.js';
 import { atlasSvg, atlasBoxes } from '../src/lib/electionCharts/atlas.js';
+import { changedHands, inBox, seatArrowsSvg, seatFlows, winnerFall } from '../src/lib/electionCharts/seatArrows.js';
 import { EQUAL_SIZE, equalSeatLayout, equalSeatsSvg } from '../src/lib/electionCharts/equalSeats.js';
 import { seatCatalogue } from '../src/lib/electionCatalogue.js';
 import { GEOGRAPHY_VERSION } from '../src/lib/electionGeography.js';
@@ -86,55 +86,6 @@ describe('seat strip', () => {
     expect(strip.querySelector(`rect.el-v2-mark[data-seat="${rows[1].seatId}"]`).getAttribute('class')).toBe('el-v2-mark is-declared');
     expect(strip.querySelectorAll('.is-declared')).toHaveLength(2);
     expect(strip.querySelectorAll('.is-stale')).toHaveLength(1);
-  });
-});
-
-describe('seat flow', () => {
-  const linksOf = (rows, o = opts) => [...parse(seatFlowSvg(rows, o)).querySelectorAll('.el-v2-flow-link')];
-  const sum = (links) => links.reduce((n, l) => n + +l.getAttribute('data-count'), 0);
-  it('link counts add up to every seat and match the fixture flows', () => {
-    const links = linksOf(rows88);
-    expect(sum(links)).toBe(88);
-    expect(links.find((l) => l.getAttribute('data-from') === 'labor' && l.getAttribute('data-to') === 'coalition').getAttribute('data-count')).toBe('32');
-    // fixture has 5 seats without a 2022 winner (real snapshot value)
-    expect(sum(links.filter((l) => l.getAttribute('data-from') === 'na'))).toBe(rows88.filter((r) => !r.prior.winner).length);
-  });
-  it('puts seats with an unknown 2022 winner in na and no leader in none', () => {
-    const rows = rows88.map((r, i) => (i < 3 ? { ...r, prior: { ...r.prior, winner: null } } : i < 5 ? noLead(r) : r));
-    const links = linksOf(rows);
-    expect(sum(links)).toBe(88);
-    expect(sum(links.filter((l) => l.getAttribute('data-to') === 'none'))).toBe(2);
-    expect(sum(links.filter((l) => l.getAttribute('data-from') === 'na'))).toBeGreaterThanOrEqual(3);
-    const text = parse(seatFlowSvg(rows, opts)).documentElement.textContent;
-    expect(text).toContain('No 2022 baseline');
-    expect(seatFlowSvg(rows, { ...opts, lang: 'zh' })).toContain('无 2022 对比');
-  });
-  it('labels nodes with name and seats, is accessible, no NaN', () => {
-    const svg = seatFlowSvg(rows88, opts);
-    const doc = parse(svg);
-    expect(doc.documentElement.getAttribute('class')).toBe('el-v2-flow');
-    expect(doc.documentElement.getAttribute('role')).toBe('img');
-    expect(doc.documentElement.textContent).toMatch(/Labor\s+\d+/);
-    expect(svg).not.toContain('NaN');
-    expect(seatFlowSvg([], opts)).not.toContain('NaN');
-  });
-  it('on a phone sizes the label room to the labels: none is clipped, and short labels leave wider bands', () => {
-    const band = (rows, lang) => {
-      const nodes = [...parse(seatFlowSvg(rows, { ...opts, lang, width: 320 })).querySelectorAll('.el-v2-flow-node')].map((node) => Number(node.getAttribute('x')));
-      return Math.max(...nodes) - Math.min(...nodes);
-    };
-    for (const lang of ['en', 'zh']) {
-      const doc = parse(seatFlowSvg(rows88, { ...opts, lang, width: 320 }));
-      // Left labels end 8 px before their node: CJK about 12 px a character at this size, Latin about 7.4.
-      for (const text of [...doc.querySelectorAll('text[text-anchor="end"]')].filter((node) => node.textContent !== '2026')) {
-        const width = [...text.textContent].reduce((sum, char) => sum + (/[\u3000-\u9fff]/.test(char) ? 12 : 12 * 0.62), 0);
-        expect(Number(text.getAttribute('x')) - width, text.textContent).toBeGreaterThanOrEqual(-1);
-      }
-    }
-    // The old layout kept 122 px each side whatever the labels, leaving 62 px between the node columns at 320 px.
-    const withBaseline = rows88.map((row) => ({ ...row, prior: row.prior?.winner ? row.prior : { ...row.prior, winner: 'labor' } }));
-    expect(band(withBaseline, 'en')).toBeGreaterThan(85);
-    expect(band(withBaseline, 'zh')).toBeGreaterThan(120);
   });
 });
 
@@ -366,7 +317,6 @@ describe('charts drawn for their rendered width', () => {
   const charts = {
     strip: [1200, (width) => seatStripSvg(rows88, { ...opts, width })],
     dumbbell: [1000, (width) => dumbbellSvg(statewide, { ...opts, width })],
-    flow: [720, (width) => seatFlowSvg(rows88, { ...opts, width })],
     scatter: [560, (width) => scatterSvg(rows88, { ...opts, width })],
     timeline: [720, (width) => timelineSvg(doc, { ...opts, index: 1, width })],
   };
@@ -416,5 +366,58 @@ describe('charts drawn for their rendered width', () => {
       expect(xml.querySelectorAll('.el-v2-mark')).toHaveLength(88);
       expect(xml.querySelector('.el-v2-hemi-n').textContent).toBe(wide.xml.querySelector('.el-v2-hemi-n').textContent);
     }
+  });
+});
+
+describe('where the seats went: arrow map', () => {
+  const map = JSON.parse(readFileSync('public/assets/elections/maps/2026-11-04/vic-assembly.json', 'utf8'));
+  const boxes = atlasBoxes(map, rows88);
+  const draw = (rows, extra = {}) => parse(seatArrowsSvg(map, rows, { ...opts, box: boxes.state, width: 600, label: 'Map', ...extra }));
+
+  it('counts every change of hands exactly, largest first, and the seats held', () => {
+    const { flows, held } = seatFlows(rows88);
+    const changed = rows88.filter(changedHands);
+    expect(flows.reduce((sum, flow) => sum + flow.seats.length, 0)).toBe(changed.length);
+    expect(held).toBe(rows88.filter((row) => row.party && row.prior.winner === row.party).length);
+    expect(flows.map((flow) => flow.seats.length)).toEqual([...flows.map((flow) => flow.seats.length)].sort((a, b) => b - a));
+    for (const flow of flows) expect(flow.seats.every((row) => row.prior.winner === flow.from && row.party === flow.to)).toBe(true);
+    // A seat with no leader or no 2022 winner is neither changed nor held.
+    const { flows: none, held: noneHeld } = seatFlows(rows88.map(noLead));
+    expect([none, noneHeld]).toEqual([[], 0]);
+  });
+
+  it('draws every seat once and one arrow per changed seat, split between the two views', () => {
+    const changed = rows88.filter(changedHands);
+    const inMetro = inBox(boxes.metro);
+    const state = draw(rows88, { arrowsFor: (feature) => !inMetro(feature), frame: boxes.metro });
+    const metro = draw(rows88, { box: boxes.metro, width: 400, arrowsFor: inMetro });
+    expect(state.querySelectorAll('path.el-v2-mark')).toHaveLength(88);
+    const arrows = [...state.querySelectorAll('.el-v2-arrow'), ...metro.querySelectorAll('.el-v2-arrow')].map((arrow) => arrow.getAttribute('data-seat'));
+    expect(arrows.sort()).toEqual(changed.map((row) => row.seatId).sort());
+    expect(state.querySelectorAll('.el-v2-arrow-frame')).toHaveLength(1);
+    expect(state.documentElement.getAttribute('role')).toBe('img');
+    expect(seatArrowsSvg(map, rows88.map(noLead), { ...opts, box: boxes.state, width: 600, label: 'Map' })).not.toContain('NaN');
+  });
+
+  it('makes an arrow as long on screen as the 2022 winner’s fall, in either view', () => {
+    const row = rows88.find((item) => changedHands(item) && winnerFall(item) > 10);
+    const length = (doc, box, width) => {
+      const [, x0, y0, x1, y1] = doc.querySelector(`.el-v2-arrow[data-seat="${row.seatId}"] path:nth-of-type(2)`).getAttribute('d').match(/M([\d.-]+),([\d.-]+)L([\d.-]+),([\d.-]+)/).map(Number);
+      return (Math.hypot(x1 - x0, y1 - y0) * width) / box[2];
+    };
+    const big = [boxes.state[0], boxes.state[1], boxes.state[2], boxes.state[3]];
+    expect(length(draw(rows88, { box: big, width: 600 }), big, 600)).toBeCloseTo(winnerFall(row) * 1.5, 0);
+    expect(length(draw(rows88, { box: boxes.metro, width: 300 }), boxes.metro, 300)).toBeCloseTo(winnerFall(row) * 1.5, 0);
+  });
+
+  it('names the seat, both parties and the fall, in either language', () => {
+    const row = rows88.find(changedHands);
+    const label = (lang) => draw(rows88, { lang }).querySelector(`path.el-v2-mark[data-seat="${row.seatId}"]`).getAttribute('aria-label');
+    const from = PARTIES.au.find((party) => party.id === row.prior.winner);
+    const to = PARTIES.au.find((party) => party.id === row.party);
+    expect(label('en')).toBe(`${row.name.en} · 2022 ${from.en} → ${to.en} · ${from.en} first preferences −${winnerFall(row).toFixed(1)} pts`);
+    expect(label('zh')).toBe(`${row.name.zh} · 2022 ${from.zh} → ${to.zh} · ${from.zh}首选票 −${winnerFall(row).toFixed(1)} 点`);
+    const held = rows88.find((item) => item.party && item.prior.winner === item.party);
+    expect(draw(rows88).querySelector(`path[data-seat="${held.seatId}"]`).getAttribute('aria-label')).toMatch(/ · held$/);
   });
 });
