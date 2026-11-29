@@ -303,7 +303,7 @@ export function activeVicProjection(race, pointer = null) {
 }
 
 /** seatId -> mark state for chamberSvg and mapSvg. A multi-member contest has no per-seat result, so stays neutral. */
-export function seatStates(snapshot, pointer = null, { projections = true } = {}) {
+export function seatStates(snapshot, pointer = null) {
   const states = {};
   for (const race of snapshot?.races || []) {
     if (race.coverage === 'not_covered' || race.coverage === 'source_error') {
@@ -315,9 +315,6 @@ export function seatStates(snapshot, pointer = null, { projections = true } = {}
         states[race.seatIds[0]] = race.decision.status === 'certified'
           ? { status: 'final', party: displayPartyId(winner), record: race.decision }
           : { status: 'called', party: displayPartyId(winner) };
-      } else if (projections && snapshot.mode === 'live' && !snapshot.isSynthetic && activeVicProjection(race, pointer)) {
-        const candidate = race.candidates.find(({ candidateId }) => candidateId === race.projection.candidateId);
-        if (candidate) states[race.seatIds[0]] = { status: 'called', party: displayPartyId(candidate), projection: true };
       } else {
         const leader = contestLeader(race);
         if (leader) states[race.seatIds[0]] = { status: 'leading', party: displayPartyId(leader) };
@@ -349,20 +346,6 @@ export function partyTally(seats, states, parties) {
     else if (state.status === 'called' || state.status === 'final') entry.decided += 1;
   }
   return tally;
-}
-
-/** Current leads remain visible on the map, outside the Assembly's decision totals. */
-export function vicAssemblySeatTally(seats, states, parties) {
-  const counts = Object.fromEntries(parties.map(({ id }) => [id, { declared: 0, projected: 0 }]));
-  let pending = 0;
-  for (const seat of seats) {
-    if (!seat.onBallot) continue;
-    const state = states[seat.seatId];
-    if (state?.status === 'final' && counts[state.party]) counts[state.party].declared += 1;
-    else if (state?.projection && counts[state.party]) counts[state.party].projected += 1;
-    else pending += 1;
-  }
-  return { counts, pending };
 }
 
 /** Seats with a race in the snapshot. A stale one counts: it says so itself. */

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { assessVicDistrict, updateVicProjection } from '../scripts/elections/vic-projection.mjs';
-import { activeVicProjection, raceChanges, seatStates, vicAssemblySeatTally } from '../src/lib/electionResults.js';
-import { PARTIES } from '../src/lib/electionRules.js';
+import { activeVicProjection, raceChanges, seatStates } from '../src/lib/electionResults.js';
 
 const time = '2026-11-29T03:50:01Z';
 const nextTime = '2026-11-29T03:55:01Z';
@@ -69,19 +68,16 @@ describe('Victorian Assembly projections', () => {
     });
   });
 
-  it('keeps leads out of the tally and lets VEC declarations and stale status override projections', () => {
+  it('keeps existing chart states and lets VEC declarations and stale status override projection labels', () => {
     const race = district(22001);
     const old = updateVicProjection(district(), evidence());
     race.projection = updateVicProjection(race, evidence(22001), old);
-    const later = { ...district(), seatIds: ['test-2'] };
-    const races = [race, later];
-    const seats = ['test', 'test-2'].map((seatId) => ({ seatId, onBallot: true }));
-    const snapshot = { mode: 'live', isSynthetic: false, races };
-    expect(vicAssemblySeatTally(seats, seatStates(snapshot), PARTIES.au)).toMatchObject({
-      counts: { coalition: { projected: 1, declared: 0 } }, pending: 1,
-    });
+    const snapshot = { mode: 'live', isSynthetic: false, races: [race] };
+    expect(seatStates(snapshot)).toEqual(seatStates({ ...snapshot, races: [district(22001)] }));
+    expect(activeVicProjection(race)).toBe(race.projection);
     expect(activeVicProjection({ ...race, coverage: 'stale' })).toBeNull();
     const certified = { ...race, decision: { status: 'certified', candidateIds: ['b'] } };
+    expect(activeVicProjection(certified)).toBeNull();
     expect(seatStates({ ...snapshot, races: [certified] }).test).toMatchObject({ status: 'final', party: 'labor' });
   });
 });

@@ -91,11 +91,10 @@ function ramp() {
 }
 
 function shadesHtml() {
-  return `<div class="el-seg el-v2-shade-seg" role="group" aria-label="${T('Shade the maps by', '地图着色方式')}">${SHADES.map((shade) => `<button type="button" data-shade="${shade}" aria-pressed="${shade === ctx.state.shade}">${shadeName(shade)}</button>`).join('')}</div>${ramp()}${ctx.state.shade === 'result' ? `<span class="el-v2-ring-key">${ctx.projectionTally ? T('dashed outline = projected · solid = declared', '虚线描边 = 预测 · 实线 = 已宣布') : T('dark outline = declared', '深色描边 = 已宣布')}</span>` : ''}`;
+  return `<div class="el-seg el-v2-shade-seg" role="group" aria-label="${T('Shade the maps by', '地图着色方式')}">${SHADES.map((shade) => `<button type="button" data-shade="${shade}" aria-pressed="${shade === ctx.state.shade}">${shadeName(shade)}</button>`).join('')}</div>${ramp()}${ctx.state.shade === 'result' ? `<span class="el-v2-ring-key">${T('dark outline = declared', '深色描边 = 已宣布')}</span>` : ''}`;
 }
 
 function chipsHtml() {
-  if (ctx.projectionTally) return ctx.projectionTally;
   const tally = visualTally(ctx.rows);
   const ids = ctx.parties.map((party) => party.id).filter((id) => tally[id]).sort((a, b) => tally[b] - tally[a]);
   return `<ul class="el-v2-chips">${ids.map((id) => `<li data-party="${id}">${renderPartyBadge(ctx.event.family, id, 'sm')}<span>${partyName(id)}</span><b>${tally[id]}</b></li>`).join('')}${tally.none ? `<li data-party="none"><i aria-hidden="true"></i><span>${T('No lead yet', '尚无领先')}</span><b>${tally.none}</b></li>` : ''}</ul>`;
@@ -130,7 +129,6 @@ function cardHtml(row) {
   const sub = [
     ...(seat?.group ? [esc(seat.group)] : []),
     ...(total ? [T(`${reported}/${total} places reported`, `已报 ${reported}/${total} 投票站`)] : []),
-    ...(row.projection ? [T('Projected', '预测当选')] : []),
     `2022 ${row.prior.winner ? partyName(row.prior.winner) : '—'} → ${leads(row) ? partyName(row.party) : T('No lead', '未领先')}`,
   ].join(' · ');
   const tcp = row.tcp
@@ -176,7 +174,7 @@ function replayHtml() {
 
 const SLOTS = {
   status: () => ctx.status,
-  hemi: () => hemicycleSvg(ctx.rows, { parties: ctx.parties, majority: ctx.office.majority, lang: ctx.lang, width: widths.hemi, outcomes: Boolean(ctx.projectionTally) }),
+  hemi: () => hemicycleSvg(ctx.rows, { parties: ctx.parties, majority: ctx.office.majority, lang: ctx.lang, width: widths.hemi }),
   chips: chipsHtml,
   flow: () => seatFlowSvg(ctx.rows, { parties: ctx.parties, lang: ctx.lang, width: widths.flow }),
   shades: shadesHtml,
@@ -213,9 +211,7 @@ export function renderVisual(next) {
     <div class="el-v2-head">
       <section class="el-panel el-v2-hemi-panel">
         ${slot('status')}
-        ${ctx.projectionTally
-          ? cap(T(`${ctx.rows.length} seats`, `${ctx.rows.length} 席`), T('○ projected · ● declared', '○ 预测 · ● 已宣布'))
-          : cap(T(`${ctx.rows.length} seats · ahead on current count`, `${ctx.rows.length} 席 · 按当前计票领先`), T('paler = closer · dot = declared', '颜色越浅越胶着 · 圆点 = 已宣布'))}
+        ${cap(T(`${ctx.rows.length} seats · ahead on current count`, `${ctx.rows.length} 席 · 按当前计票领先`), T('paler = closer · dot = declared', '颜色越浅越胶着 · 圆点 = 已宣布'))}
         ${slot('hemi')}
         ${slot('chips')}
       </section>

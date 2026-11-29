@@ -23,7 +23,7 @@ export function scatterSvg(rows, { parties, lang, width }) {
     + y.ticks(4).map((v) => `<line x1="${M.l}" x2="${W - M.r}" y1="${num(y(v))}" y2="${num(y(v))}" stroke="#C7C8C4" stroke-opacity="0.6"/><text x="${M.l - 8}" y="${num(y(v)) + 4}" text-anchor="end" font-size="11">${v}%</text>`).join('');
   const axes = `<text x="${W - M.r}" y="${H - 4}" text-anchor="end" font-size="12">${pick(lang, 'Labor first-preference change, points →', '工党首选票变化（百分点）→')}</text>`
     + `<text x="${M.l}" y="${M.t + 2}" font-size="12">${pick(lang, '↑ One Nation first preferences', '↑ 一国党首选票')}</text>`;
-  const cls = (row) => `el-v2-mark${shadeFill(row, 'result', parties).ring ? (row.projection ? ' is-projected' : ' is-declared') : ''}${row.stale ? ' is-stale' : ''}`;
+  const cls = (row) => `el-v2-mark${shadeFill(row, 'result', parties).ring ? ' is-declared' : ''}${row.stale ? ' is-stale' : ''}`;
   const dots = seats.map((row, i) => `<circle class="${cls(row)}" data-seat="${esc(row.seatId)}" tabindex="${i === 0 ? 0 : -1}" role="graphics-symbol" aria-label="${esc(seatLabel(row, parties, lang))}" cx="${num(x(row.laborDelta))}" cy="${num(y(row.primary?.onenation ?? 0))}" r="6.5" fill="${lead(row) ? (partyOf(parties, row.party)?.color ?? NEUTRAL) : NEUTRAL}" stroke="#fff" stroke-width="1.5"/>`).join('');
   const label = pick(lang, `Scatter: ${seats.length} seats, Labor first-preference change against One Nation first-preference vote`, `散点图：${seats.length} 个选区，工党首选票变化对比一国党首选票`);
   return `<svg class="el-v2-scatter" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}">${grid}${axes}${dots}</svg>`;

@@ -32,7 +32,7 @@ export function seatStripSvg(rows, { parties, lang, width }) {
     const x = num(LEFT + i * step + gap / 2);
     const w = num(step - gap);
     const h = lead ? height(row.leadPct) : 2;
-    const cls = `el-v2-mark${shadeFill(row, 'result', parties).ring ? (row.projection ? ' is-projected' : ' is-declared') : ''}${row.stale ? ' is-stale' : ''}`;
+    const cls = `el-v2-mark${shadeFill(row, 'result', parties).ring ? ' is-declared' : ''}${row.stale ? ' is-stale' : ''}`;
     return `<rect class="${cls}" data-seat="${esc(row.seatId)}" tabindex="${i === 0 ? 0 : -1}" role="graphics-symbol" aria-label="${esc(seatLabel(row, parties, lang))}" x="${x}" y="${BASE - h}" width="${w}" height="${h}" rx="2" fill="${lead ? colour(row.party) : NEUTRAL}"/>`
       + `<rect class="el-v2-prior" data-seat="${esc(row.seatId)}" x="${x}" y="${BASE + 5}" width="${w}" height="9" rx="2" fill="${row.prior?.winner ? colour(row.prior.winner) : NEUTRAL}"/>`;
   }).join('');
