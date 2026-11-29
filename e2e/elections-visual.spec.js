@@ -7,6 +7,12 @@ const V2 = '/en/elections.html?event=vic-2026&office=assembly&layout=v2';
 let timeline;
 let expectedTop;
 
+// The atlas and equal-seat map draw after the map file arrives, later than the rest of the layout.
+const mapsDrawn = async (page) => {
+  await expect(page.locator('.el-v2-atlas')).toHaveCount(2);
+  await expect(page.locator('.el-v2-equal')).toBeVisible();
+};
+
 test.beforeAll(async () => {
   ({ timeline } = await vicFeedFixture());
   const { none, ...parties } = timeline.entries.at(-1).seats;
@@ -76,6 +82,7 @@ test('pointing at a seat highlights it in every chart and shows it on the card',
   test.skip(isMobile, 'hover needs a pointer');
   await serveVicFeed(page, { stage: 'counting', timeline });
   await page.goto(V2);
+  await mapsDrawn(page);
   await page.locator('.el-v2-strip [data-seat="brunswick"]').first().hover();
   const all = await page.locator('#el-v2 [data-seat="brunswick"]').count();
   expect(all).toBeGreaterThan(3);
@@ -116,6 +123,24 @@ test('dragging the timeline shows the party count at that moment', async ({ page
   await expect(page.locator('.el-v2-hemi-n')).toHaveText(String(atStart));
 });
 
+test('a live snapshot newer than timeline.json is the last timeline position', async ({ page }) => {
+  await serveVicFeed(page, { stage: 'counting', timeline: { ...timeline, entries: timeline.entries.slice(0, 1) } });
+  await page.goto(V2);
+  const range = page.locator('.el-v2-range');
+  await expect(range).toHaveAttribute('max', '1');
+  await expect(range).toHaveValue('1');
+  await expect(page.locator('.el-v2-hemi-n')).toHaveText(String(expectedTop));
+  const { none, ...first } = timeline.entries[0].seats;
+  await range.fill('0');
+  await expect(page.locator('.el-v2-hemi-n')).toHaveText(String(Math.max(...Object.values(first))));
+  await expect(page.locator('[data-replay="exit"]')).toBeVisible();
+  // Dragging back to the end returns to the live count rather than replaying it.
+  await page.locator('.el-v2-range').fill('1');
+  await expect(page.locator('[data-replay="exit"]')).toHaveCount(0);
+  await expect(page.locator('.el-v2-hemi-n')).toHaveText(String(expectedTop));
+  await expect(page.locator('.el-v2-range')).toHaveValue('1');
+});
+
 test('without timeline.json the old replay bar is used', async ({ page }) => {
   await serveVicFeed(page, { stage: 'counting', timeline: null });
   await page.goto(V2);
@@ -131,7 +156,8 @@ test('early in the count most seats have no leader and the page does not break',
   await page.goto(V2);
   await expect(page.locator('.el-v2-hemi-n')).toBeVisible();
   await expect(page.locator('.el-v2-hemi .el-v2-mark')).toHaveCount(88);
-  expect(await page.locator('#el-v2').innerHTML()).not.toContain('NaN');
+  await mapsDrawn(page);
+  await expect.poll(() => page.locator('#el-v2').innerHTML()).not.toContain('NaN');
   expect(errors).toEqual([]);
 });
 
@@ -182,6 +208,9 @@ test('a declared seat is drawn with its ring and marker', async ({ page }) => {
   await expect(hemi.locator('circle').first()).toHaveAttribute('stroke', '#1A1A1A');
   await expect(page.locator('.el-v2-atlas [data-seat="albert-park"]').first()).toHaveClass(/is-declared/);
   await expect(page.locator('.el-v2-equal [data-seat="albert-park"]')).toHaveClass(/is-declared/);
+  await expect(page.locator('.el-v2-strip .el-v2-mark[data-seat="albert-park"]')).toHaveClass(/is-declared/);
+  await expect(page.locator('.el-v2-scatter [data-seat="albert-park"]')).toHaveClass(/is-declared/);
+  await expect(page.locator('.el-v2-ring-key')).toHaveText('dark outline = declared');
   // A seat that is only leading has neither.
   await expect(page.locator('.el-v2-hemi [data-seat="ashwood"] circle')).toHaveCount(1);
   await expect(page.locator('.el-v2-atlas [data-seat="ashwood"]').first()).not.toHaveClass(/is-declared/);
@@ -208,14 +237,49 @@ test('keyboard: Tab into the seat chart, arrows move, Enter selects, Esc clears'
   expect(await focused()).toBe(next);
 });
 
+test('the seat the keyboard lands on is read out; pointing is not', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'needs a keyboard');
+  await serveVicFeed(page, { stage: 'counting', timeline });
+  await page.goto(V2);
+  await mapsDrawn(page);
+  await page.locator('.el-v2-strip [data-seat="brunswick"]').first().hover();
+  await page.waitForTimeout(600);
+  await expect(page.locator('#el-live')).not.toContainText('Brunswick');
+  const inHemi = () => page.evaluate(() => Boolean(document.activeElement?.closest('.el-v2-hemi')));
+  for (let i = 0; i < 80 && !(await inHemi()); i += 1) await page.keyboard.press('Tab');
+  await page.keyboard.press('ArrowRight');
+  const { seat, label } = await page.evaluate(() => ({ seat: document.activeElement.dataset.seat, label: document.activeElement.getAttribute('aria-label') }));
+  expect(label).toMatch(/^.+ · .+ · (ahead|declared) · \d+\.\d%$|^.+ · no leader$/);
+  await expect(page.locator('#el-live')).toHaveText(label);
+  await page.keyboard.press('Enter');
+  await expect(page.locator(`.el-v2-hemi [data-seat="${seat}"]`)).toHaveAttribute('aria-current', 'true');
+  await expect(page.locator('.el-v2-hemi [aria-current]')).toHaveCount(1);
+});
+
+test('a repaint keeps focus on the Melbourne map rather than the state map', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'needs a keyboard');
+  await serveVicFeed(page, { stage: 'counting', timeline });
+  await page.goto(V2);
+  await mapsDrawn(page);
+  const metro = page.locator('.el-v2-atlas-metro [data-seat="brunswick"]');
+  await metro.focus();
+  // A narrower window redraws the charts with text (not the maps), which puts focus back.
+  const strip = await page.locator('.el-v2-strip').elementHandle();
+  const { width, height } = page.viewportSize();
+  await page.setViewportSize({ width: width - 200, height });
+  await expect.poll(() => strip.evaluate((element) => element.isConnected)).toBe(false);
+  expect(await page.evaluate(() => document.activeElement?.closest('.el-v2-atlas-metro') && document.activeElement.dataset.seat)).toBe('brunswick');
+  await expect(metro).toHaveAttribute('tabindex', '0');
+});
+
 test('the Chinese page at 390 px does not scroll sideways and its copy is Chinese', async ({ page }) => {
   await serveVicFeed(page, { stage: 'counting', timeline });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`${V2.replace('/en/', '/zh/')}&race=narre-warren-north`);
   await expect(page.locator('#el-v2')).toBeAttached();
   await expect(page.locator('.el-v2-hemi')).toContainText('过半需 45 席');
-  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-  expect(overflow).toBeLessThanOrEqual(0);
+  await mapsDrawn(page);
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 });
 
 test('has no serious axe violations', async ({ page }) => {

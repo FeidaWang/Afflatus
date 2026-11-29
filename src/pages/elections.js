@@ -48,7 +48,7 @@ import { renderCandidatePartyBadge, renderPartyBadge } from '../lib/electionPart
 import { ageSeconds, contestLeader, coveredSeats, isLocalHost, partyTally, primaryLeader, raceFreshness, raceIndex, seatStates, snapshotErrors, vicOfficeCount } from '../lib/electionResults.js';
 import { VISIBLE_CHECK_MS, createFeedController, fetchFeedJson } from '../lib/electionFeed.js';
 import { electionLabel, electionLocale, renderElectionHub, setElectionText, stopElectionHub } from './electionsHub.js';
-import { validTimeline } from '../../scripts/elections/timeline.mjs';
+import { timelineEntry, validTimeline } from '../../scripts/elections/timeline.mjs';
 
 const $ = (id) => document.getElementById(id);
 const DASH = '—';
@@ -97,7 +97,11 @@ let replayTimer = null;
 // The chart layout (?layout=v2): its map, the compact count timeline and the rows for the shown snapshot.
 let feedBase = null;
 let timeline = null;
-let timelineRequested = false;
+let timelineRequestedAt = 0;
+let timelinePending = false;
+let timelineView = null;
+// timeline.json is read again (at most this often) while it lacks the latest snapshot or failed to load.
+const TIMELINE_RETRY_MS = 60_000;
 let visualMap = null;
 let visualCache = null;
 let unbindVisual = null;
@@ -394,7 +398,7 @@ function visualContext() {
     state,
     lang,
     parties: partiesOf(event),
-    timeline,
+    timeline: visualTimeline(office, seats),
     replayIndex,
     playing: replayPlaying,
     status: renderVicContext(event, office),
@@ -427,20 +431,48 @@ function loadVisualMap(event, office) {
   loadMap(geography.map).then((map) => done({ key, map }), () => done({ key, map: null, failed: true }));
 }
 
-// Read once per feed. A missing or malformed file leaves the existing replay bar in place.
+// Read when the chart layout first draws, then again (throttled) while it lacks the latest snapshot: the
+// publisher writes it after latest.json and it is cached. A missing or malformed file leaves the existing
+// replay bar in place.
 function ensureTimeline(event) {
-  if (timelineRequested || !feedBase) return;
-  timelineRequested = true;
+  if (!feedBase || timelinePending) return;
+  const latest = feed?.state.snapshot?.snapshotId;
+  const current = timelineRequestedAt && timeline?.entries.some((entry) => entry.snapshotId === latest);
+  if (current || (timelineRequestedAt && Date.now() - timelineRequestedAt < TIMELINE_RETRY_MS)) return;
+  timelineRequestedAt = Date.now();
+  timelinePending = true;
   const owner = feed;
   fetchFeedJson(`${feedBase}${event.id}/timeline.json`).then((doc) => {
     if (feed !== owner || !validTimeline(doc)) return;
     timeline = doc;
     if ($('el-v2')) visualModule.refreshVisual(visualContext());
-  }).catch(() => {});
+  }).catch(() => {}).finally(() => {
+    if (feed === owner) timelinePending = false;
+  });
+}
+
+// The timeline as drawn: the file, plus the live snapshot when the file does not have it yet, worked out
+// on the page with the same seatStates() rule the publisher uses.
+function visualTimeline(office, seats) {
+  const live = feed?.state.snapshot;
+  if (!timeline || !live || timeline.entries.some((entry) => entry.snapshotId === live.snapshotId)
+    || Date.parse(live.publishedAt) < Date.parse(timeline.entries.at(-1)?.publishedAt)) return timeline;
+  if (timelineView?.timeline !== timeline || timelineView.live !== live) {
+    timelineView = { timeline, live, doc: { ...timeline, entries: [...timeline.entries, timelineEntry(live, office.id, seats)] } };
+  }
+  return timelineView.doc;
 }
 
 function replayToTimeline(index) {
-  const snapshotId = timeline?.entries[index]?.snapshotId;
+  const event = eventById(state.event);
+  const office = officeById(event, state.office);
+  const snapshotId = visualTimeline(office, seatCatalogue(event.id, office.id))?.entries[index]?.snapshotId;
+  // The last position is the live count, not a replay of it.
+  if (snapshotId && snapshotId === feed?.state.snapshot?.snapshotId) {
+    if (isReplay()) exitReplay();
+    else visualModule.refreshVisual(visualContext());
+    return;
+  }
   const at = replayHistory().findIndex((entry) => entry.snapshotId === snapshotId);
   if (at < 0) {
     $('el-live').textContent = T('That snapshot could not be read. Replay did not move.', '无法读取该快照，回放没有移动。');
@@ -1372,7 +1404,8 @@ function syncFeed(event) {
   replayIndex = null;
   feedBase = null;
   timeline = null;
-  timelineRequested = false;
+  timelineRequestedAt = 0;
+  timelinePending = false;
   feedEventId = event?.id ?? null;
   const direct = browserFeed(event);
   const local = localFeedBase();
@@ -1514,6 +1547,7 @@ function refreshFeedStatus() {
     refreshSources(event, seats);
     if (isReplay()) syncReplayBar();
   });
+  if ($('el-v2')) ensureTimeline(event);
 }
 
 function refreshResults() {
@@ -1539,6 +1573,7 @@ function refreshResults() {
       syncChangeTicker();
     }
     if (visual) {
+      ensureTimeline(event);
       visualModule.refreshVisual(visualContext());
     } else {
       const primaryOpen = $('el-tally').querySelector('.el-vic-primary')?.open;

@@ -696,6 +696,7 @@ a.el-btn:not(.el-btn-o){color:var(--el-bg)}
 .el-v2-shade-seg{flex-wrap:wrap;max-inline-size:100%}
 .el-v2-ramp{display:inline-flex;align-items:center;gap:6px;margin-inline-start:auto;font:11px/1 var(--el-mono);color:var(--el-muted)}
 .el-v2-ramp i{inline-size:110px;block-size:9px;border-radius:5px}
+.el-v2-ring-key{font:11px/1 var(--el-mono);color:var(--el-muted)}
 
 .el-v2-tools{display:flex;flex-wrap:wrap;align-items:flex-start;gap:8px 12px;margin-block-end:10px}
 .el-v2-tools .el-search{flex:1 1 220px;min-inline-size:0}

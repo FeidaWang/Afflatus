@@ -16,7 +16,7 @@ import { scatterSvg } from '../lib/electionCharts/scatter.js';
 import { seatFlowSvg } from '../lib/electionCharts/seatFlow.js';
 import { seatStripSvg } from '../lib/electionCharts/seatStrip.js';
 import { NEUTRAL, esc, num } from '../lib/electionCharts/shared.js';
-import { timelineSvg } from '../lib/electionCharts/timelineChart.js';
+import { timelineMoment, timelineSvg } from '../lib/electionCharts/timelineChart.js';
 import { VIC_EQUAL_SEATS } from '../config/vicEqualSeats.generated.js';
 
 export { VIC_2022_WINNERS, visualRows } from '../lib/electionVisual.js';
@@ -27,7 +27,8 @@ const STEPS = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], Arrow
 // Charts with text are drawn for the width their slot really has, so the text renders at its named size.
 const MEASURED = ['hemi', 'flow', 'scatter', 'dumb', 'strip', 'replay'];
 const RESIZE_STEP = 24;
-const clock = new Intl.DateTimeFormat('en-AU', { timeZone: 'Australia/Melbourne', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+// A seat reached by the keyboard is read out through the page's live region after this pause.
+const ANNOUNCE_MS = 300;
 
 let ctx = null;
 let preview = null;
@@ -35,6 +36,8 @@ let selected = () => null;
 const cache = { map: null, layout: null, boxes: null };
 const widths = {};
 let observer = null;
+let announceTimer = null;
+let quiet = false;
 
 const T = (en, zh) => (ctx.lang === 'zh' ? zh : en);
 const L = (pair) => (ctx.lang === 'zh' ? pair.zh : pair.en);
@@ -88,7 +91,7 @@ function ramp() {
 }
 
 function shadesHtml() {
-  return `<div class="el-seg el-v2-shade-seg" role="group" aria-label="${T('Shade the maps by', '地图着色方式')}">${SHADES.map((shade) => `<button type="button" data-shade="${shade}" aria-pressed="${shade === ctx.state.shade}">${shadeName(shade)}</button>`).join('')}</div>${ramp()}`;
+  return `<div class="el-seg el-v2-shade-seg" role="group" aria-label="${T('Shade the maps by', '地图着色方式')}">${SHADES.map((shade) => `<button type="button" data-shade="${shade}" aria-pressed="${shade === ctx.state.shade}">${shadeName(shade)}</button>`).join('')}</div>${ramp()}${ctx.state.shade === 'result' ? `<span class="el-v2-ring-key">${T('dark outline = declared', '深色描边 = 已宣布')}</span>` : ''}`;
 }
 
 function chipsHtml() {
@@ -152,8 +155,10 @@ function replayHtml() {
   const entries = ctx.timeline?.entries ?? [];
   if (entries.length < 2) return ctx.replayBar;
   const found = entries.findIndex((entry) => entry.snapshotId === ctx.snapshot.snapshotId);
-  const index = found < 0 ? entries.length - 1 : found;
-  const time = clock.format(Date.parse(entries[index].publishedAt));
+  // A snapshot the timeline lacks sits at the last entry recorded before it.
+  const shownAt = Date.parse(ctx.snapshot.publishedAt);
+  const index = found >= 0 ? found : entries.reduce((at, entry, i) => (Date.parse(entry.publishedAt) <= shownAt ? i : at), 0);
+  const time = timelineMoment(Date.parse(entries[index].publishedAt), ctx.lang);
   const playLabel = ctx.playing ? T('Pause', '暂停') : T('Play the count', '播放开票过程');
   return `<section class="el-panel el-v2-replay" aria-label="${T('Replay the count', '回放开票')}">
     ${cap(T('Seats ahead through the count', '开票过程中的领先席位'), T(`${entries.length} snapshots · Melbourne time`, `${entries.length} 个快照 · 墨尔本时间`))}
@@ -246,13 +251,22 @@ const root = () => document.getElementById('el-v2');
 
 function rememberFocus(host) {
   const el = document.activeElement;
-  const name = el && host.contains(el) ? el.closest('[data-v2-slot]')?.dataset.v2Slot : null;
-  if (!name) return null;
-  if (el.classList.contains('el-v2-range')) return `[data-v2-slot="${name}"] .el-v2-range`;
+  const scope = el && host.contains(el) ? el.closest('[data-v2-slot]') : null;
+  if (!scope) return null;
   const attribute = ['data-seat', 'data-shade', 'data-v2-play', 'data-replay'].find((item) => el.hasAttribute(item));
-  if (!attribute) return null;
-  const chart = el.closest('svg')?.classList[0];
-  return `[data-v2-slot="${name}"] ${chart ? `svg.${chart} ` : ''}[${attribute}="${CSS.escape(el.getAttribute(attribute))}"]`;
+  if (!attribute && !el.classList.contains('el-v2-range')) return null;
+  // Two charts can share a slot (the state and Melbourne maps), so the chart is kept by its place in the slot.
+  const svg = el.closest('svg');
+  return {
+    name: scope.dataset.v2Slot,
+    chart: svg ? [...scope.querySelectorAll('svg')].indexOf(svg) : -1,
+    selector: attribute ? `[${attribute}="${CSS.escape(el.getAttribute(attribute))}"]` : '.el-v2-range',
+  };
+}
+
+function recallFocus(host, focus) {
+  const scope = host.querySelector(`[data-v2-slot="${focus.name}"]`);
+  return (focus.chart < 0 ? scope : scope?.querySelectorAll('svg')[focus.chart])?.querySelector(focus.selector) ?? null;
 }
 
 function rove(mark) {
@@ -269,6 +283,10 @@ function paintLink(host) {
   const id = preview ?? selected();
   for (const mark of host.querySelectorAll('.is-linked')) mark.classList.remove('is-linked');
   if (id) for (const mark of host.querySelectorAll(`[data-seat="${CSS.escape(id)}"]`)) mark.classList.add('is-linked');
+  // aria-current, not aria-pressed: the marks are graphics-symbol, which allows only global ARIA states.
+  const chosen = selected();
+  for (const mark of host.querySelectorAll('svg .el-v2-mark[aria-current]')) mark.removeAttribute('aria-current');
+  if (chosen) for (const mark of host.querySelectorAll(`svg .el-v2-mark[data-seat="${CSS.escape(chosen)}"]`)) mark.setAttribute('aria-current', 'true');
   const card = host.querySelector('[data-v2-slot="card"]');
   if (card) card.innerHTML = SLOTS.card();
 }
@@ -288,10 +306,13 @@ function paint(host, names = null) {
   if (replay && (!names || names.includes('replay'))) observer?.observe(replay);
   applyDim(host);
   paintLink(host);
-  const target = focus && host.querySelector(focus);
+  const target = focus && recallFocus(host, focus);
   if (target) {
     if (target.closest('svg')) rove(target);
+    // Putting focus back after a repaint is not a move, so nothing is read out.
+    quiet = true;
     target.focus({ preventScroll: true });
+    quiet = false;
   }
 }
 
@@ -369,6 +390,16 @@ function neighbour(mark, key) {
   return best;
 }
 
+// Each chart is one image to assistive technology, so the seat the keyboard lands on is read out here.
+function announce(mark) {
+  const text = mark.getAttribute('aria-label');
+  clearTimeout(announceTimer);
+  announceTimer = setTimeout(() => {
+    const live = document.getElementById('el-live');
+    if (live && text) live.textContent = text;
+  }, ANNOUNCE_MS);
+}
+
 export function bindVisual(host, { onSelect, onShade, onReplay, onPlay, selected: current = () => null }) {
   selected = current;
   const markOf = (target) => {
@@ -390,7 +421,9 @@ export function bindVisual(host, { onSelect, onShade, onReplay, onPlay, selected
     },
     focusin: (event) => {
       const mark = markOf(event.target);
-      if (mark) show(mark.dataset.seat);
+      if (!mark) return;
+      show(mark.dataset.seat);
+      if (!quiet) announce(mark);
     },
     focusout: (event) => {
       if (markOf(event.target) && !markOf(event.relatedTarget)) show(null);
@@ -434,6 +467,7 @@ export function bindVisual(host, { onSelect, onShade, onReplay, onPlay, selected
   applyDim(host);
   watchWidths(host);
   return () => {
+    clearTimeout(announceTimer);
     observer?.disconnect();
     observer = null;
     window.removeEventListener('error', quietLoop, true);
