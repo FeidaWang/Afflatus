@@ -1,0 +1,90 @@
+/* ============================================================
+   Per-seat view data and shading for the chart layout. Who leads and whether a
+   seat is called come only from seatStates(); nothing here compares votes to
+   decide that. Party colours come only from PARTIES.
+   ============================================================ */
+import { interpolateRgb } from 'd3-interpolate';
+import { displayPartyId } from './electionRules.js';
+import { raceIndex } from './electionResults.js';
+
+export { VIC_2022_WINNERS } from '../config/vicPriorWinners.generated.js';
+export { visualEnabled } from './electionState.js';
+
+const NEUTRAL = '#C7C8C4';
+const PAPER = '#FAF8F4';
+
+const clamp = (value) => Math.min(1, Math.max(0, value));
+const byParty = (rows) => Object.fromEntries((rows || []).map(({ party, ...rest }) => [party, rest]));
+
+/** Both finalists, larger first, with their share of the two-candidate-preferred count. */
+function twoCandidateRows(race) {
+  const pair = race?.twoCandidate;
+  if (pair?.status !== 'available' || pair.candidates.length !== 2 || pair.candidates.some(({ votes }) => votes === null)) return null;
+  const total = pair.candidates[0].votes + pair.candidates[1].votes;
+  if (!total) return null;
+  return pair.candidates
+    .map(({ candidateId, votes }) => {
+      const found = race.candidates.find((candidate) => candidate.candidateId === candidateId);
+      return { party: displayPartyId(found), pct: votes * 100 / total, name: found?.name ?? candidateId };
+    })
+    .sort((a, b) => b.pct - a.pct);
+}
+
+function leaderShare(tcp, party) {
+  const shares = party && tcp ? tcp.filter((entry) => entry.party === party).map((entry) => entry.pct) : [];
+  return shares.length ? Math.max(...shares) : null;
+}
+
+export function visualRows(seats, snapshot, states, priorWinners) {
+  const races = raceIndex(snapshot);
+  return seats.map((seat, index) => {
+    const race = races.get(seat.seatId);
+    const state = states[seat.seatId];
+    const compared = snapshot?.comparison?.races?.[race?.raceId]?.primary;
+    const primary = byParty(compared);
+    const tcp = twoCandidateRows(race);
+    const party = state?.party ?? null;
+    const winner = priorWinners?.[seat.seatId] ?? null;
+    return {
+      seatId: seat.seatId,
+      name: seat.label,
+      areaId: seat.area ?? null,
+      index,
+      status: state?.status ?? 'none',
+      stale: Boolean(state?.stale),
+      party,
+      leadPct: leaderShare(tcp, party),
+      tcp,
+      primary: Object.fromEntries(Object.entries(primary).map(([id, row]) => [id, row.currentPct])),
+      prior: { winner, primary: Object.fromEntries(Object.entries(primary).map(([id, row]) => [id, row.priorPct])) },
+      laborDelta: primary.labor ? primary.labor.deltaPp : null,
+      changed: Boolean(winner && party && winner !== party),
+      progress: { reported: race?.progress?.reported ?? 0, total: race?.progress?.total ?? 0 },
+    };
+  });
+}
+
+const toHex = (rgb) => `#${rgb.match(/\d+/g).slice(0, 3).map((part) => Number(part).toString(16).padStart(2, '0')).join('').toUpperCase()}`;
+const ramp = (color, t) => (t >= 1 ? color : toHex(interpolateRgb(PAPER, color)(t)));
+const colorOf = (parties, id) => parties.find((party) => party.id === id)?.color ?? null;
+
+export function shadeFill(row, shade, parties) {
+  if (shade === 'labor') {
+    const labor = colorOf(parties, 'labor');
+    return { fill: row.laborDelta === null || !labor ? NEUTRAL : ramp(labor, clamp(-row.laborDelta / 36)), ring: false };
+  }
+  if (shade === 'onenation') {
+    const color = colorOf(parties, 'onenation');
+    return { fill: color ? ramp(color, clamp((row.primary.onenation ?? 0) / 40)) : NEUTRAL, ring: false };
+  }
+  const color = row.party && row.status !== 'none' && row.status !== 'unavailable' ? colorOf(parties, row.party) : null;
+  if (!color) return { fill: NEUTRAL, ring: false };
+  if (row.status === 'called' || row.status === 'final') return { fill: color, ring: true };
+  return { fill: ramp(color, 0.42 + 0.58 * clamp(((row.leadPct ?? 50) - 50) / 12)), ring: false };
+}
+
+export function visualTally(rows) {
+  const tally = {};
+  for (const row of rows) tally[row.party ?? 'none'] = (tally[row.party ?? 'none'] || 0) + 1;
+  return tally;
+}

@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { parseState, serializeState, withEvent, withGeography, withOffice, withRace } from '../src/lib/electionState.js';
+import { parseState, serializeState, withEvent, withGeography, withOffice, withRace, withShade } from '../src/lib/electionState.js';
 
 describe('election view state', () => {
   it('has exactly the agreed fields', () => {
-    expect(Object.keys(parseState('')).sort()).toEqual(['displayMode', 'event', 'geographyArea', 'geographyView', 'office', 'raceId', 'snapshotId']);
+    expect(Object.keys(parseState('')).sort()).toEqual(['displayMode', 'event', 'geographyArea', 'geographyView', 'layout', 'office', 'raceId', 'shade', 'snapshotId']);
   });
 
   it('treats no event or an unknown event as the hub', () => {
@@ -93,5 +93,26 @@ describe('election view state', () => {
     const state = parseState('?event=us-2026&race=NY-12');
     expect(withGeography(state, { area: 'NY' })).toMatchObject({ raceId: 'NY-12', geographyArea: 'NY' });
     expect(withGeography(state, { view: 'schematic' })).toMatchObject({ raceId: 'NY-12', geographyView: 'schematic' });
+  });
+
+  it('layout 和 shade 往返', () => {
+    const s = parseState('?event=vic-2026&office=assembly&layout=v2&shade=labor');
+    expect(s).toMatchObject({ layout: 'v2', shade: 'labor' });
+    expect(serializeState(s)).toBe('?event=vic-2026&office=assembly&layout=v2&shade=labor');
+  });
+
+  it('未知值被丢弃，默认网址不变', () => {
+    expect(parseState('?event=vic-2026&layout=v9&shade=rainbow')).toMatchObject({ layout: null, shade: 'result' });
+    expect(serializeState(parseState('?event=vic-2026&office=assembly'))).toBe('?event=vic-2026&office=assembly');
+    expect(serializeState(parseState('?event=vic-2026&office=assembly&shade=labor'))).toBe('?event=vic-2026&office=assembly');
+  });
+
+  it('换议院保留 layout、复位 shade；选席位两者都保留', () => {
+    const s = parseState('?event=vic-2026&office=assembly&layout=v2&shade=onenation');
+    expect(withOffice(s, 'council')).toMatchObject({ layout: 'v2', shade: 'result' });
+    expect(withRace(s, 'albert-park')).toMatchObject({ layout: 'v2', shade: 'onenation', raceId: 'albert-park' });
+    expect(withGeography(s, { area: 'x' })).toMatchObject({ layout: 'v2', shade: 'onenation' });
+    expect(withShade(s, 'labor')).toMatchObject({ layout: 'v2', shade: 'labor' });
+    expect(withShade(s, 'bogus')).toMatchObject({ shade: 'result' });
   });
 });

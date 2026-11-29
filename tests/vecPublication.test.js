@@ -140,7 +140,7 @@ it('separates test identity, election-day collection, and explicitly enabled pub
   refusePointer = false;
   await expect(publishVecLatest(store, { env, fetchImpl })).resolves.toBe('published');
   await expect(publishVecLatest(store, { env, fetchImpl })).resolves.toBe('unchanged');
-  expect(uploaded).toHaveLength(2);
+  expect(uploaded).toHaveLength(3); // snapshot, pointer, timeline
 
   const res = { status: vi.fn().mockReturnThis(), json: vi.fn(), setHeader: vi.fn() };
   const request = (file) => handler({ method: 'GET', query: { event: 'vic-2026', file } }, res);

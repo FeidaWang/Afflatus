@@ -1,0 +1,476 @@
+/* ============================================================
+   Chart-first layout for a single-member house (behind ?layout=v2).
+   DOM glue only: the chart modules draw, elections.js owns state, feed and
+   replay. This file lays the charts out, repaints them in place, links every
+   chart to the same seat and moves the keyboard between seats. Who leads comes
+   from the rows (seatStates() upstream); colours come from PARTIES.
+   ============================================================ */
+import { geographyFor } from '../lib/electionGeography.js';
+import { renderPartyBadge } from '../lib/electionPartyMarkup.js';
+import { shadeFill, visualTally } from '../lib/electionVisual.js';
+import { atlasBoxes, atlasSvg } from '../lib/electionCharts/atlas.js';
+import { dumbbellSvg, signed } from '../lib/electionCharts/dumbbell.js';
+import { EQUAL_SIZE, equalSeatLayout, equalSeatsSvg } from '../lib/electionCharts/equalSeats.js';
+import { hemicycleSvg } from '../lib/electionCharts/hemicycle.js';
+import { scatterSvg } from '../lib/electionCharts/scatter.js';
+import { seatFlowSvg } from '../lib/electionCharts/seatFlow.js';
+import { seatStripSvg } from '../lib/electionCharts/seatStrip.js';
+import { NEUTRAL, esc, num } from '../lib/electionCharts/shared.js';
+import { timelineMoment, timelineSvg } from '../lib/electionCharts/timelineChart.js';
+import { VIC_EQUAL_SEATS } from '../config/vicEqualSeats.generated.js';
+
+export { VIC_2022_WINNERS, visualRows } from '../lib/electionVisual.js';
+
+const SHADES = ['result', 'labor', 'onenation'];
+const ORDERED = new Set(['el-v2-hemi', 'el-v2-strip']);
+const STEPS = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] };
+// Charts with text are drawn for the width their slot really has, so the text renders at its named size.
+const MEASURED = ['hemi', 'flow', 'scatter', 'dumb', 'strip', 'replay'];
+const RESIZE_STEP = 24;
+// A seat reached by the keyboard is read out through the page's live region after this pause.
+const ANNOUNCE_MS = 300;
+
+let ctx = null;
+let preview = null;
+let selected = () => null;
+const cache = { map: null, layout: null, boxes: null };
+const widths = {};
+let observer = null;
+let announceTimer = null;
+let quiet = false;
+
+const T = (en, zh) => (ctx.lang === 'zh' ? zh : en);
+const L = (pair) => (ctx.lang === 'zh' ? pair.zh : pair.en);
+const cap = (title, note = '') => `<p class="el-v2-cap"><b>${title}</b>${note ? `<span>${note}</span>` : ''}</p>`;
+const partyOf = (id) => ctx.parties.find((party) => party.id === id) ?? null;
+const leads = (row) => Boolean(row.party) && row.status !== 'none' && row.status !== 'unavailable';
+const partyName = (id) => (partyOf(id) ? L(partyOf(id)) : T('No lead', '未领先'));
+const colourOf = (id) => partyOf(id)?.color ?? NEUTRAL;
+
+function luminance(hex) {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+// White or ink, whichever reads better on the fill.
+const textOn = (hex) => (1.05 / (luminance(hex) + 0.05) >= (luminance(hex) + 0.05) / 0.0603 ? '#FFFFFF' : '#16191A');
+
+// The layout built ahead of time for this map and seat list; anything else is laid out here.
+const presetLayout = (map, rows) => (map.id === VIC_EQUAL_SEATS.mapId && map.version === VIC_EQUAL_SEATS.version
+  && rows.length === VIC_EQUAL_SEATS.layout.length && rows.every((row, i) => row.seatId === VIC_EQUAL_SEATS.layout[i].seatId)
+  ? VIC_EQUAL_SEATS.layout : null);
+
+function mapParts() {
+  if (cache.map !== ctx.map) {
+    cache.map = ctx.map;
+    cache.layout = ctx.map ? presetLayout(ctx.map, ctx.rows) ?? equalSeatLayout(ctx.map, ctx.rows, EQUAL_SIZE) : null;
+    cache.boxes = ctx.map ? atlasBoxes(ctx.map, ctx.rows) : null;
+  }
+  return cache;
+}
+
+const shadeName = (shade) => ({
+  result: T('Who is ahead', '谁领先'),
+  labor: T('Labor swing', '工党摆动'),
+  onenation: T('One Nation vote', '一国党得票'),
+})[shade];
+
+function topParty() {
+  const tally = visualTally(ctx.rows);
+  return ctx.parties.reduce((best, party) => ((tally[party.id] ?? 0) > (tally[best?.id] ?? 0) ? party : best), null)?.id ?? 'labor';
+}
+
+function ramp() {
+  const shade = ctx.state.shade;
+  const fill = (row) => shadeFill({ status: 'leading', primary: {}, laborDelta: null, ...row }, shade, ctx.parties).fill;
+  const [lo, hi, from, to] = shade === 'labor'
+    ? ['0', T('−36 pts', '−36 点'), fill({ laborDelta: 0 }), fill({ laborDelta: -36 })]
+    : shade === 'onenation'
+      ? ['0%', '40%', fill({ primary: { onenation: 0 } }), fill({ primary: { onenation: 40 } })]
+      : ['50%', '62%+', fill({ party: topParty(), leadPct: 50 }), fill({ party: topParty(), leadPct: 62 })];
+  return `<span class="el-v2-ramp" aria-hidden="true"><span>${lo}</span><i style="background:linear-gradient(90deg,${from},${to})"></i><span>${hi}</span></span>`;
+}
+
+function shadesHtml() {
+  return `<div class="el-seg el-v2-shade-seg" role="group" aria-label="${T('Shade the maps by', '地图着色方式')}">${SHADES.map((shade) => `<button type="button" data-shade="${shade}" aria-pressed="${shade === ctx.state.shade}">${shadeName(shade)}</button>`).join('')}</div>${ramp()}${ctx.state.shade === 'result' ? `<span class="el-v2-ring-key">${T('dark outline = declared', '深色描边 = 已宣布')}</span>` : ''}`;
+}
+
+function chipsHtml() {
+  const tally = visualTally(ctx.rows);
+  const ids = ctx.parties.map((party) => party.id).filter((id) => tally[id]).sort((a, b) => tally[b] - tally[a]);
+  return `<ul class="el-v2-chips">${ids.map((id) => `<li data-party="${id}">${renderPartyBadge(ctx.event.family, id, 'sm')}<span>${partyName(id)}</span><b>${tally[id]}</b></li>`).join('')}${tally.none ? `<li data-party="none"><i aria-hidden="true"></i><span>${T('No lead yet', '尚无领先')}</span><b>${tally.none}</b></li>` : ''}</ul>`;
+}
+
+function atlasHtml() {
+  if (ctx.mapFailed) return `<p class="el-geo-gap">${T('The map could not load. Every seat remains in the other charts and the table.', '地图未能加载。全部选区仍在其他图表和表格中。')}</p>`;
+  if (!ctx.map) return `<p class="el-note">${T('Loading the map…', '正在加载地图…')}</p>`;
+  const { boxes } = mapParts();
+  const shade = shadeName(ctx.state.shade);
+  const options = { shade: ctx.state.shade, parties: ctx.parties, lang: ctx.lang };
+  return `<div class="el-v2-atlas-state">${atlasSvg(ctx.map, ctx.rows, { ...options, box: boxes.state, label: T(`Map of Victoria, ${ctx.rows.length} districts shaded by ${shade}`, `维多利亚州地图，${ctx.rows.length} 个选区按「${shade}」着色`) })}</div>`
+    + `<div class="el-v2-atlas-metro">${atlasSvg(ctx.map, ctx.rows, { ...options, box: boxes.metro, label: T(`Map of Greater Melbourne shaded by ${shade}`, `大墨尔本地图，按「${shade}」着色`) })}</div>`;
+}
+
+function equalHtml() {
+  if (!ctx.map) return ctx.mapFailed ? '' : `<p class="el-note">${T('Loading the map…', '正在加载地图…')}</p>`;
+  return equalSeatsSvg(mapParts().layout, ctx.rows, { shade: ctx.state.shade, parties: ctx.parties, lang: ctx.lang, r: EQUAL_SIZE.r });
+}
+
+const rowFor = (seatId) => ctx.rows.find((row) => row.seatId === seatId) ?? null;
+
+function defaultRow() {
+  const close = ctx.rows.filter((row) => leads(row) && row.leadPct !== null).sort((a, b) => a.leadPct - b.leadPct)[0];
+  return close ?? ctx.rows[0] ?? null;
+}
+
+function cardHtml(row) {
+  if (!row) return '';
+  const seat = ctx.seats.find((item) => item.seatId === row.seatId);
+  const { reported, total } = row.progress;
+  const sub = [
+    ...(seat?.group ? [esc(seat.group)] : []),
+    ...(total ? [T(`${reported}/${total} places reported`, `已报 ${reported}/${total} 投票站`)] : []),
+    `2022 ${row.prior.winner ? partyName(row.prior.winner) : '—'} → ${leads(row) ? partyName(row.party) : T('No lead', '未领先')}`,
+  ].join(' · ');
+  const tcp = row.tcp
+    ? `<div class="el-v2-tcp">${row.tcp.map((item) => {
+      const colour = colourOf(item.party);
+      return `<span style="flex-grow:${num(item.pct)};background:${colour};color:${textOn(colour)}">${item.pct.toFixed(1)}%</span>`;
+    }).join('')}</div><p class="el-v2-tcp-names">${row.tcp.map((item) => `<span>${esc(item.name)}</span>`).join('')}</p>`
+    : '';
+  const ids = ctx.parties.map((party) => party.id)
+    .filter((id) => (row.primary[id] ?? 0) > 0 || (row.prior.primary[id] ?? 0) > 0)
+    .sort((a, b) => (row.primary[b] ?? 0) - (row.primary[a] ?? 0));
+  const width = (pct) => num(Math.min(100, (pct ?? 0) * 1.6));
+  const primary = ids.length
+    ? `${cap(T('First preferences', '首选票'), T('grey 2022 · colour 2026', '灰 = 2022 · 彩 = 2026'))}<div class="el-v2-pv">${ids.map((id) => {
+      const now = row.primary[id] ?? 0;
+      const before = row.prior.primary[id] ?? 0;
+      return `<span>${partyName(id)}</span><span class="el-v2-pv-bars"><i style="inline-size:${width(before)}%"></i><i style="inline-size:${width(now)}%;background:${colourOf(id)}"></i><span class="el-sr">2022 ${before.toFixed(1)}%, 2026 ${now.toFixed(1)}%</span></span><em>${signed(now - before)}</em>`;
+    }).join('')}</div>`
+    : '';
+  return `<h2>${esc(L(row.name))}</h2><p class="el-v2-card-sub">${sub}</p>${tcp}${primary}${ctx.facts(row.seatId)}`;
+}
+
+function replayHtml() {
+  const entries = ctx.timeline?.entries ?? [];
+  if (entries.length < 2) return ctx.replayBar;
+  const found = entries.findIndex((entry) => entry.snapshotId === ctx.snapshot.snapshotId);
+  // A snapshot the timeline lacks sits at the last entry recorded before it.
+  const shownAt = Date.parse(ctx.snapshot.publishedAt);
+  const index = found >= 0 ? found : entries.reduce((at, entry, i) => (Date.parse(entry.publishedAt) <= shownAt ? i : at), 0);
+  const time = timelineMoment(Date.parse(entries[index].publishedAt), ctx.lang);
+  const playLabel = ctx.playing ? T('Pause', '暂停') : T('Play the count', '播放开票过程');
+  return `<section class="el-panel el-v2-replay" aria-label="${T('Replay the count', '回放开票')}">
+    ${cap(T('Seats ahead through the count', '开票过程中的领先席位'), T(`${entries.length} snapshots · Melbourne time`, `${entries.length} 个快照 · 墨尔本时间`))}
+    ${timelineSvg(ctx.timeline, { parties: ctx.parties, lang: ctx.lang, majority: ctx.office.majority, index, width: widths.replay })}
+    <div class="el-v2-play">
+      <button type="button" class="el-v2-play-btn" data-v2-play aria-pressed="${ctx.playing}" aria-label="${playLabel}"><span aria-hidden="true">${ctx.playing ? '❚❚' : '▶'}</span></button>
+      <input type="range" class="el-v2-range" min="0" max="${entries.length - 1}" value="${index}" aria-label="${T('Snapshot', '快照')}" aria-valuetext="${time}">
+      <output>${time}</output>
+      ${ctx.replayIndex !== null ? `<button type="button" class="el-btn el-btn-o el-btn-sm" data-replay="exit">${T('Back to latest', '回到最新')}</button>` : ''}
+    </div>
+  </section>`;
+}
+
+const SLOTS = {
+  status: () => ctx.status,
+  hemi: () => hemicycleSvg(ctx.rows, { parties: ctx.parties, majority: ctx.office.majority, lang: ctx.lang, width: widths.hemi }),
+  chips: chipsHtml,
+  flow: () => seatFlowSvg(ctx.rows, { parties: ctx.parties, lang: ctx.lang, width: widths.flow }),
+  shades: shadesHtml,
+  atlas: atlasHtml,
+  card: () => cardHtml(rowFor(preview ?? selected()) ?? defaultRow()),
+  equal: equalHtml,
+  scatter: () => scatterSvg(ctx.rows, { parties: ctx.parties, lang: ctx.lang, width: widths.scatter }),
+  dumb: () => dumbbellSvg(ctx.snapshot.comparison.offices[ctx.office.id].parties, { parties: ctx.parties, lang: ctx.lang, width: widths.dumb }),
+  primary: () => ctx.primaryTable,
+  strip: () => seatStripSvg(ctx.rows, { parties: ctx.parties, lang: ctx.lang, width: widths.strip }),
+  replay: replayHtml,
+};
+const slot = (name, tag = 'div', attrs = '') => `<${tag} data-v2-slot="${name}"${attrs}>${SLOTS[name]()}</${tag}>`;
+
+function searchHtml() {
+  const geography = geographyFor(ctx.event.id, ctx.office.id);
+  const areas = [...new Map(ctx.seats.filter((seat) => seat.area).map((seat) => [seat.area, seat.group])).entries()];
+  return `<div class="el-v2-tools">
+      <form class="el-search" id="el-search-form" role="search">
+        <label for="el-search" class="el-sr">${T('Find a seat', '查找席位')}</label>
+        <input id="el-search" type="search" list="el-search-list" autocomplete="off" enterkeyhint="search" placeholder="${T('Search seats…', '搜索席位…')}">
+        <datalist id="el-search-list">${ctx.seats.map((seat) => `<option value="${esc(L(seat.label))}"></option>`).join('')}</datalist>
+        <p class="el-note" id="el-search-note" role="status"></p>
+      </form>
+      ${areas.length ? `<label class="el-v2-area"><span>${geography ? L(geography.areaLabel) : T('Region', '大区')}</span><select id="el-area"><option value="">${T('All', '全部')}</option>${areas.map(([id, name]) => `<option value="${esc(id)}"${id === ctx.state.geographyArea ? ' selected' : ''}>${esc(name)}</option>`).join('')}</select></label>` : ''}
+    </div>`;
+}
+
+export function renderVisual(next) {
+  ctx = next;
+  preview = null;
+  const geography = geographyFor(ctx.event.id, ctx.office.id);
+  const html = `<div class="el-v2" id="el-v2">
+    <div class="el-v2-head">
+      <section class="el-panel el-v2-hemi-panel">
+        ${slot('status')}
+        ${cap(T(`${ctx.rows.length} seats · ahead on current count`, `${ctx.rows.length} 席 · 按当前计票领先`), T('paler = closer · dot = declared', '颜色越浅越胶着 · 圆点 = 已宣布'))}
+        ${slot('hemi')}
+        ${slot('chips')}
+      </section>
+      <section class="el-panel el-v2-flow-panel">${cap(T('Where the seats went', '席位去向'))}${slot('flow')}</section>
+    </div>
+    ${slot('shades', 'div', ' class="el-v2-shades"')}
+    <div class="el-v2-atlas-row">
+      <section class="el-panel el-v2-maps-panel">
+        ${cap(T('Victoria', '维多利亚州'), T('Greater Melbourne', '大墨尔本'))}
+        ${searchHtml()}
+        ${slot('atlas', 'div', ' class="el-v2-maps"')}
+        ${geography ? `<p class="el-v2-credit">${L(geography.credit)}</p>` : ''}
+      </section>
+      ${slot('card', 'section', ` class="el-panel el-v2-card" id="el-v2-card" aria-label="${T('Seat details', '选区详情')}"`)}
+      <aside class="el-panel el-drawer" id="el-drawer" aria-label="${T('Race details', '比赛详情')}" hidden></aside>
+    </div>
+    <div class="el-v2-compare">
+      <section class="el-panel">${cap(T('Every seat the same size', '每席等大'))}${slot('equal')}</section>
+      <section class="el-panel">${cap(T('Labor’s loss against One Nation’s vote', '工党失票与一国党得票'), T('dot = seat, coloured by leader', '点 = 选区，按领先方着色'))}${slot('scatter')}</section>
+    </div>
+    <section class="el-panel el-v2-votes">
+      ${cap(T('First-preference vote', '首选票得票率'), T('○ 2022  ● 2026 counted · change in points', '○ 2022  ● 2026 已计 · 变化（百分点）'))}
+      ${slot('dumb')}
+      <details class="el-v2-table"><summary>${T('View as table', '以表格查看')}</summary>${slot('primary')}</details>
+    </section>
+    <section class="el-panel el-v2-strip-row">
+      ${cap(T('Every seat by two-candidate lead', '全部席位 · 按两党对比领先幅度排序'), T('bar = leader’s share · square = 2022 holder', '柱 = 领先者得票率 · 方块 = 2022 当选方'))}
+      ${slot('strip')}
+      <details class="el-v2-table"><summary>${T('View as table', '以表格查看')}</summary><div id="el-races-table"></div></details>
+    </section>
+    ${slot('replay', 'div', ' class="el-v2-replay-row"')}
+  </div>`;
+  return html;
+}
+
+const root = () => document.getElementById('el-v2');
+
+function rememberFocus(host) {
+  const el = document.activeElement;
+  const scope = el && host.contains(el) ? el.closest('[data-v2-slot]') : null;
+  if (!scope) return null;
+  const attribute = ['data-seat', 'data-shade', 'data-v2-play', 'data-replay'].find((item) => el.hasAttribute(item));
+  if (!attribute && !el.classList.contains('el-v2-range')) return null;
+  // Two charts can share a slot (the state and Melbourne maps), so the chart is kept by its place in the slot.
+  const svg = el.closest('svg');
+  return {
+    name: scope.dataset.v2Slot,
+    chart: svg ? [...scope.querySelectorAll('svg')].indexOf(svg) : -1,
+    selector: attribute ? `[${attribute}="${CSS.escape(el.getAttribute(attribute))}"]` : '.el-v2-range',
+  };
+}
+
+function recallFocus(host, focus) {
+  const scope = host.querySelector(`[data-v2-slot="${focus.name}"]`);
+  return (focus.chart < 0 ? scope : scope?.querySelectorAll('svg')[focus.chart])?.querySelector(focus.selector) ?? null;
+}
+
+function rove(mark) {
+  for (const other of mark.closest('svg')?.querySelectorAll('[tabindex]') ?? []) other.tabIndex = other === mark ? 0 : -1;
+}
+
+function applyDim(host) {
+  const area = ctx.state.geographyArea;
+  const inArea = new Set(ctx.rows.filter((row) => row.areaId === area).map((row) => row.seatId));
+  for (const mark of host.querySelectorAll('svg [data-seat]')) mark.classList.toggle('is-dim', inArea.size > 0 && !inArea.has(mark.dataset.seat));
+}
+
+function paintLink(host) {
+  const id = preview ?? selected();
+  for (const mark of host.querySelectorAll('.is-linked')) mark.classList.remove('is-linked');
+  if (id) for (const mark of host.querySelectorAll(`[data-seat="${CSS.escape(id)}"]`)) mark.classList.add('is-linked');
+  // aria-current, not aria-pressed: the marks are graphics-symbol, which allows only global ARIA states.
+  const chosen = selected();
+  for (const mark of host.querySelectorAll('svg .el-v2-mark[aria-current]')) mark.removeAttribute('aria-current');
+  if (chosen) for (const mark of host.querySelectorAll(`svg .el-v2-mark[data-seat="${CSS.escape(chosen)}"]`)) mark.setAttribute('aria-current', 'true');
+  const card = host.querySelector('[data-v2-slot="card"]');
+  if (card) card.innerHTML = SLOTS.card();
+}
+
+// The replay chart sits inside its panel's padding, so the panel's content box is measured.
+const measured = (host, name) => {
+  const element = host.querySelector(`[data-v2-slot="${name}"]`);
+  return name === 'replay' ? element?.querySelector('.el-v2-replay') : element;
+};
+
+function paint(host, names = null) {
+  const focus = rememberFocus(host);
+  for (const element of host.querySelectorAll('[data-v2-slot]')) {
+    if (!names || names.includes(element.dataset.v2Slot)) element.innerHTML = SLOTS[element.dataset.v2Slot]();
+  }
+  const replay = measured(host, 'replay');
+  if (replay && (!names || names.includes('replay'))) observer?.observe(replay);
+  applyDim(host);
+  paintLink(host);
+  const target = focus && recallFocus(host, focus);
+  if (target) {
+    if (target.closest('svg')) rove(target);
+    // Putting focus back after a repaint is not a move, so nothing is read out.
+    quiet = true;
+    target.focus({ preventScroll: true });
+    quiet = false;
+  }
+}
+
+// WebKit reports "ResizeObserver loop completed with undelivered notifications" when a redraw resizes an
+// observed slot; the notification is simply delivered next frame. Only that message is silenced.
+function quietLoop(event) {
+  if (/^ResizeObserver loop/.test(event.message ?? '')) {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  }
+}
+
+// Redraws a chart when its slot first gets a width, or later changes by RESIZE_STEP px or more.
+function watchWidths(host) {
+  window.addEventListener('error', quietLoop, true);
+  observer?.disconnect();
+  observer = null;
+  if (typeof ResizeObserver !== 'function') return;
+  observer = new ResizeObserver((entries) => {
+    const changed = [];
+    for (const entry of entries) {
+      const name = entry.target.closest('[data-v2-slot]')?.dataset.v2Slot;
+      const width = Math.round(entry.contentRect.width);
+      if (!name || !width || (widths[name] !== undefined && Math.abs(width - widths[name]) < RESIZE_STEP)) continue;
+      widths[name] = width;
+      changed.push(name);
+    }
+    // Painting inside the callback resizes observed slots again, which WebKit reports as a "ResizeObserver loop" error.
+    if (changed.length) requestAnimationFrame(() => ctx && root() === host && paint(host, changed));
+  });
+  for (const name of MEASURED) {
+    const element = measured(host, name);
+    if (element) observer.observe(element);
+  }
+}
+
+/** Repaints every chart from a new snapshot, shading, map or replay position; keeps focus and open tables. */
+export function refreshVisual(next) {
+  ctx = next;
+  const host = root();
+  if (host) paint(host);
+}
+
+/** Highlights one seat in every chart and shows it on the card; null goes back to the selected seat. */
+export function focusVisualSeat(seatId) {
+  preview = seatId ?? null;
+  const host = root();
+  if (host && ctx) paintLink(host);
+}
+
+function centre(mark) {
+  const box = mark.getBBox();
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+}
+
+function neighbour(mark, key) {
+  const svg = mark.closest('svg');
+  const marks = [...svg.querySelectorAll('.el-v2-mark[tabindex]')];
+  if (ORDERED.has(svg.classList[0])) {
+    const step = key === 'ArrowRight' || key === 'ArrowDown' ? 1 : -1;
+    return marks[(marks.indexOf(mark) + step + marks.length) % marks.length];
+  }
+  const [ux, uy] = STEPS[key];
+  const from = centre(mark);
+  let best = null;
+  let score = Infinity;
+  for (const other of marks) {
+    if (other === mark) continue;
+    const at = centre(other);
+    const along = (at.x - from.x) * ux + (at.y - from.y) * uy;
+    if (along <= 0) continue;
+    const value = along + 2 * Math.abs((at.x - from.x) * uy - (at.y - from.y) * ux);
+    if (value < score) [best, score] = [other, value];
+  }
+  return best;
+}
+
+// Each chart is one image to assistive technology, so the seat the keyboard lands on is read out here.
+function announce(mark) {
+  const text = mark.getAttribute('aria-label');
+  clearTimeout(announceTimer);
+  announceTimer = setTimeout(() => {
+    const live = document.getElementById('el-live');
+    if (live && text) live.textContent = text;
+  }, ANNOUNCE_MS);
+}
+
+export function bindVisual(host, { onSelect, onShade, onReplay, onPlay, selected: current = () => null }) {
+  selected = current;
+  const markOf = (target) => {
+    const mark = target?.closest?.('[data-seat]');
+    return mark && mark.closest('svg') && host.contains(mark) ? mark : null;
+  };
+  const show = (id) => {
+    if (preview === id) return;
+    focusVisualSeat(id);
+  };
+  const handlers = {
+    pointerover: (event) => {
+      const mark = markOf(event.target);
+      if (mark) show(mark.dataset.seat);
+    },
+    pointerout: (event) => {
+      const mark = markOf(event.target);
+      if (mark && markOf(event.relatedTarget)?.dataset.seat !== mark.dataset.seat) show(null);
+    },
+    focusin: (event) => {
+      const mark = markOf(event.target);
+      if (!mark) return;
+      show(mark.dataset.seat);
+      if (!quiet) announce(mark);
+    },
+    focusout: (event) => {
+      if (markOf(event.target) && !markOf(event.relatedTarget)) show(null);
+    },
+    click: (event) => {
+      const mark = markOf(event.target);
+      if (mark) {
+        event.stopPropagation();
+        onSelect(mark.dataset.seat, mark);
+        return;
+      }
+      const shade = event.target.closest?.('[data-shade]');
+      if (shade && shade.getAttribute('aria-pressed') !== 'true') onShade(shade.dataset.shade);
+      if (event.target.closest?.('[data-v2-play]')) onPlay();
+    },
+    change: (event) => {
+      if (event.target.classList?.contains('el-v2-range')) onReplay(Number(event.target.value));
+    },
+    keydown: (event) => {
+      const mark = markOf(event.target);
+      if (!mark || mark !== event.target) return;
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        event.stopPropagation();
+        onSelect(mark.dataset.seat, mark);
+      } else if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        onSelect(null, mark);
+        mark.focus({ preventScroll: true });
+      } else if (STEPS[event.key]) {
+        event.preventDefault();
+        const next = neighbour(mark, event.key);
+        if (!next) return;
+        rove(next);
+        next.focus();
+      }
+    },
+  };
+  for (const [type, handler] of Object.entries(handlers)) host.addEventListener(type, handler);
+  applyDim(host);
+  watchWidths(host);
+  return () => {
+    clearTimeout(announceTimer);
+    observer?.disconnect();
+    observer = null;
+    window.removeEventListener('error', quietLoop, true);
+    for (const [type, handler] of Object.entries(handlers)) host.removeEventListener(type, handler);
+  };
+}

@@ -672,3 +672,114 @@ a.el-btn:not(.el-btn-o){color:var(--el-bg)}
   .el-tally-sweep{display:none}
   .elections-body .el-seg button,.elections-body .el-tile,.elections-body .el-source-btn,.elections-body .el-pip-swap,.el-btn,.el-card,.el-seat,.el-feature{animation:none;transition:none}
 }
+
+/* ---------- Chart layout (?layout=v2): charts carry the data, one mono caption per block ---------- */
+.el-v2{display:flex;flex-direction:column;gap:16px;margin-block-end:14px}
+.el-v2-head{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:16px}
+.el-v2-atlas-row{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:16px;align-items:start}
+.el-v2-compare{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.el-v2-cap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 14px;margin-block-end:10px;font:11px/1.4 var(--el-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--el-muted)}
+.el-v2-cap b{color:var(--el-ink);font-weight:700}
+.el-v2 svg{display:block;inline-size:100%;block-size:auto;overflow:visible}
+.el-v2 svg text{font-family:var(--el-mono)}
+.el-v2 svg text:not([fill]){fill:var(--el-muted)}
+.el-v2 :is(.el-v2-flow,.el-v2-dumb) text:not([fill]){fill:var(--el-ink);font-family:var(--el-sans)}
+.el-v2 .el-v2-hemi-n{fill:var(--el-ink);font-family:var(--el-sans);font-weight:800}
+.el-v2-hemi-panel .el-tally-context{margin-block-end:12px}
+
+.el-v2-chips{display:flex;flex-wrap:wrap;align-items:center;gap:6px 18px;margin-block-start:10px}
+.el-v2-chips li{display:inline-flex;align-items:center;gap:6px;font-size:14px;font-weight:600}
+.el-v2-chips b{font:800 22px/1 var(--el-sans);font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.el-v2-chips i{inline-size:11px;block-size:11px;border-radius:50%;background:var(--el-unknown)}
+
+.el-v2-shades{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px}
+.el-v2-shade-seg{flex-wrap:wrap;max-inline-size:100%}
+.el-v2-ramp{display:inline-flex;align-items:center;gap:6px;margin-inline-start:auto;font:11px/1 var(--el-mono);color:var(--el-muted)}
+.el-v2-ramp i{inline-size:110px;block-size:9px;border-radius:5px}
+.el-v2-ring-key{font:11px/1 var(--el-mono);color:var(--el-muted)}
+
+.el-v2-tools{display:flex;flex-wrap:wrap;align-items:flex-start;gap:8px 12px;margin-block-end:10px}
+.el-v2-tools .el-search{flex:1 1 220px;min-inline-size:0}
+.el-v2-area{display:inline-flex;align-items:center;gap:8px;font:12px/1.4 var(--el-mono);color:var(--el-muted)}
+.el-v2-area select{min-block-size:42px;max-inline-size:220px;padding:0 10px;border-radius:4px;background:var(--el-card);border:1px solid var(--el-rule-strong);color:var(--el-ink);font:13.5px/1.2 var(--el-sans)}
+.el-v2-maps{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:12px;align-items:center}
+.el-v2-atlas{overflow:hidden}
+.el-v2 svg.el-v2-atlas{overflow:hidden}
+.el-v2-credit{margin-block-start:8px;font:11px/1.4 var(--el-mono);color:var(--el-muted)}
+
+.el-v2-mark{cursor:pointer}
+.el-v2-atlas .el-v2-mark{stroke:var(--el-card);stroke-width:.8;vector-effect:non-scaling-stroke}
+.el-v2-mark.is-declared{stroke:var(--el-ink);stroke-width:1.2}
+.el-v2-mark.is-linked{stroke:var(--el-ink);stroke-width:2.6}
+.el-v2-mark.is-dim{opacity:.25}
+.el-v2-mark.is-stale{filter:saturate(.35)}
+.elections-body .el-v2-mark:focus{outline:none}
+.elections-body .el-v2-mark:focus-visible{stroke:var(--el-focus);stroke-width:3}
+.el-v2-hemi .el-v2-mark.is-linked,.elections-body .el-v2-hemi .el-v2-mark:focus-visible{stroke:none}
+.el-v2-hemi .el-v2-mark.is-linked > circle:first-child{stroke:var(--el-ink);stroke-width:2.6}
+.elections-body .el-v2-hemi .el-v2-mark:focus-visible > circle:first-child{stroke:var(--el-focus);stroke-width:3}
+
+.el-v2-card h2{font-size:22px;font-weight:800;letter-spacing:-.01em;line-height:1.2}
+.el-v2-card-sub{margin-block-start:4px;font:11px/1.5 var(--el-mono);color:var(--el-muted)}
+.el-v2-tcp{display:flex;gap:2px;block-size:26px;margin-block:12px 4px}
+.el-v2-tcp span{display:flex;align-items:center;min-inline-size:0;padding-inline:7px;border-radius:3px;font:700 12px/1 var(--el-mono);white-space:nowrap;overflow:hidden}
+.el-v2-tcp span + span{justify-content:flex-end}
+.el-v2-tcp-names{display:flex;justify-content:space-between;gap:10px;font-size:12px;color:var(--el-muted)}
+.el-v2-card .el-v2-cap{margin-block:16px 6px}
+.el-v2-pv{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:5px 9px;align-items:center;font-size:12px}
+.el-v2-pv-bars{display:flex;flex-direction:column;gap:2px}
+.el-v2-pv-bars i{display:block;block-size:6px;border-radius:3px}
+.el-v2-pv-bars i:first-child{block-size:4px;background:var(--el-unknown)}
+.el-v2-pv em{font-style:normal;font-family:var(--el-mono);font-variant-numeric:tabular-nums}
+.el-v2-card .el-kv{margin-block-start:14px}
+.el-v2-card .el-drawer-flag{margin-block-start:12px}
+
+.el-v2-table{margin-block-start:10px}
+.el-v2-table > summary{min-block-size:32px;padding-block:6px;cursor:pointer;font:600 12px/1.4 var(--el-mono);color:var(--el-muted)}
+.el-v2-table > summary:hover{color:var(--el-ink)}
+
+.el-v2 svg.el-v2-timeline{max-inline-size:720px}
+.el-v2-play{display:flex;flex-wrap:wrap;align-items:center;gap:10px 12px;max-inline-size:720px;margin-block-start:8px}
+.elections-body .el-v2-play-btn{flex:none;inline-size:38px;block-size:38px;border-radius:50%;background:var(--el-ink);color:var(--el-card);font-size:14px}
+.el-v2-range{flex:1 1 160px;min-inline-size:0;min-block-size:32px;accent-color:var(--el-ink)}
+.el-v2-play output{font:13px/1 var(--el-mono);font-variant-numeric:tabular-nums}
+.el-v2-replay-row .el-replay{margin-block:0}
+
+@media (prefers-reduced-motion:no-preference){
+  .el-v2-mark{transition:opacity 140ms,stroke-width 100ms}
+}
+@media (min-width:900px){
+  .el-v2 .el-drawer{display:none}
+}
+/* One column on narrow screens, in the order a phone reader needs: tally, map, seats, votes, comparison. */
+@media (max-width:899px){
+  .el-v2-head,.el-v2-atlas-row,.el-v2-compare{grid-template-columns:minmax(0,1fr)}
+  .el-v2-card{display:none}
+  .el-v2-head{order:1}
+  .el-v2-shades{order:2}
+  .el-v2-atlas-row{order:3}
+  .el-v2-strip-row{order:4}
+  .el-v2-votes{order:5}
+  .el-v2-compare{order:6}
+  .el-v2-replay-row{order:7}
+}
+@media (max-width:560px){
+  .el-v2-maps{grid-template-columns:minmax(0,1fr)}
+  .el-v2-ramp{margin-inline-start:0}
+  .elections-body .el-v2-shade-seg button{padding:0 10px}
+}
+@media (prefers-reduced-motion:reduce){
+  .el-v2-mark{transition:none}
+}
+/* layout=v2: the console header holds the shape it has once results arrive, so their arrival does not
+   push the charts down. body[data-layout] is set only for layout=v2 (holdVisualHeader in elections.js). */
+@media (min-width:641px){
+  body[data-view="console"][data-layout="v2"] .el-command-end{flex-basis:100%;justify-content:flex-end}
+}
+@media (min-width:641px) and (max-width:1023px){
+  body[data-view="console"][data-layout="v2"] .el-command-end{flex-direction:column;align-items:flex-end}
+}
+@media (max-width:640px){
+  /* Two lines of meta under the flag: what "Coverage, Checked, time, Sources" needs on a phone. */
+  body[data-view="console"][data-layout="v2"] .el-strip-meta{flex-basis:100%;min-block-size:58px}
+}

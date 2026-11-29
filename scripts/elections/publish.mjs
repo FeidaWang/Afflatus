@@ -1,5 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { seatCatalogue } from '../../src/lib/electionCatalogue.js';
+import { timelineDocument, timelineEntry, validTimeline } from './timeline.mjs';
 import { publicFeedOpen, publicStorage, readPublicBlob, validPublicDocument, MAX_PUBLIC_BYTES, VEC_EVENT } from './vec-public-store.mjs';
 
 /** Publish the pending snapshots first, then conditionally advance the public pointer. */
@@ -43,5 +45,37 @@ export async function publishVecLatest(store, { env = process.env, fetchImpl } =
   const condition = current ? { 'If-Match': current.etag } : { 'If-None-Match': '*' };
   const advanced = await storage.put(`${VEC_EVENT}/latest.json`, JSON.stringify(next), condition, fetchImpl);
   if (!advanced) throw new Error('The public pointer changed during publication; retry with the current store');
+  try {
+    await appendTimeline(storage, next.history, readLocal, fetchImpl);
+  } catch (error) {
+    // The timeline is derived; the pointer has already advanced and must stay published.
+    console.error(`Timeline not updated: ${error.message}`);
+  }
   return 'published';
+}
+
+/** Add an entry for every history snapshot the public timeline does not have yet. */
+async function appendTimeline(storage, history, readLocal, fetchImpl) {
+  const name = `${VEC_EVENT}/timeline.json`;
+  let etag = null;
+  let entries = [];
+  try {
+    const response = await storage.get(name, { maxBytes: MAX_PUBLIC_BYTES, fetchImpl });
+    const doc = JSON.parse(response.bytes.toString('utf8'));
+    if (!validTimeline(doc)) throw new Error('The public timeline is invalid');
+    ({ entries } = doc);
+    etag = response.etag;
+  } catch (error) {
+    if (error.kind !== 'gone') throw error;
+  }
+  const have = new Set(entries.map((entry) => entry.snapshotId));
+  const missing = history.filter(({ snapshotId }) => !have.has(snapshotId));
+  if (!missing.length) return;
+  const seats = seatCatalogue(VEC_EVENT, 'assembly');
+  const added = [];
+  for (const { snapshotId } of missing) added.push(timelineEntry(await readLocal(`snapshots/${snapshotId}.json`), 'assembly', seats));
+  const doc = timelineDocument([...entries, ...added]);
+  if (!validTimeline(doc)) throw new Error('The new timeline is invalid');
+  const condition = etag ? { 'If-Match': etag } : { 'If-None-Match': '*' };
+  if (!await storage.put(name, JSON.stringify(doc), condition, fetchImpl)) throw new Error('The public timeline changed during publication');
 }

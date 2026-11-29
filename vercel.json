@@ -774,6 +774,10 @@
       "destination": "/api/election-feed?event=vic-2026&file=latest.json"
     },
     {
+      "source": "/elections-feed/vic-2026/timeline.json",
+      "destination": "/api/election-feed?event=vic-2026&file=timeline.json"
+    },
+    {
       "source": "/elections-feed/vic-2026/snapshots/:file",
       "destination": "/api/election-feed?event=vic-2026&file=snapshots/:file"
     }

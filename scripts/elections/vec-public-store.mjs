@@ -2,6 +2,7 @@ import { VEC_POLLS_CLOSE } from '../../src/config/electionSources.js';
 import { pointerErrors, snapshotErrors } from '../../src/lib/electionResults.js';
 import { azureContainer } from './azure-blob.mjs';
 import { redisSnapshotStore } from './redis-snapshot-store.mjs';
+import { validTimeline } from './timeline.mjs';
 
 export const VEC_EVENT = 'vic-2026';
 const SNAPSHOT_ID = /^vic-2026-\d{8}T\d{9}Z-[a-f0-9]{8}$/;
@@ -23,9 +24,10 @@ export function publicStorage(env, { write = false } = {}) {
   const url = write ? env.ELECTION_SNAPSHOT_WRITER_URL : env.ELECTION_SNAPSHOT_READER_URL;
   return azureContainer(url, { name: 'afflatus-elections' });
 }
-export const publicFile = (name) => typeof name === 'string' && (name === 'latest.json' || SNAPSHOT_PATH.test(name));
+export const publicFile = (name) => typeof name === 'string' && (name === 'latest.json' || name === 'timeline.json' || SNAPSHOT_PATH.test(name));
 
 export function validPublicDocument(name, data) {
+  if (name === 'timeline.json') return validTimeline(data);
   if (!publicFile(name) || !data || data.eventId !== VEC_EVENT || data.isSynthetic !== false ||
       data.sourceIds?.length !== 1 || data.sourceIds[0] !== SOURCE || !atOrAfterClose(data.publishedAt)) return false;
   if (name === 'latest.json') {
