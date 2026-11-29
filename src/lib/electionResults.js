@@ -324,7 +324,9 @@ export function contestLeader(race) {
 }
 
 export function activeVicProjection(race, pointer = null) {
-  return race?.projection?.status === 'projected' && race.decision?.status === 'uncalled' &&
+  // This consumer returns a single Assembly candidate. Council clients read
+  // the region's projection.seats allocation separately.
+  return race?.office === 'assembly' && race.projection?.status === 'projected' && race.decision?.status === 'uncalled' &&
     raceFreshness(race, pointer) === 'fresh' ? race.projection : null;
 }
 
