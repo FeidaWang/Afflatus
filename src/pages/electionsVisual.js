@@ -18,7 +18,7 @@ import { scatterSvg } from '../lib/electionCharts/scatter.js';
 import { changedHands, inBox, seatArrowsSvg, seatFlows } from '../lib/electionCharts/seatArrows.js';
 import { seatStripSvg } from '../lib/electionCharts/seatStrip.js';
 import { NEUTRAL, esc, num } from '../lib/electionCharts/shared.js';
-import { timelineMoment, timelineSvg } from '../lib/electionCharts/timelineChart.js';
+import { timelineGaps, timelineMoment, timelineSvg } from '../lib/electionCharts/timelineChart.js';
 import { VIC_EQUAL_SEATS } from '../config/vicEqualSeats.generated.js';
 
 export { VIC_2022_WINNERS, regionRows, regionSeatRows, visualRows } from '../lib/electionVisual.js';
@@ -99,11 +99,116 @@ function shadesHtml() {
 
 // The chamber's rows: one per seat. For the Council these are regionSeatRows(), apart from the region rows.
 const seatRows = () => ctx.seatRows ?? ctx.rows;
+let motionPreference;
+const reducedMotion = () => (motionPreference ??= window.matchMedia?.('(prefers-reduced-motion: reduce)'))?.matches;
 
 function chipsHtml() {
   const tally = visualTally(seatRows());
   const ids = ctx.parties.map((party) => party.id).filter((id) => tally[id]).sort((a, b) => tally[b] - tally[a]);
   return `<ul class="el-v2-chips">${ids.map((id) => `<li data-party="${id}">${renderPartyBadge(ctx.event.family, id, 'sm')}<span>${partyName(id)}</span><b>${tally[id]}</b></li>`).join('')}${tally.none ? `<li data-party="none"><i aria-hidden="true"></i><span>${ctx.byRegion ? T('Not yet allocated', '尚未分配') : T('No lead yet', '尚无领先')}</span><b>${tally.none}</b></li>` : ''}</ul>`;
+}
+
+const chipMarkup = new WeakMap();
+const chipMoves = new WeakMap();
+const seatRolls = new WeakMap();
+
+function clearSeatRoll(number) {
+  const roll = seatRolls.get(number);
+  if (!roll) return;
+  cancelAnimationFrame(roll.frame);
+  roll.layer.remove();
+  number.classList.remove('is-rolling');
+  seatRolls.delete(number);
+}
+
+function paintSeatRoll(number, value) {
+  let roll = seatRolls.get(number);
+  if (!roll) {
+    const layer = document.createElement('span');
+    layer.className = 'el-v2-seat-roll';
+    layer.setAttribute('aria-hidden', 'true');
+    number.append(layer);
+    number.classList.add('is-rolling');
+    roll = { layer, frame: 0, value: null };
+    seatRolls.set(number, roll);
+  }
+  if (roll.value === value) return roll;
+  roll.value = value;
+  const lower = Math.floor(value);
+  if (roll.layer.dataset.lower !== String(lower)) {
+    roll.layer.dataset.lower = lower;
+    roll.layer.dataset.upper = lower + 1;
+  }
+  roll.layer.style.setProperty('--el-seat-roll-offset', `${(value - lower) * -100}%`);
+  return roll;
+}
+
+function updateSeatNumber(number, next, animate) {
+  if (number.firstChild.data === next) return;
+  const previous = seatRolls.get(number)?.value ?? Number(number.firstChild.data);
+  number.firstChild.data = next;
+  if (intro) return; // The intro owns the visible value. The live total stays in the text node.
+  clearSeatRoll(number);
+  if (!animate || reducedMotion()) return;
+  const roll = paintSeatRoll(number, previous);
+  const start = performance.now();
+  const step = (now) => {
+    const progress = Math.min(1, (now - start) / 280);
+    if (!number.isConnected || progress === 1 || reducedMotion()) return clearSeatRoll(number);
+    const eased = 1 - (1 - progress) ** 3;
+    paintSeatRoll(number, previous + (Number(next) - previous) * eased);
+    roll.frame = requestAnimationFrame(step);
+  };
+  roll.frame = requestAnimationFrame(step);
+}
+
+function paintChips(slot, animate) {
+  const markup = chipsHtml();
+  if (chipMarkup.get(slot) === markup) return;
+  chipMarkup.set(slot, markup);
+  const list = slot.querySelector('.el-v2-chips');
+  if (!list) {
+    slot.innerHTML = markup;
+    return;
+  }
+  const template = document.createElement('template');
+  template.innerHTML = markup;
+  const current = new Map([...list.children].map((chip) => [chip.dataset.party, chip]));
+  const positions = animate && !intro && !reducedMotion()
+    ? new Map([...current.values()].map((chip) => [chip, chip.getBoundingClientRect()])) : null;
+  for (const chip of current.values()) chipMoves.get(chip)?.cancel();
+  [...template.content.firstElementChild.children].forEach((next, index) => {
+    const chip = current.get(next.dataset.party) ?? next;
+    if (chip !== next) {
+      const number = chip.querySelector('b');
+      const candidate = next.querySelector('b');
+      const label = number.previousElementSibling;
+      if (label.textContent !== candidate.previousElementSibling.textContent) label.textContent = candidate.previousElementSibling.textContent;
+      updateSeatNumber(number, candidate.textContent, animate);
+    }
+    const before = list.children[index] ?? null;
+    if (chip !== before) {
+      if (chip.parentNode === list && list.moveBefore) list.moveBefore(chip, before);
+      else list.insertBefore(chip, before);
+    }
+    current.delete(next.dataset.party);
+  });
+  for (const chip of current.values()) {
+    clearSeatRoll(chip.querySelector('b'));
+    chip.remove();
+  }
+  if (positions) for (const chip of list.children) {
+    const previous = positions.get(chip);
+    if (!previous) continue;
+    const current = chip.getBoundingClientRect();
+    const x = previous.left - current.left;
+    const y = previous.top - current.top;
+    if ((x || y) && chip.animate) {
+      chipMoves.set(chip, chip.animate([{ translate: `${x}px ${y}px` }, { translate: '0px 0px' }], {
+        duration: 280, easing: 'cubic-bezier(.2,.7,.3,1)',
+      }));
+    }
+  }
 }
 
 function atlasHtml() {
@@ -235,9 +340,12 @@ function replayHtml() {
   const shownAt = Date.parse(ctx.snapshot.publishedAt);
   const index = found >= 0 ? found : entries.reduce((at, entry, i) => (Date.parse(entry.publishedAt) <= shownAt ? i : at), 0);
   const time = timelineMoment(Date.parse(entries[index].publishedAt), ctx.lang);
+  const gapNote = timelineGaps(entries).length
+    ? T('Blank intervals have no snapshots. Grey shows places with no current lead.', '空白时段没有快照。灰色表示当时没有领先方。') : '';
   return `<section class="el-panel el-v2-replay" aria-label="${T('Replay the count', '回放开票')}">
     ${cap(ctx.byRegion ? T('Region leaders through the count', '开票过程中各大区的第一优先票领先方') : T('Seats ahead through the count', '开票过程中的领先席位'), T(`${entries.length} snapshots · Melbourne time · drag to look back`, `${entries.length} 个快照 · 墨尔本时间 · 拖动回看`))}
     ${timelineSvg(ctx.timeline, { parties: ctx.parties, lang: ctx.lang, majority: ctx.byRegion ? null : ctx.office.majority, total: ctx.rows.length, index, width: widths.replay })}
+    ${gapNote ? `<p class="el-note el-v2-gap-note">${gapNote}</p>` : ''}
     <div class="el-v2-play">
       <input type="range" class="el-v2-range" min="0" max="${entries.length - 1}" value="${index}" aria-label="${T('Snapshot', '快照')}" aria-valuetext="${time}">
       <output>${time}</output>
@@ -411,10 +519,13 @@ const measured = (host, name) => {
   return name === 'replay' ? element?.querySelector('.el-v2-replay') : element;
 };
 
-function paint(host, names = null) {
+function paint(host, names = null, animateSeats = false) {
   const focus = rememberFocus(host);
   for (const element of host.querySelectorAll('[data-v2-slot]')) {
-    if (!names || names.includes(element.dataset.v2Slot)) element.innerHTML = SLOTS[element.dataset.v2Slot]();
+    const name = element.dataset.v2Slot;
+    if (names && !names.includes(name)) continue;
+    if (name === 'chips') paintChips(element, animateSeats);
+    else element.innerHTML = SLOTS[name]();
   }
   const replay = measured(host, 'replay');
   if (replay && (!names || names.includes('replay'))) observer?.observe(replay);
@@ -470,10 +581,12 @@ function watchWidths(host) {
 
 /** Repaints every chart from a new snapshot, shading, map or replay position; keeps focus and open tables. */
 export function refreshVisual(next) {
+  const animateSeats = ctx?.replayIndex === null && next.replayIndex === null
+    && ctx.snapshot?.snapshotId !== next.snapshot?.snapshotId;
   ctx = next;
   const host = root();
   if (!host) return;
-  paint(host);
+  paint(host, null, animateSeats);
   maybeIntro(host);
 }
 
@@ -486,7 +599,7 @@ const introDone = new Set();
 let intro = null;
 
 const INTRO_MARKS = '[data-v2-slot="hemi"] .el-v2-mark, [data-v2-slot="atlas"] [data-seat], [data-v2-slot="equal"] [data-seat]';
-const INTRO_TEXT = '.el-v2-hemi-n, .el-v2-chips b, .el-v2-play output';
+const INTRO_TEXT = '.el-v2-hemi-n, .el-v2-play output';
 // The Council's chamber shows projections, not the region leaders the fill-in steps through, so only its map fills.
 const REGION_MARKS = '[data-v2-slot="atlas"] [data-seat]';
 const REGION_TEXT = '.el-v2-play output';
@@ -511,6 +624,7 @@ function recordFinals(host, names = null, previous = null) {
 function stopIntro() {
   if (!intro) return;
   cancelAnimationFrame(intro.raf);
+  for (const number of intro.host.querySelectorAll('.el-v2-chips b')) clearSeatRoll(number);
   intro.host.classList.remove('is-intro');
   intro = null;
 }
@@ -530,20 +644,24 @@ function maybeIntro(host) {
   const key = `${ctx.event.id}/${ctx.office.id}`;
   if (intro || introDone.has(key) || entries.length < 2 || !ctx.map || ctx.replayIndex !== null) return;
   introDone.add(key);
-  if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+  if (reducedMotion()) return;
   const ids = ctx.rows.map((row) => row.seatId);
-  intro = { host, frame: -1, start: performance.now(), raf: 0, finals: recordFinals(host) };
+  intro = { host, frame: -1, start: performance.now(), raf: 0, finals: recordFinals(host), counts: new Map(), lastCountAt: null };
   host.classList.add('is-intro');
   const step = (now) => {
     if (!intro || root() !== host) return;
-    const raw = Math.min(1, (now - intro.start) / INTRO_MS);
+    if (reducedMotion()) return endIntro();
+    const elapsed = now - intro.start;
+    // Let the numbers settle while the maps are already on the last snapshot.
+    const raw = Math.max(0, Math.min(1, elapsed / (INTRO_MS - 280)));
     const eased = raw < 0.5 ? 2 * raw * raw : 1 - ((-2 * raw + 2) ** 2) / 2;
     const frame = Math.round(eased * (entries.length - 1));
     if (frame !== intro.frame) {
       intro.frame = frame;
       paintIntroFrame(host, entries[frame], ids, frame, entries.length);
     }
-    if (raw < 1) intro.raf = requestAnimationFrame(step);
+    if (!ctx.byRegion) paintIntroCounts(host, entries[frame], now);
+    if (elapsed < INTRO_MS) intro.raf = requestAnimationFrame(step);
     else endIntro();
   };
   intro.raf = requestAnimationFrame(step);
@@ -554,24 +672,33 @@ function paintIntroFrame(host, entry, ids, index, total) {
   const fills = new Map(ids.map((id, i) => [id, ctx.parties[entry.lead[i]]?.color ?? NEUTRAL]));
   for (const mark of host.querySelectorAll(introMarks())) {
     const fill = fills.get(mark.dataset.seat);
-    if (fill) introTarget(mark).setAttribute('fill', fill);
+    const target = introTarget(mark);
+    if (fill && target.getAttribute('fill') !== fill) target.setAttribute('fill', fill);
   }
-  if (!ctx.byRegion) paintIntroCounts(host, entry);
   const range = host.querySelector('.el-v2-range');
   if (range) range.value = String(Math.round((index / (total - 1)) * Number(range.max)));
   const output = host.querySelector('.el-v2-play output');
   if (output) output.textContent = timelineMoment(Date.parse(entry.publishedAt), ctx.lang);
 }
 
-function paintIntroCounts(host, entry) {
+function paintIntroCounts(host, entry, now) {
   const { none, ...seats } = entry.seats;
   const top = Object.entries(seats).reduce((best, item) => (item[1] > best[1] ? item : best), ['', 0]);
+  const fraction = intro.lastCountAt === null ? 1 : 1 - Math.exp(-(now - intro.lastCountAt) / 70);
+  intro.lastCountAt = now;
+  const approach = (key, target) => {
+    const previous = intro.counts.get(key) ?? target;
+    const value = Math.abs(target - previous) < 0.02 ? target : previous + (target - previous) * fraction;
+    intro.counts.set(key, value);
+    return value;
+  };
   const count = host.querySelector('.el-v2-hemi-n');
-  if (count) count.textContent = String(top[1]);
+  const centre = String(Math.round(approach('top', top[1])));
+  if (count && count.textContent !== centre) count.textContent = centre;
   for (const chip of host.querySelectorAll('.el-v2-chips li[data-party]')) {
     const value = chip.dataset.party === 'none' ? none : seats[chip.dataset.party];
     const b = chip.querySelector('b');
-    if (b && value !== undefined) b.textContent = String(value);
+    if (b && value !== undefined) paintSeatRoll(b, approach(chip.dataset.party, value));
   }
 }
 
