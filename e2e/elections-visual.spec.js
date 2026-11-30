@@ -669,6 +669,7 @@ test('the Sources popover gives the full data statement', async ({ page }) => {
 
 test('where the seats went: the 3D map counts every changed seat, and a column picked in its chart selects the seat', async ({ page }) => {
   await serveVicFeed(page, { stage: 'counting', timeline });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto(V2);
   await mapsDrawn(page);
   const card = page.locator('.el-v2-arrows-row');
@@ -689,6 +690,7 @@ test('where the seats went: the 3D map counts every changed seat, and a column p
 
 test('where the seats went in Chinese at 390 px: the toolbar sits under the map, no sideways scroll', async ({ page }) => {
   await serveVicFeed(page, { stage: 'counting', timeline });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(V2.replace('/en/', '/zh/'));
   await mapsDrawn(page);
