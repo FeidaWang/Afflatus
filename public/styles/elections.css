@@ -814,7 +814,7 @@ a.el-btn:not(.el-btn-o){color:var(--el-bg)}
 .el-v2-region-seats{display:flex;gap:2px;block-size:26px;margin-block:8px 4px}
 .el-v2-region-seats span{display:flex;align-items:center;min-inline-size:0;padding-inline:7px;border-radius:3px;background:var(--el-cell-fill);color:var(--el-cell-ink);font:700 12px/1 var(--el-mono);white-space:nowrap;overflow:hidden}
 .el-v2-region-seats .is-open{background:var(--el-unknown);color:var(--el-ink)}
-.el-v2-order-note{max-inline-size:72ch}
+.el-v2-order-note,.el-v2-gap-note{max-inline-size:72ch}
 .el-v2-card .el-drawer-flag{margin-block-start:12px}
 
 .el-v2-table{margin-block-start:10px}

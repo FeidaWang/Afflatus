@@ -345,7 +345,7 @@ function replayHtml() {
   return `<section class="el-panel el-v2-replay" aria-label="${T('Replay the count', '回放开票')}">
     ${cap(ctx.byRegion ? T('Region leaders through the count', '开票过程中各大区的第一优先票领先方') : T('Seats ahead through the count', '开票过程中的领先席位'), T(`${entries.length} snapshots · Melbourne time · drag to look back`, `${entries.length} 个快照 · 墨尔本时间 · 拖动回看`))}
     ${timelineSvg(ctx.timeline, { parties: ctx.parties, lang: ctx.lang, majority: ctx.byRegion ? null : ctx.office.majority, total: ctx.rows.length, index, width: widths.replay })}
-    ${gapNote ? `<p class="el-note el-v2-order-note">${gapNote}</p>` : ''}
+    ${gapNote ? `<p class="el-note el-v2-gap-note">${gapNote}</p>` : ''}
     <div class="el-v2-play">
       <input type="range" class="el-v2-range" min="0" max="${entries.length - 1}" value="${index}" aria-label="${T('Snapshot', '快照')}" aria-valuetext="${time}">
       <output>${time}</output>

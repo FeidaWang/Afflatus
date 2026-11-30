@@ -506,9 +506,10 @@ test('the seat chart has the chamber\'s shape: government on the Speaker\'s righ
   await serveVicFeed(page, { stage: 'counting', timeline });
   await page.goto(V2);
   await expect(page.locator('.el-v2-room')).toContainText('Speaker');
-  const sides = await page.locator('.el-v2-hemi-side').allTextContents();
-  expect(sides[0]).toMatch(/^Government · /);
-  expect(sides[1]).toMatch(/^Opposition · /);
+  const sides = page.locator('.el-v2-hemi-side');
+  await expect(sides).toHaveText([/^Government[ ·]*[A-Z]/, /^Opposition[ ·]*[A-Z]/]);
+  await expect(sides.nth(0)).toHaveAttribute('text-anchor', 'end');
+  await expect(sides.nth(1)).toHaveAttribute('text-anchor', 'start');
 });
 
 test('a Projected by RSI AI seat card has a status bar in the party colour with readable text', async ({ page, isMobile }) => {
@@ -611,6 +612,7 @@ test('Council: with timeline-council.json the count history is drawn, by region 
   await expect(page.locator('.el-v2-timeline')).toHaveAttribute('aria-label', /first-preference leader of each of 8 regions/);
   await expect(page.locator('.el-v2-timeline-majority')).toHaveCount(0);
   await expect(page.locator('.el-v2-order-note')).toHaveCount(0);
+  await expect(page.locator('.el-v2-gap-note')).toContainText('Blank intervals have no snapshots.');
 });
 
 test('Council at 390 px in Chinese: one column, the region table after the chamber, no sideways scroll', async ({ page }) => {
