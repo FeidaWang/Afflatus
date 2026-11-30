@@ -22,6 +22,9 @@ const ASSETS = join(DIST, 'assets');
 const BUDGETS = {
   main: 250 * 1024,
   'vendor-astronomy': 60 * 1024, // astronomy-engine, ~46 kB
+  // three.js for the elections 3D map: fetched on demand with that card only, never on page load.
+  // Measured 2026-11-30 at ~560 kB (150 kB gzip).
+  'vendor-three': 600 * 1024,
 };
 const DEFAULT_BUDGET = 300 * 1024;
 

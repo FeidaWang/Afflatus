@@ -6,7 +6,7 @@
    chart to the same seat and moves the keyboard between seats. Who leads comes
    from the rows (seatStates() upstream); colours come from PARTIES.
    ============================================================ */
-import { geographyFor } from '../lib/electionGeography.js';
+import { geographyAreas, geographyFor } from '../lib/electionGeography.js';
 import { readableInk } from '../lib/electionRules.js';
 import { renderPartyBadge } from '../lib/electionPartyMarkup.js';
 import { shadeFill, visualTally } from '../lib/electionVisual.js';
@@ -15,7 +15,7 @@ import { dumbbellSvg, signed } from '../lib/electionCharts/dumbbell.js';
 import { EQUAL_SIZE, equalSeatLayout, equalSeatsSvg } from '../lib/electionCharts/equalSeats.js';
 import { hemicycleSvg } from '../lib/electionCharts/hemicycle.js';
 import { scatterSvg } from '../lib/electionCharts/scatter.js';
-import { changedHands, inBox, seatArrowsSvg, seatFlows } from '../lib/electionCharts/seatArrows.js';
+import { changedHands, inBox, seatArrowsSvg, seatFlows, winnerFall } from '../lib/electionCharts/seatArrows.js';
 import { seatStripSvg } from '../lib/electionCharts/seatStrip.js';
 import { NEUTRAL, esc, num } from '../lib/electionCharts/shared.js';
 import { timelineGaps, timelineMoment, timelineSvg } from '../lib/electionCharts/timelineChart.js';
@@ -221,7 +221,74 @@ function atlasHtml() {
     + `<div class="el-v2-atlas-metro">${atlasSvg(ctx.map, ctx.rows, { ...options, box: boxes.metro, label: T(`Map of Greater Melbourne shaded by ${shade}`, `大墨尔本地图，按「${shade}」着色`) })}</div>`;
 }
 
-// Where the seats went: the counts of each change of hands, then the state and Greater Melbourne maps with one
+/* ---------- Where the seats went ----------
+   On the Victorian Assembly map this is the 3D map (seatMap3d/scene.js, loaded on demand): the slot holds one
+   long-lived scene that is handed each new count, never redrawn as markup. Anywhere else, or when WebGL or the
+   module is not available, it is the arrow maps below (arrowsHtml). */
+const SEAT_MAP_3D = 'vic-assembly';
+const REGION_ZH = { 'eastern-victoria': '维州东部', 'north-eastern-metropolitan': '东北都会', 'northern-metropolitan': '北部都会', 'northern-victoria': '维州北部', 'south-eastern-metropolitan': '东南都会', 'southern-metropolitan': '南部都会', 'western-metropolitan': '西部都会', 'western-victoria': '维州西部' };
+let seatMap = null;       // { element, api } once the scene is up, { element } while it loads
+let seatMapFailed = false;
+let pick = () => {};      // the page's onSelect, from bindVisual
+
+const wantsSeatMap = () => !seatMapFailed && ctx.map?.id === SEAT_MAP_3D;
+
+function seatMapData() {
+  const rows = new Map(ctx.rows.map((row) => [row.seatId, row]));
+  const areas = new Map(geographyAreas(ctx.event.id, ctx.office.id).map((area) => [area.id, area.label.en]));
+  const zh = ctx.lang === 'zh';
+  return {
+    lang: ctx.lang,
+    parties: ctx.parties,
+    overlay: ctx.map.overlay,
+    areaName: (id) => (zh && REGION_ZH[id]) || (areas.get(id) ?? id ?? '').replace(/ Region$/, '').replace('Metropolitan', 'Metro'),
+    seats: ctx.map.features.filter((feature) => rows.has(feature.id)).map((feature) => {
+      const row = rows.get(feature.id);
+      const winner = row.prior.winner;
+      const changed = changedHands(row);
+      const before = row.prior.primary[winner], after = row.primary[winner];
+      return {
+        id: row.seatId, n: typeof row.name === 'string' ? row.name : L(row.name), d: feature.d, b: feature.b, c: feature.c, area: row.areaId,
+        party: leads(row) ? row.party : null, prior: winner, changed, fall: changed ? winnerFall(row) : 0,
+        dPrior: before == null || after == null ? null : after - before, tcp: row.tcp,
+      };
+    }),
+  };
+}
+
+function dropSeatMap() {
+  seatMap?.api?.destroy();
+  seatMap = null;
+}
+
+function paintSeatMap(element) {
+  if (!wantsSeatMap()) {
+    dropSeatMap();
+    element.innerHTML = arrowsHtml();
+    return;
+  }
+  if (seatMap?.element === element) {
+    seatMap.api?.update(seatMapData());
+    seatMap.api?.select(selected());
+    return;
+  }
+  dropSeatMap();
+  const mine = seatMap = { element, api: null };
+  element.innerHTML = `<div class="el-v3d"><p class="el-note">${T('Loading the map…', '正在加载地图…')}</p></div>`;
+  const fallBack = () => {
+    if (seatMap !== mine) return;
+    seatMapFailed = true;
+    dropSeatMap();
+    if (element.isConnected && ctx) element.innerHTML = arrowsHtml();
+  };
+  import('../lib/electionCharts/seatMap3d/scene.js').then(({ mountSeatMap }) => {
+    if (seatMap !== mine || !element.isConnected || !ctx?.map) return;
+    mine.api = mountSeatMap(element.firstElementChild, seatMapData(), { onSelect: (id) => pick(id, element) });
+    mine.api.select(selected());
+  }).catch(fallBack);
+}
+
+// The arrow maps: the counts of each change of hands, then the state and Greater Melbourne maps with one
 // arrow per seat that changed hands (seatArrowsSvg). The Melbourne seats' arrows are drawn only in its view.
 function arrowsHtml() {
   if (ctx.mapFailed) return `<p class="el-geo-gap">${T('The map could not load. Every seat remains in the other charts and the table.', '地图未能加载。全部选区仍在其他图表和表格中。')}</p>`;
@@ -358,7 +425,7 @@ const SLOTS = {
   status: () => ctx.status,
   hemi: () => hemicycleSvg(seatRows(), { parties: ctx.parties, majority: ctx.office.majority, lang: ctx.lang, width: widths.hemi, eventId: ctx.event.id, officeId: ctx.office.id, emptyNote: ctx.byRegion ? T('Seats not allocated yet', '席位尚未分配') : null }),
   chips: chipsHtml,
-  arrows: arrowsHtml,
+  arrows: () => (wantsSeatMap() ? `<p class="el-note">${T('Loading the map…', '正在加载地图…')}</p>` : arrowsHtml()),
   shades: shadesHtml,
   atlas: atlasHtml,
   card: () => cardHtml(rowFor(preview ?? selected()) ?? defaultRow()),
@@ -441,7 +508,7 @@ export function renderVisual(next) {
       </section>
     </div>
     <section class="el-panel el-v2-arrows-row">
-      ${cap(T('Where the seats went', '席位去向'), T('seats that changed hands since 2022 · one arrow per seat', '2022 年以来换手的选区 · 一支箭头 = 一个选区'))}
+      ${cap(T('Where the seats went', '席位去向'), T('seats that changed hands since 2022', '2022 年以来换手的选区'))}
       ${slot('arrows')}
     </section>
     ${slot('shades', 'div', ' class="el-v2-shades"')}
@@ -511,6 +578,7 @@ function paintLink(host) {
   if (chosen) for (const mark of host.querySelectorAll(`svg .el-v2-mark[data-seat="${CSS.escape(chosen)}"]`)) mark.setAttribute('aria-current', 'true');
   const card = host.querySelector('[data-v2-slot="card"]');
   if (card) card.innerHTML = SLOTS.card();
+  seatMap?.api?.select(chosen);
 }
 
 // The replay chart sits inside its panel's padding, so the panel's content box is measured.
@@ -525,6 +593,7 @@ function paint(host, names = null, animateSeats = false) {
     const name = element.dataset.v2Slot;
     if (names && !names.includes(name)) continue;
     if (name === 'chips') paintChips(element, animateSeats);
+    else if (name === 'arrows') paintSeatMap(element);
     else element.innerHTML = SLOTS[name]();
   }
   const replay = measured(host, 'replay');
@@ -748,6 +817,7 @@ function announce(mark) {
 
 export function bindVisual(host, { onSelect, onShade, onReplay, selected: current = () => null }) {
   selected = current;
+  pick = onSelect;
   const markOf = (target) => {
     const mark = target?.closest?.('[data-seat]');
     return mark && mark.closest('svg') && host.contains(mark) ? mark : null;
@@ -811,10 +881,13 @@ export function bindVisual(host, { onSelect, onShade, onReplay, selected: curren
   for (const [type, handler] of Object.entries(handlers)) host.addEventListener(type, handler);
   // Any touch, click or key ends the fill-in at once and shows the latest count.
   for (const type of ['pointerdown', 'keydown']) host.addEventListener(type, endIntro, true);
+  const arrows = host.querySelector('[data-v2-slot="arrows"]');
+  if (arrows && ctx.map) paintSeatMap(arrows);
   applyDim(host);
   watchWidths(host);
   maybeIntro(host);
   return () => {
+    dropSeatMap();
     for (const type of ['pointerdown', 'keydown']) host.removeEventListener(type, endIntro, true);
     stopIntro();
     clearTimeout(announceTimer);

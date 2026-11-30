@@ -176,3 +176,16 @@ in that folder's `manifest.json`:
 - © State of New South Wales (NSW Electoral Commission), 2023 New South Wales
   state general election Legislative Assembly results, Creative Commons
   Attribution (CC BY).
+
+## Elections 3D map: basemap and renderer
+
+The "Where the seats went" card on the Victorian Assembly page draws its basemap
+from Esri's Light Gray Canvas base tiles
+(`services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base`),
+loaded by the reader's browser and recoloured in the page. The attribution shown
+on the map is "Esri · HERE · Garmin · © OpenStreetMap contributors". Use of the
+tiles is subject to Esri's terms of use; nothing is copied into this repository.
+
+The map is drawn with three.js (MIT licence, © three.js authors), bundled from
+the `three` npm package.
+

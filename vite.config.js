@@ -118,6 +118,8 @@ export default defineConfig({
         // it (currently duplicated per-page-bundle).
         manualChunks(id) {
           if (id.includes('node_modules/astronomy-engine')) return 'vendor-astronomy';
+          // three.js is only fetched with the elections 3D map (seatMap3d/scene.js, a dynamic import).
+          if (id.includes('node_modules/three')) return 'vendor-three';
         }
       }
     }
