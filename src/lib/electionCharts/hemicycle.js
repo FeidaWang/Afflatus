@@ -2,8 +2,8 @@
    Seat chart for the chart layout: the real room's shape, one mark per seat.
    The Victorian Legislative Assembly is a Westminster horseshoe. It is drawn
    with the Speaker at the bottom facing the seats, so the Speaker's right hand
-   is the viewer's right: the government (the larger of Labor and the
-   Coalition) sits on the right bench, the opposition on the left, the
+   is the viewer's right: the largest party on the current count sits on
+   the right bench, the second largest on the left, and the
    crossbench round the far end (seatingOrder in chamberLayout.js). Parties sit
    in blocks; this is not a seating plan of individual members. Who leads comes
    from each row (seatStates() upstream); this file only draws.
@@ -13,6 +13,7 @@ import { shadeFill } from '../electionVisual.js';
 import { esc, num, partyOf, pick, seatLabel } from './shared.js';
 
 const ORDER = ['greens', 'labor', 'teal', 'other', 'onenation', 'coalition'];
+const BENCH_PARTIES = ['labor', 'coalition', 'greens', 'onenation'];
 
 const groupOf = (row, parties) => {
   if (!row.party || row.status === 'none' || row.status === 'unavailable') return null;
@@ -38,10 +39,13 @@ export function hemicycleSvg(rows, { parties, majority, lang, width = 720, event
   const top = ORDER.reduce((best, id) => (counts[id] > counts[best] ? id : best), 'labor');
   const topCount = counts[top];
   const topParty = partyOf(parties, top);
-  const government = counts.coalition > counts.labor ? 'coalition' : 'labor';
-  const opposition = government === 'labor' ? 'coalition' : 'labor';
+  const ranked = BENCH_PARTIES.filter((id) => counts[id]).sort((a, b) => counts[b] - counts[a]);
+  const major = counts.coalition > counts.labor ? 'coalition' : 'labor';
+  const [government, opposition] = officeId === 'assembly' ? ranked
+    : [major, major === 'labor' ? 'coalition' : 'labor'];
+  const benches = officeId === 'assembly' && government ? [government, opposition] : undefined;
 
-  const seated = seatingOrder('au', rows, (row) => groupOf(row, parties));
+  const seated = seatingOrder('au', rows, (row) => groupOf(row, parties), benches);
   // Rotated half a turn: the Speaker's chair at the bottom, the seats in front of it.
   const turn = (x, y) => ({ x: W - x, y: H - y });
   const slots = layout.slots.slice(0, seated.length).map((slot) => turn(slot.x, slot.y));
@@ -79,14 +83,19 @@ export function hemicycleSvg(rows, { parties, majority, lang, width = 720, event
     + `<text x="${W / 2}" y="${num(chairBox.y + chair.height / 2 + subSize / 3)}" text-anchor="middle" font-size="${subSize}">${chairWord}</text>`
     + `<rect class="el-v2-room-table" x="${num(table.x)}" y="${num(table.y)}" width="48" height="${num(tableHeight)}" rx="3"/></g>`;
 
-  // Which bench is which, beside the chair: government on the Speaker's right (the viewer's right).
+  // Read inward from the two edges, keeping the bilingual labels inside the viewBox.
   const benchY = H + 22;
-  const sideWord = (id, en, zh) => (counts[id] ? `${pick(lang, en, zh)} · ${esc(pick(lang, partyOf(parties, id)?.en ?? id, partyOf(parties, id)?.zh ?? id))}` : pick(lang, en, zh));
-  const half = layout.inner + (layout.rows - 1) * layout.pitch / 2;
-  const sides = topCount
-    ? `<text class="el-v2-hemi-side" x="${num(W / 2 + half)}" y="${num(benchY)}" text-anchor="middle" font-size="${subSize}">${sideWord(government, 'Government', '执政方')}</text>`
-      + `<text class="el-v2-hemi-side" x="${num(W / 2 - half)}" y="${num(benchY)}" text-anchor="middle" font-size="${subSize}">${sideWord(opposition, 'Opposition', '反对方')}</text>`
-    : '';
+  const narrow = width < 420;
+  const side = (id, en, zh, x, anchor) => {
+    const party = partyOf(parties, id);
+    if (!party || !counts[id]) return '';
+    const role = pick(lang, en, zh);
+    const name = esc(pick(lang, party.en, party.zh));
+    const text = narrow ? `${role}<tspan x="${x}" dy="1.15em">${name}</tspan>` : `${role} · ${name}`;
+    return `<text class="el-v2-hemi-side" x="${x}" y="${benchY}" text-anchor="${anchor}" font-size="${subSize}">${text}</text>`;
+  };
+  const sides = side(government, 'Government', '执政方', W - 14, 'end')
+    + side(opposition, 'Opposition', '反对方', 14, 'start');
 
   // In a small room (the Council) the count sits above the table rather than over it.
   const centreY = Math.min(H - (layout.top + layout.benchSeats * layout.pitch + layout.gangway) + 30, table.y - 24);
@@ -94,5 +103,6 @@ export function hemicycleSvg(rows, { parties, majority, lang, width = 720, event
     ? `<text class="el-v2-hemi-sub" x="${W / 2}" y="${num(centreY)}" text-anchor="middle" font-size="${subSize}">${esc(emptyNote)}</text>`
     : `<text class="el-v2-hemi-n" x="${W / 2}" y="${num(centreY - 20)}" text-anchor="middle" font-size="64" font-weight="700">${topCount}</text>`
       + `<text class="el-v2-hemi-sub" x="${W / 2}" y="${num(centreY + 12)}" text-anchor="middle" font-size="${subSize}">${esc(pick(lang, `${majority} for a majority`, `过半需 ${majority} 席`))}</text>`;
-  return `<svg class="el-v2-hemi" viewBox="0 0 ${W} ${H + 34}" role="img" aria-label="${esc(label)}">${room}${marks}${sides}${centre}</svg>`;
+  const footer = narrow && sides ? 54 : 34;
+  return `<svg class="el-v2-hemi" viewBox="0 0 ${W} ${H + footer}" role="img" aria-label="${esc(label)}">${room}${marks}${sides}${centre}</svg>`;
 }

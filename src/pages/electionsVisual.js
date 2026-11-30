@@ -18,7 +18,7 @@ import { scatterSvg } from '../lib/electionCharts/scatter.js';
 import { changedHands, inBox, seatArrowsSvg, seatFlows } from '../lib/electionCharts/seatArrows.js';
 import { seatStripSvg } from '../lib/electionCharts/seatStrip.js';
 import { NEUTRAL, esc, num } from '../lib/electionCharts/shared.js';
-import { timelineMoment, timelineSvg } from '../lib/electionCharts/timelineChart.js';
+import { timelineGaps, timelineMoment, timelineSvg } from '../lib/electionCharts/timelineChart.js';
 import { VIC_EQUAL_SEATS } from '../config/vicEqualSeats.generated.js';
 
 export { VIC_2022_WINNERS, regionRows, regionSeatRows, visualRows } from '../lib/electionVisual.js';
@@ -235,9 +235,12 @@ function replayHtml() {
   const shownAt = Date.parse(ctx.snapshot.publishedAt);
   const index = found >= 0 ? found : entries.reduce((at, entry, i) => (Date.parse(entry.publishedAt) <= shownAt ? i : at), 0);
   const time = timelineMoment(Date.parse(entries[index].publishedAt), ctx.lang);
+  const gapNote = timelineGaps(entries).length
+    ? T('Blank intervals have no snapshots. Grey shows places with no current lead.', '空白时段没有快照。灰色表示当时没有领先方。') : '';
   return `<section class="el-panel el-v2-replay" aria-label="${T('Replay the count', '回放开票')}">
     ${cap(ctx.byRegion ? T('Region leaders through the count', '开票过程中各大区的第一优先票领先方') : T('Seats ahead through the count', '开票过程中的领先席位'), T(`${entries.length} snapshots · Melbourne time · drag to look back`, `${entries.length} 个快照 · 墨尔本时间 · 拖动回看`))}
     ${timelineSvg(ctx.timeline, { parties: ctx.parties, lang: ctx.lang, majority: ctx.byRegion ? null : ctx.office.majority, total: ctx.rows.length, index, width: widths.replay })}
+    ${gapNote ? `<p class="el-note el-v2-order-note">${gapNote}</p>` : ''}
     <div class="el-v2-play">
       <input type="range" class="el-v2-range" min="0" max="${entries.length - 1}" value="${index}" aria-label="${T('Snapshot', '快照')}" aria-valuetext="${time}">
       <output>${time}</output>

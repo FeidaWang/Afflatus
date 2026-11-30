@@ -135,19 +135,21 @@ const AU_CROSSBENCH = ['greens', 'teal', 'other', 'onenation'];
  * Seat order from the presiding officer's right hand round to the left, as the parties sit.
  * US House and Senate: Democrats on the presiding officer's right, Republicans on the left.
  * Australian houses: the government (the larger of Labor and the Coalition; Labor on a tie) on the
- * Speaker's or President's right, the opposition on the left, the crossbench round the far end.
+ * Speaker's or President's right by default. A count view can supply its two leading parties.
+ * The opposition sits on the left, with the crossbench round the far end.
  * Seats with no leader yet sit between the crossbench and the opposition. A party keeps catalogue
  * order inside its block. `partyOf(seat)` gives the party id shown for a seat, or null.
  */
-export function seatingOrder(family, catalogue, partyOf) {
+export function seatingOrder(family, catalogue, partyOf, benches) {
   // Keyed by the seat itself: the Council's chamber rows share their region's seatId.
   const party = new Map(catalogue.map((seat) => [seat, partyOf(seat)]));
   const count = (id) => catalogue.filter((seat) => party.get(seat) === id).length;
   let sides;
   if (family === 'us') sides = ['dem', 'other', null, 'rep'];
   else {
-    const government = count('coalition') > count('labor') ? 'coalition' : 'labor';
-    sides = [government, ...AU_CROSSBENCH, null, government === 'labor' ? 'coalition' : 'labor'];
+    const [government, opposition] = benches ?? (count('coalition') > count('labor') ? ['coalition', 'labor'] : ['labor', 'coalition']);
+    const crossbench = [...AU_CROSSBENCH, 'labor', 'coalition'].filter((id) => id !== government && id !== opposition);
+    sides = [government, ...crossbench, null, opposition];
   }
   const rank = (seat) => {
     const at = sides.indexOf(party.get(seat) ?? null);

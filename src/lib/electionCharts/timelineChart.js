@@ -12,6 +12,8 @@ const M = { l: 34, r: 14, t: 14, b: 30 };
 const ORDER = ['coalition', 'onenation', 'teal', 'greens', 'labor', 'other', 'none'];
 const MINUTE = 60000;
 const DAY = 1440 * MINUTE;
+// During the count, a long interval with no snapshots should read as missing observations.
+const SNAPSHOT_GAP = 90 * MINUTE;
 // Tick steps in minutes, counted from Melbourne midnight; from a day up they are whole Melbourne days.
 const STEPS_MIN = [10, 30, 60, 120, 180, 360, 720, 1440, 2880, 4320, 10080];
 const MAX_TICKS = 6;
@@ -42,6 +44,14 @@ function offsetAt(ms) {
 // Rough label width in px: CJK characters are square, the rest about 0.62 em.
 export const labelWidth = (text, size) => [...text].reduce((sum, ch) => sum + (/[\u2E80-\uFFFF]/.test(ch) ? size : 0.62 * size), 0);
 
+export function timelineGaps(entries) {
+  return entries.flatMap((entry, index) => {
+    const start = Date.parse(entries[index - 1]?.publishedAt);
+    const end = Date.parse(entry.publishedAt);
+    return end - start >= SNAPSHOT_GAP ? [{ index, start, end }] : [];
+  });
+}
+
 // `total` is how many places each entry counts (88 Assembly seats, or 8 Council regions); `majority` is null when
 // the places are regions, which have no majority line.
 export function timelineSvg(doc, { parties, lang, majority, index, width, total = 88 }) {
@@ -55,9 +65,25 @@ export function timelineSvg(doc, { parties, lang, majority, index, width, total 
   const y = scaleLinear([0, total], [H - M.b, M.t]);
   const colour = (id) => (id === 'none' ? NEUTRAL : partyOf(parties, id)?.color ?? NEUTRAL);
 
+  const gaps = timelineGaps(entries);
+  const cuts = new Set(gaps.map(({ index: at }) => at));
   const layers = stack().keys(ORDER).value((entry, key) => entry.seats[key] ?? 0)(entries);
-  const shape = area().x((_, i) => num(x(times[i]))).y0((point) => num(y(point[0]))).y1((point) => num(y(point[1]))).curve(curveStepAfter);
-  const areas = layers.map((layer) => `<path class="el-v2-timeline-area" data-party="${layer.key}" fill="${colour(layer.key)}" d="${shape(layer) ?? ''}"/>`).join('');
+  const shape = area().defined((point) => point !== null).x((point) => num(x(Date.parse(point.data.publishedAt))))
+    .y0((point) => num(y(point[0]))).y1((point) => num(y(point[1]))).curve(curveStepAfter);
+  const areas = layers.map((layer) => {
+    const points = layer.flatMap((point, i) => (cuts.has(i) ? [null, point] : [point]));
+    return `<path class="el-v2-timeline-area" data-party="${layer.key}" fill="${colour(layer.key)}" d="${shape(points) ?? ''}"/>`;
+  }).join('');
+  const gapLabel = pick(lang, 'No snapshots', '无快照');
+  const gapBands = gaps.map(({ start, end }) => {
+    const left = x(start);
+    const right = x(end);
+    const width = right - left;
+    const title = esc(`${gapLabel} · ${timelineMoment(start, lang)} → ${timelineMoment(end, lang)}`);
+    const caption = width >= labelWidth(gapLabel, 10) + 8
+      ? `<text x="${num((left + right) / 2)}" y="${M.t + 16}" text-anchor="middle" font-size="10">${gapLabel}</text>` : '';
+    return `<g class="el-v2-timeline-gap"><title>${title}</title><rect x="${num(left)}" y="${M.t}" width="${num(width)}" height="${H - M.b - M.t}" fill="currentColor" opacity=".045"/>${caption}</g>`;
+  }).join('');
 
   // A count longer than a day gets dates: at Melbourne midnight a tick shows the date, otherwise the time.
   const days = t1 - t0 > DAY;
@@ -94,5 +120,6 @@ export function timelineSvg(doc, { parties, lang, majority, index, width, total 
     ? pick(lang, `Count timeline: ${what} in ${times.length} snapshots from ${when(t0)} to ${when(times.at(-1))} Melbourne time${goal}`,
       `开票时间轴：${times.length} 个快照，墨尔本时间 ${when(t0)} 到 ${when(times.at(-1))}，${what}${goal}`)
     : pick(lang, `Count timeline: no snapshots yet${goal}`, `开票时间轴：暂无快照${goal}`);
-  return `<svg class="el-v2-timeline" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}">${areas}${line}${rows}${axis.join('')}${nowLine}</svg>`;
+  const gapDescription = gaps.length ? pick(lang, '. Blank intervals mark gaps between reported snapshots.', '。空白表示该时段没有快照。') : '';
+  return `<svg class="el-v2-timeline" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label + gapDescription)}">${gapBands}${areas}${line}${rows}${axis.join('')}${nowLine}</svg>`;
 }
