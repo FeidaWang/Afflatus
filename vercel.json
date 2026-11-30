@@ -778,6 +778,10 @@
       "destination": "/api/election-feed?event=vic-2026&file=timeline.json"
     },
     {
+      "source": "/elections-feed/vic-2026/timeline-council.json",
+      "destination": "/api/election-feed?event=vic-2026&file=timeline-council.json"
+    },
+    {
       "source": "/elections-feed/vic-2026/snapshots/:file",
       "destination": "/api/election-feed?event=vic-2026&file=snapshots/:file"
     }
