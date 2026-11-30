@@ -240,6 +240,7 @@ a.el-btn:not(.el-btn-o){color:var(--el-bg)}
 .el-tally-main{display:grid;grid-template-columns:minmax(220px,1fr) auto;gap:12px 32px;align-items:center;padding-block-start:14px}
 .el-vic-primary{border-block-start:1px solid var(--el-rule);margin-block-start:12px;padding-block-start:8px}
 .el-vic-primary summary{cursor:pointer;color:var(--el-ink);font-size:13px}
+.el-vic-primary > p:first-child{color:var(--el-ink);font-size:13px}
 .el-vic-primary .el-cands{max-inline-size:36rem}
 .el-vic-primary .el-cands tbody th{color:var(--el-ink);border-block-end-color:var(--el-rule);white-space:normal}
 .el-swing-scroll{margin-block-start:8px;max-inline-size:100%;overflow:auto}
@@ -536,6 +537,8 @@ a.el-btn:not(.el-btn-o){color:var(--el-bg)}
 /* A seat's status bar (seat card, race sheet); an RSI AI projection fills it with the projected party's colour. */
 .el-status-bar{display:inline-block;margin-block:6px 2px;padding:3px 8px;border-radius:3px;background:var(--el-surface);color:var(--el-ink);font:600 12px/1.4 var(--el-mono)}
 .el-status-bar.is-projected{background:var(--el-cell-fill);color:var(--el-cell-ink);font-weight:700}
+.el-v2-card .el-status-bar{display:inline-flex;align-items:center;gap:7px;padding:4px 10px 4px 5px;font-size:13px}
+.el-v2-card .el-status-bar .el-party-badge{padding:2px 3px;border-radius:2px;background:#FFFFFF}
 .el-drawer-sub .el-status-bar{margin-block:0}
 .el-races-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-block-start:10px;padding-block-start:8px;border-block-start:1px solid var(--el-rule)}
 .el-races-count{font:12px/1.3 var(--el-mono);color:var(--el-muted);font-variant-numeric:tabular-nums}
@@ -742,8 +745,14 @@ a.el-btn:not(.el-btn-o){color:var(--el-bg)}
 .el-v2-room text,.el-v2-hemi-side{fill:var(--el-muted);font-family:var(--el-mono)}
 .el-v2-hemi-side{font-weight:700}
 .el-v2-hemi-panel .el-tally-context{margin-block-end:12px}
+/* Beside a taller vote card, the chamber grows into the height instead of leaving the bottom of its card empty. */
+@media (min-width:900px){
+  .el-v2-hemi-panel{display:flex;flex-direction:column}
+  .el-v2-hemi-panel>[data-v2-slot="hemi"]{flex:1 0 auto;display:flex}
+  .el-v2-hemi-panel svg.el-v2-hemi{flex:1;block-size:auto;max-block-size:none;min-block-size:0}
+}
 
-.el-v2-chips{display:flex;flex-wrap:wrap;align-items:center;gap:6px 18px;margin-block-start:10px}
+.el-v2-chips{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:6px 22px;margin-block-start:10px}
 .el-v2-chips li{display:inline-flex;align-items:center;gap:6px;font-size:14px;font-weight:600;translate:0 0}
 .el-v2-chips li>b{position:relative;flex:none;inline-size:2ch;text-align:end;white-space:nowrap;font:800 22px/1 var(--el-sans);font-variant-numeric:tabular-nums;letter-spacing:-.02em}
 .el-v2-chips li>b.is-rolling{color:transparent}
@@ -752,6 +761,17 @@ a.el-btn:not(.el-btn-o){color:var(--el-bg)}
 .el-v2-seat-roll::before{content:attr(data-lower);inset-block-start:0}
 .el-v2-seat-roll::after{content:attr(data-upper);inset-block-start:100%}
 .el-v2-chips i{inline-size:11px;block-size:11px;border-radius:50%;background:var(--el-unknown)}
+
+.el-v2-tip{position:fixed;inset:0 auto auto 0;z-index:30;display:flex;flex-direction:column;gap:3px;max-inline-size:270px;padding:9px 12px 10px;border:1px solid var(--el-rule-strong);border-radius:6px;background:var(--el-card);box-shadow:0 6px 18px rgba(26,26,24,.12);color:var(--el-ink);font-size:13px;pointer-events:none}
+.el-v2-tip[hidden]{display:none}
+.el-v2-tip.is-pinned{pointer-events:auto}
+.el-v2-tip-name{font-size:15px;font-weight:800;line-height:1.25}
+.el-v2-tip-lead{display:flex;align-items:baseline;gap:8px}
+.el-v2-tip-lead em{font:800 24px/1.1 var(--el-sans);font-style:normal;font-variant-numeric:tabular-nums}
+.el-v2-tip-lead span{font:600 12px/1.3 var(--el-mono)}
+.el-v2-tip-sub{font:11px/1.45 var(--el-mono);color:var(--el-muted)}
+.el-v2-tip-go{align-self:flex-start;margin-block-start:6px;padding:4px 9px;border:1px solid var(--el-ink);border-radius:3px;background:none;color:var(--el-ink);font:600 12px/1.3 var(--el-mono);cursor:pointer}
+.el-v2-tip-go:hover{background:var(--el-ink);color:var(--el-card)}
 
 .el-v2-shades{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px}
 .el-v2-shade-seg{flex-wrap:wrap;max-inline-size:100%}
@@ -821,8 +841,12 @@ a.el-btn:not(.el-btn-o){color:var(--el-bg)}
 .el-v2-table > summary{min-block-size:32px;padding-block:6px;cursor:pointer;font:600 12px/1.4 var(--el-mono);color:var(--el-muted)}
 .el-v2-table > summary:hover{color:var(--el-ink)}
 
-.el-v2 svg.el-v2-timeline{max-inline-size:720px}
+
 .el-v2-play{display:flex;flex-wrap:wrap;align-items:center;gap:10px 12px;max-inline-size:720px;margin-block-start:8px}
+/* The chart is the control; the slider stays for the keyboard and shows itself only while it has focus. */
+.el-v2-play:not(:has(.el-v2-range:focus-visible)) :is(.el-v2-range,output){position:absolute;inline-size:1px;block-size:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.el-v2-timeline-hit{cursor:pointer}
+.el-v2-timeline-hit:hover{fill:rgba(26,26,24,.12)}
 .elections-body .el-v2-play-btn{flex:none;inline-size:38px;block-size:38px;border-radius:50%;background:var(--el-ink);color:var(--el-card);font-size:14px}
 .el-v2-range{flex:1 1 160px;min-inline-size:0;min-block-size:32px;accent-color:var(--el-ink)}
 .el-v2-play output{font:13px/1 var(--el-mono);font-variant-numeric:tabular-nums}
@@ -926,7 +950,6 @@ a.el-btn:not(.el-btn-o){color:var(--el-bg)}
 .el-v3d .sum-h span b{font-size:15px;color:var(--ink);margin-right:2px}
 .el-v3d .cc{padding:14px 16px 12px;border-bottom:1px solid var(--line)}
 .el-v3d .cc header{display:flex;align-items:center;gap:8px;margin-bottom:8px}
-.el-v3d .cc .ico{width:16px;height:16px;fill:var(--accent);flex:none}
 .el-v3d .cc h4{margin:0;font-size:13.5px;font-weight:600;flex:1}
 .el-v3d .cc .tag{font-family:var(--mono);font-size:10px;color:var(--muted);white-space:nowrap;max-width:150px;overflow:hidden;text-overflow:ellipsis}
 .el-v3d .cc .tag b{font-size:12px}

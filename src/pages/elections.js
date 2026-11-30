@@ -397,7 +397,7 @@ function visualContext() {
     intro: recorded?.entries.length > 1 ? recorded.entries : byRegion && !timelineOf(office.id).pending ? regionUpdateOrder(visualCache.rows) : null,
     replayIndex,
     status: renderVicContext(event, office),
-    primaryTable: renderVicPrimary(event, office, true),
+    primaryTable: renderVicPrimary(event, office, true, true),
     replayBar: byRegion ? '' : renderReplay(),
     facts: (seatId) => visualFacts(event, office, seatId),
   };
@@ -613,7 +613,9 @@ function renderVicSwingTable(event, label, rows, { statewide = false } = {}) {
   </div>`;
 }
 
-function renderVicPrimary(event, office, open) {
+// `flat`: always shown, its title a plain line rather than a disclosure (the chart layout).
+function renderVicPrimary(event, office, open, flat = false) {
+  const [box, head] = flat ? ['div', 'p'] : ['details', 'summary'];
   if (event.id !== 'vic-2026') return '';
   const { formal, primary } = vicOfficeCount(shown?.snapshot, office.id);
   if (!formal) return '';
@@ -622,15 +624,15 @@ function renderVicPrimary(event, office, open) {
   const title = T('Statewide first preferences', '全州第一优先票');
   if (swing) {
     const matchedPlaces = office.id === 'assembly' ? T('matched districts', '个可比较选区') : T('matched regions', '个可比较大区');
-    return `<details class="el-vic-primary"${open ? ' open' : ''}>
-      <summary id="el-vic-primary-summary">${title} · ${swing.currentFormal.toLocaleString('en-AU')} ${T('formal votes counted', '张有效票已计')}</summary>
+    return `<${box} class="el-vic-primary"${open && !flat ? ' open' : ''}>
+      <${head} id="el-vic-primary-summary">${title} · ${swing.currentFormal.toLocaleString('en-AU')} ${T('formal votes counted', '张有效票已计')}</${head}>
       ${renderVicSwingTable(event, title, swing.parties, { statewide: true })}
       <p class="el-note">${swing.matchedContests}/${swing.totalContests} ${matchedPlaces} · ${T('Fixed weights use each area’s prior formal vote total. Current shares are provisional.', '固定权重采用上届各地区有效票数。本届得票率随计票更新。')}${office.id === 'assembly' ? ` ${T('The prior cycle includes the January 2023 Narracan supplementary election.', '上届周期含 2023 年 1 月 Narracan 补选。')}` : ''} <a href="${esc(comparison.sourceUrl)}" target="_blank" rel="noopener noreferrer">${T('VEC 2022 results', 'VEC 上届结果')} ↗</a></p>
-    </details>`;
+    </${box}>`;
   }
   const rows = PARTIES.au.filter(({ id }) => primary[id] > 0).sort((a, b) => primary[b.id] - primary[a.id]);
-  return `<details class="el-vic-primary"${open ? ' open' : ''}>
-    <summary id="el-vic-primary-summary">${title} · ${formal.toLocaleString('en-AU')} ${T('formal votes counted', '张有效票已计')}</summary>
+  return `<${box} class="el-vic-primary"${open && !flat ? ' open' : ''}>
+    <${head} id="el-vic-primary-summary">${title} · ${formal.toLocaleString('en-AU')} ${T('formal votes counted', '张有效票已计')}</${head}>
     <table class="el-cands" aria-labelledby="el-vic-primary-summary">
       <thead><tr><th scope="col">${T('Party', '党派')}</th><th scope="col" class="el-num">${T('Votes', '票数')}</th><th scope="col" class="el-num">%</th></tr></thead>
       <tbody>${rows.map((party) => {
@@ -638,7 +640,7 @@ function renderVicPrimary(event, office, open) {
         return `<tr style="--share:${share}%;--party:${party.color}"><th scope="row"><span class="el-cand-party">${renderPartyBadge(event.family, party.id, 'sm')}<span>${L(party)}</span></span></th><td class="el-num">${primary[party.id].toLocaleString('en-AU')}</td><td class="el-num">${share}%</td></tr>`;
       }).join('')}</tbody>
     </table>
-  </details>`;
+  </${box}>`;
 }
 
 // One number per party: seats won plus seats ahead. The split shows only once both kinds exist.

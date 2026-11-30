@@ -136,6 +136,53 @@ test('dragging the timeline shows the party count at that moment', async ({ page
   await expect(page.locator('.el-v2-hemi-n')).toHaveText(String(atStart));
 });
 
+test('clicking the timeline looks back to that moment; the slider shows only for the keyboard', async ({ page, isMobile }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await serveVicFeed(page, { stage: 'counting', timeline });
+  await page.goto(V2);
+  const { none, ...first } = timeline.entries[0].seats;
+  await expect(page.locator('.el-v2-range')).toHaveCSS('clip-path', 'inset(50%)');
+  await page.locator('.el-v2-timeline-hit').first().click({ force: isMobile });
+  await expect(page.locator('.el-v2-hemi-n')).toHaveText(String(Math.max(...Object.values(first))));
+  await expect(page.locator('.el-v2-timeline-when')).toBeVisible();
+  await page.locator('.el-v2-replay [data-replay="exit"]').click();
+  await expect(page.locator('[data-replay="exit"]')).toHaveCount(0);
+  await expect(page.locator('.el-v2-hemi-n')).toHaveText(String(expectedTop));
+});
+
+test('with a mouse the lower charts name the seat beside the pointer; a click pins it with a way to the seat card', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'touch keeps the page’s own seat card');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await serveVicFeed(page, { stage: 'counting', timeline });
+  await page.goto(V2);
+  await mapsDrawn(page);
+  const bar = page.locator('[data-v2-slot="strip"] .el-v2-mark').first();
+  await bar.evaluate((node) => node.scrollIntoView({ block: 'center' }));
+  const seat = await bar.getAttribute('data-seat');
+  await bar.hover();
+  const tip = page.locator('.el-v2-tip');
+  await expect(tip).toBeVisible();
+  await expect(tip.locator('[data-tip-go]')).toHaveCount(0);
+  await expect(page.locator(`[data-v2-slot="equal"] [data-seat="${seat}"]`)).toHaveClass(/is-linked/);
+  await bar.click();
+  await expect(tip).toHaveClass(/is-pinned/);
+  await tip.locator('[data-tip-go]').click();
+  await expect(tip).toBeHidden();
+  // The click opened the seat's details; the button brought them (the drawer, or else the seat card) into view.
+  await expect.poll(() => page.evaluate(() => {
+    const shown = [document.getElementById('el-drawer'), document.getElementById('el-v2-card')].find((element) => element?.getClientRects().length);
+    const { top, bottom } = shown.getBoundingClientRect();
+    return bottom > 0 && top < innerHeight;
+  })).toBe(true);
+});
+
+test('the statewide first preferences are shown open, with no disclosure', async ({ page }) => {
+  await serveVicFeed(page, { stage: 'counting', timeline });
+  await page.goto(V2);
+  await expect(page.locator('.el-v2-votes .el-vic-primary table')).toBeVisible();
+  await expect(page.locator('.el-v2-votes summary')).toHaveCount(0);
+});
+
 test('a live snapshot newer than timeline.json is the last timeline position', async ({ page }) => {
   await serveVicFeed(page, { stage: 'counting', timeline: { ...timeline, entries: timeline.entries.slice(0, 1) } });
   await page.goto(V2);
@@ -530,6 +577,17 @@ test('a Projected by RSI AI seat card has a status bar in the party colour with 
   }).toBeGreaterThanOrEqual(4.5);
 });
 
+test('the seat card’s “Ahead” bar is filled in the leader’s colour and carries its logo', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'the seat card is the desktop panel; phones use the sheet');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await serveVicFeed(page, { stage: 'counting', timeline });
+  await page.goto(V2);
+  const bar = page.locator('#el-v2-card .el-status-bar');
+  await expect(bar).toContainText('Ahead');
+  await expect(bar.locator('.el-party-badge')).toHaveCount(1);
+  await expect(bar).not.toHaveCSS('background-color', 'rgb(232, 229, 221)');
+});
+
 /* ---------- The Victorian Council, region by region ---------- */
 
 const COUNCIL = '/en/elections.html?event=vic-2026&office=council';
@@ -612,7 +670,8 @@ test('Council: with timeline-council.json the count history is drawn, by region 
   await expect(page.locator('.el-v2-timeline')).toHaveAttribute('aria-label', /first-preference leader of each of 8 regions/);
   await expect(page.locator('.el-v2-timeline-majority')).toHaveCount(0);
   await expect(page.locator('.el-v2-order-note')).toHaveCount(0);
-  await expect(page.locator('.el-v2-gap-note')).toContainText('Blank intervals have no snapshots.');
+  // Pauses are cut out of the time axis (tests/electionCharts.test.js), with no note under the chart.
+  await expect(page.locator('.el-v2-gap-note')).toHaveCount(0);
 });
 
 test('Council at 390 px in Chinese: one column, the region table after the chamber, no sideways scroll', async ({ page }) => {

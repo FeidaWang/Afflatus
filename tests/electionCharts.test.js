@@ -290,6 +290,19 @@ describe('timeline chart', () => {
     expect(one).not.toContain('NaN');
     expect(timelineSvg(doc, { parties: PARTIES.au, lang: 'en', majority: 45, index: 99 })).not.toContain('NaN');
   });
+  it('cuts a pause with no snapshots out of the time axis and marks the join with a seam', () => {
+    // The 51 ten-minute snapshots, then the same again after a 12-hour pause.
+    const later = entries.map((entry, i) => ({ ...entry, snapshotId: `p${i}`, publishedAt: new Date(Date.parse(entries[50].publishedAt) + 12 * 3600000 + i * 600000).toISOString() }));
+    const paused = parse(timelineSvg({ ...doc, entries: [...entries, ...later] }, { parties: PARTIES.au, lang: 'en', majority: 45, index: 101, width: 720 }));
+    expect(paused.querySelectorAll('.el-v2-timeline-seam')).toHaveLength(1);
+    // One unbroken outline per party: no move-to inside the path.
+    expect(paused.querySelector('.el-v2-timeline-area[data-party="labor"]').getAttribute('d').match(/M/g)).toHaveLength(1);
+    // Both halves get about the same width, the pause only the width of one more snapshot.
+    const hits = [...paused.querySelectorAll('.el-v2-timeline-hit')];
+    const at = (i) => Number(hits[i].getAttribute('x'));
+    expect(Math.abs((at(51) - at(0)) - (at(101) - at(51)))).toBeLessThan(20);
+    expect(paused.querySelector('.el-v2-timeline-majority').getAttribute('stroke')).toBe('#FFFFFF');
+  });
   it('a two-week count gets dated ticks at Melbourne midnight that do not overlap', () => {
     // Every 6 hours from 19:00 AEDT 28 Nov to 19:00 AEDT 12 Dec.
     const t0 = Date.UTC(2026, 10, 28, 8, 0);
@@ -329,7 +342,7 @@ describe('charts drawn for their rendered width', () => {
     strip: [1200, (width) => seatStripSvg(rows88, { ...opts, width })],
     dumbbell: [1000, (width) => dumbbellSvg(statewide, { ...opts, width })],
     scatter: [560, (width) => scatterSvg(rows88, { ...opts, width })],
-    timeline: [720, (width) => timelineSvg(doc, { ...opts, index: 1, width })],
+    timeline: [1400, (width) => timelineSvg(doc, { ...opts, index: 1, width })],
   };
 
   it('uses the rendered width (floor 320, cap the default) and never names text under 11 units', () => {
