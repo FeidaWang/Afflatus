@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>席位去向</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="../elections-seatflow-2026-11-29/shared.css">
+<link rel="stylesheet" href="stage.css">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+</head>
+<body>
+<main class="wrap"><section class="panel wide" id="root">
+  <header class="head"><h2 id="title"></h2><span class="live" id="live"></span><span id="lang"></span></header>
+  <div class="board">
+    <div id="stage" class="stage">
+      <div class="tip" hidden></div>
+      <div class="card" id="card" hidden></div>
+      <div id="cos"></div>
+      <svg class="ruler" id="ruler" aria-hidden="true"></svg>
+      <div class="attr">Esri · HERE · Garmin · © OpenStreetMap contributors</div>
+      <nav class="tools">
+        <button data-view="state"></button><button data-view="metro"></button>
+        <span class="sep"></span>
+        <button data-turn="-1" aria-label="rotate left"><svg viewBox="0 0 20 20"><path d="M6 6.5A6 6 0 1 1 4.5 12"/><path d="M6 2.5v4h4"/></svg></button>
+        <button data-turn="1" aria-label="rotate right"><svg viewBox="0 0 20 20"><path d="M14 6.5A6 6 0 1 0 15.5 12"/><path d="M14 2.5v4h-4"/></svg></button>
+        <button id="tilt" aria-label="tilt"><svg viewBox="0 0 20 20"><path d="M10 2.5l7 4-7 4-7-4z"/><path d="M3 10.5l7 4 7-4"/></svg></button>
+        <button id="north" aria-label="north up"><svg viewBox="-12 -12 24 24"><g id="compass"><path class="n" d="M0,-10 L4,2 L0,0 L-4,2Z"/><path class="s" d="M0,10 L4,-2 L0,0 L-4,-2Z"/></g></svg></button>
+        <span class="sep"></span>
+        <button id="replay" aria-label="replay"><svg viewBox="0 0 20 20"><path d="M7 5l8 5-8 5z" class="f"/></svg></button>
+      </nav>
+    </div>
+    <aside class="summary">
+      <div class="sum-h"><h3 id="sum-title"></h3><span id="sum-n"></span></div>
+      <article class="cc" id="c-seats"><header><svg class="ico" viewBox="0 0 16 16"><rect x="2" y="7" width="3" height="7"/><rect x="6.5" y="3" width="3" height="11"/><rect x="11" y="9" width="3" height="5"/></svg><h4></h4><span class="tag"></span></header><div class="lg"></div><div class="plot"></div></article>
+      <article class="cc" id="c-region"><header><svg class="ico" viewBox="0 0 16 16"><rect x="2" y="2.5" width="12" height="3"/><rect x="2" y="7" width="8" height="3"/><rect x="2" y="11.5" width="10" height="3"/></svg><h4></h4><span class="tag"></span></header><div class="lg"></div><div class="plot"></div></article>
+      <article class="cc" id="c-fall"><header><svg class="ico" viewBox="0 0 16 16"><rect x="1.5" y="2" width="2" height="12"/><rect x="5" y="5" width="2" height="9"/><rect x="8.5" y="7" width="2" height="7"/><rect x="12" y="10" width="2" height="4"/></svg><h4></h4><span class="tag"></span></header><div class="lg"></div><div class="plot"></div></article>
+    </aside>
+  </div>
+  <p id="foot"></p>
+  <div id="readout" class="sr" aria-live="polite"></div>
+</section></main>
+<div id="placeholder" hidden></div><span id="sub" hidden></span>
+<script src="../elections-seatflow-2026-11-29/data.js"></script>
+<script src="../elections-seatflow-2026-11-29/shared.js"></script>
+<script type="module" src="seatmap.js"></script>
+</body>
+</html>

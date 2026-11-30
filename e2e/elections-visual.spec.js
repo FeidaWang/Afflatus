@@ -665,13 +665,47 @@ test('the Sources popover gives the full data statement', async ({ page }) => {
   }
 });
 
-/* ---------- Where the seats went (roadmap R4, design C) ---------- */
+/* ---------- Where the seats went: the 3D map, with the arrow maps (roadmap R4, design C) behind it ---------- */
 
-test('where the seats went: exact counts on view, one arrow per changed seat, and an arrow selects its seat', async ({ page }) => {
+test('where the seats went: the 3D map counts every changed seat, and a column picked in its chart selects the seat', async ({ page }) => {
   await serveVicFeed(page, { stage: 'counting', timeline });
   await page.goto(V2);
   await mapsDrawn(page);
-  await expect(page.locator('.el-v2-flow')).toHaveCount(0);
+  const card = page.locator('.el-v2-arrows-row');
+  await expect(card.locator('.el-v3d-stage canvas')).toBeVisible();
+  await expect(card.locator('.el-v2-arrows')).toHaveCount(0);
+  // Reduced motion: the opening is skipped, so every changed seat is counted at once.
+  await card.scrollIntoViewIfNeeded();
+  const columns = card.locator('[data-chart="fall"] [data-seat-col]');
+  await expect.poll(async () => Number(await card.locator('.el-v3d-n b').textContent()) - await columns.count()).toBe(0);
+  expect(await columns.count()).toBeGreaterThan(0);
+  expect(await columns.count()).toBeLessThanOrEqual(88);
+  const seat = await card.locator('[data-chart="fall"] [data-seat-col]').first().getAttribute('data-seat-col');
+  await card.locator(`[data-seat-col="${seat}"]`).click({ force: true });
+  await expect(page).toHaveURL(new RegExp(`race=${seat}`));
+  await expect(card.locator('.el-v3d-card')).toBeVisible();
+  await expect(page.locator(`.el-v2-atlas [data-seat="${seat}"]`).first()).toHaveClass(/is-linked/);
+});
+
+test('where the seats went in Chinese at 390 px: the toolbar sits under the map, no sideways scroll', async ({ page }) => {
+  await serveVicFeed(page, { stage: 'counting', timeline });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(V2.replace('/en/', '/zh/'));
+  await mapsDrawn(page);
+  const card = page.locator('.el-v2-arrows-row');
+  await expect(card).toContainText('席位去向');
+  await expect(card.locator('.el-v3d-stage canvas')).toBeVisible();
+  await expect(card.locator('.el-v3d .sum-h')).toContainText('席换手');
+  const [canvas, tools] = await Promise.all(['.el-v3d-stage canvas', '.el-v3d .tools'].map((selector) => card.locator(selector).evaluate((el) => el.getBoundingClientRect().toJSON())));
+  expect(tools.top).toBeGreaterThanOrEqual(canvas.bottom - 1);
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+});
+
+test('where the seats went without the 3D map: the arrow maps, one arrow per changed seat, and an arrow selects its seat', async ({ page }) => {
+  await serveVicFeed(page, { stage: 'counting', timeline });
+  await page.route('**/assets/scene-*.js', (route) => route.abort());
+  await page.goto(V2);
+  await mapsDrawn(page);
   await expect(page.locator('.el-v2-arrows')).toHaveCount(2);
   const counts = (await page.locator('.el-v2-flows li:not([data-flow="held"]) b').allTextContents()).map(Number);
   expect(counts.length).toBeGreaterThan(0);
@@ -687,18 +721,6 @@ test('where the seats went: exact counts on view, one arrow per changed seat, an
   await page.locator(`.el-v2-arrow[data-seat="${seat}"]`).click({ force: true });
   await expect(page).toHaveURL(new RegExp(`race=${seat}`));
   await expect(page.locator(`.el-v2-arrow[data-seat="${seat}"]`)).toHaveClass(/is-linked/);
-});
-
-test('where the seats went in Chinese at 390 px: counts first, maps stacked, no sideways scroll', async ({ page }) => {
-  await serveVicFeed(page, { stage: 'counting', timeline });
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto(V2.replace('/en/', '/zh/'));
-  await mapsDrawn(page);
-  await expect(page.locator('.el-v2-arrows-row')).toContainText('席位去向');
-  await expect(page.locator('.el-v2-flows li[data-flow="held"]')).toContainText('守住');
-  const [first, second] = await page.locator('.el-v2-arrows').evaluateAll((svgs) => svgs.map((svg) => svg.getBoundingClientRect()));
-  expect(second.top).toBeGreaterThanOrEqual(first.bottom - 1);
-  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 });
 
 test('Council: a new RSI AI projection is named in the count updates with its seats', async ({ page }) => {
