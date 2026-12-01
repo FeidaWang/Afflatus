@@ -86,6 +86,7 @@ export function mountGardenJourney(readChart) {
             }
           },
           draw: view.drawCaptureFrame,
+          metrics: view.captureMetrics,
         };
       }
       if (shot === 'form') previewInput();

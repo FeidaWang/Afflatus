@@ -193,3 +193,5 @@ the `three` npm package.
 ## Hoshimi-dera star garden
 
 The entrance, hall, paper lantern and garden poster derive from the project's own Hoshimi-dera autumn garden and Pack 08 models. Surface textures include CC0 materials from [Poly Haven](https://polyhaven.com/license), [ambientCG](https://docs.ambientcg.com/license/) and [cgbookcase](https://www.cgbookcase.com/textures/). The Milky Way texture combines Ernie Wright's [NASA/GSFC Deep Star Maps 2020](https://svs.gsfc.nasa.gov/4851/) using ESA/Gaia/DPAC data with recoloured [NASA/JPL-Caltech/UCLA WISE imagery](https://www.jpl.nasa.gov/images/pia15482-mapping-the-infrared-universe-the-entire-wise-sky-rectangular-format/). Additional sky grading and chart geometry are original.
+
+The desktop tier uses the master's CC0 Moss001, LeafSet019/022/024/027, pine twig, wood, bark and dry rock scans. The lacquer weathering, moss clumps, growth rings and paper fibres derive from the project's own material graphs and authored fields. Basis Universal supplies KTX2 transcoding under Apache 2.0. [Basis Universal notice and license](public/horoscope-scene/basis-license.txt)

@@ -30,6 +30,7 @@
   const stage = document.querySelector('#stage');
   const lighting = document.querySelector('#lighting');
   for (const name of window.hoshimiStages) stage.add(new Option(name, name));
+  stage.value = window.hoshimiStages.at(-1);
   const params = new URLSearchParams(location.hash.slice(1));
   if (window.hoshimiStages.includes(params.get('stage'))) stage.value = params.get('stage');
   if (params.get('lights') === 'off') lighting.value = 'off';

@@ -10,9 +10,10 @@ import { findRouteByPath } from '../src/config/siteManifest.js';
 const root = resolve(import.meta.dirname, '..');
 const { values } = parseArgs({ options: {
   output: { type: 'string' },
-  stage: { type: 'string', default: 'M0' },
+  stage: { type: 'string', default: 'M1' },
   'compare-to': { type: 'string' },
   benchmark: { type: 'boolean', default: false },
+  details: { type: 'boolean', default: false },
 } });
 if (!/^M\d+$/.test(values.stage)) throw Error('Use a stage such as M0 or M1');
 const compare = join(root, 'docs/horoscope-scene/compare');
@@ -74,6 +75,7 @@ try {
   await context.route(/^https?:/, request => new URL(request.request().url()).origin === origin
     ? request.continue() : request.abort());
   const page = await context.newPage();
+  page.on('console', msg => { if (['error', 'warning'].includes(msg.type())) console.warn(msg.text()); });
   page.on('pageerror', error => console.error(error.message));
   await page.goto(origin + route + '?fx=scene', { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => window.hoshimiCapture && document.querySelector('.garden-world canvas.ready'),
@@ -88,8 +90,12 @@ try {
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     });
   }
+  const sceneStats = {};
   for (const name of Object.keys(shots)) {
     await jump(name);
+    sceneStats[name] = await page.evaluate(() => window.hoshimiCapture.metrics());
+    if (values.stage === 'M0' && !values.output && sceneStats[name].tier === 'desktop') throw Error('M0 baseline belongs to the original web assets');
+    if (values.stage !== 'M0' && sceneStats[name].tier !== 'desktop') throw Error('Expected desktop assets');
     await page.screenshot({ path: join(output, name + '-web.png'), animations: 'disabled', caret: 'hide' });
     console.log('Captured', name);
     if (previous) console.log(await comparePixels(name + '-web.png'));
@@ -114,9 +120,29 @@ try {
     stages.sort((a, b) => Number(a.slice(1)) - Number(b.slice(1)));
     await writeFile(join(compare, 'stages.js'), 'window.hoshimiStages = ' + JSON.stringify(stages) + ';\n');
   }
+  if (values.details) {
+    const patches = {
+      gate: [[1474,540],[1028,677],[1095,818]],
+      eaves: [[736,103],[809,564],[959,423]],
+      rise: [[785,411],[908,609],[1374,866]],
+    };
+    for (const [shot, regions] of Object.entries(patches)) {
+      const sources = [join(compare,'M0',shot+'-on.png'),join(output,shot+'-web.png')];
+      const tiles = [];
+      for (const [row,[left,top]] of regions.entries()) {
+        for (const [col,source] of sources.entries()) {
+          const input = await sharp(source).extract({left,top,width:200,height:110})
+            .resize(400,220,{kernel:'nearest'}).toColourspace('srgb').png().toBuffer();
+          tiles.push({input,left:col*402,top:row*222});
+        }
+      }
+      await sharp({create:{width:802,height:664,channels:3,background:'#77736b'}})
+        .composite(tiles).png().toFile(join(output,shot+'-200.png'));
+    }
+  }
   if (values.benchmark) {
     await page.setViewportSize({ width: 1440, height: 900 });
-    const stats = { browser: browser.version(), viewport: [1440, 900], dpr: 1, shots: {} };
+    const stats = { browser: browser.version(), capture1920: sceneStats, viewport: [1440, 900], dpr: 1, shots: {} };
     stats.renderer = await page.evaluate(() => {
       const gl = document.querySelector('.garden-world canvas').getContext('webgl2');
       const ext = gl.getExtension('WEBGL_debug_renderer_info');

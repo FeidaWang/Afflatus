@@ -1,1 +1,1 @@
-window.hoshimiStages = ["M0"];
+window.hoshimiStages = ["M0","M1"];

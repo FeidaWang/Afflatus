@@ -63,22 +63,65 @@ function release(root) {
   resources.forEach(resource=>resource.dispose());
 }
 
+function useDesktopAssets(renderer) {
+  if (innerWidth < 650 || navigator.connection?.saveData) return false;
+  if (navigator.deviceMemory <= 4 || navigator.hardwareConcurrency <= 4) return false;
+  const gl = renderer.getContext();
+  const info = gl.getExtension('WEBGL_debug_renderer_info');
+  const gpu = info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : '';
+  return renderer.capabilities.maxTextureSize >= 4096 && !/swiftshader|llvmpipe|software rasterizer/i.test(gpu);
+}
+
 export async function createGarden(host) {
   const renderer = new THREE.WebGLRenderer({antialias:true,powerPreference:'low-power'});
   const canvas = renderer.domElement;
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(layout.verticalFov,1,.045,105);
-  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-  const loads = await Promise.allSettled([
-    ...['garden','hall','lantern','cedar'].map(name=>loader.loadAsync(ROOT+name+'.glb')),
-    new THREE.TextureLoader().loadAsync(ROOT+'milky-way.webp'),
-  ]);
-  if(loads.some(item=>item.status==='rejected')){
-    for(const item of loads) if(item.status==='fulfilled') {
-      if(item.value.scene) release(item.value.scene); else item.value.dispose();
+  async function loadModels(desktop) {
+    const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+    const textures = desktop ? (await import('./desktopTextures.js')).createTextureLoader(renderer) : null;
+    if (textures) loader.setKTX2Loader(textures);
+    try {
+      const suffix = desktop ? '_desktop.glb' : '.glb';
+      const result = await Promise.allSettled(['garden','hall','lantern','cedar']
+        .map(name => loader.loadAsync(ROOT + name + suffix)));
+      const failure = result.find(item => item.status === 'rejected');
+      if (failure) {
+        for (const item of result) if (item.status === 'fulfilled') release(item.value.scene);
+        throw failure.reason;
+      }
+      return result.map(item => item.value);
+    } finally {
+      textures?.dispose();
     }
-    renderer.dispose(); renderer.forceContextLoss(); throw Error('Garden assets unavailable');
   }
-  const [grounds,hall,paper,cedar,galaxy] = loads.map(item=>item.value);
+
+  let desktop = useDesktopAssets(renderer);
+  let models, galaxy;
+  try {
+    if (desktop) {
+      try { models = await loadModels(true); }
+      catch (error) {
+        console.warn('Desktop garden unavailable', error);
+        desktop = false;
+      }
+    }
+    models ??= await loadModels(false);
+    galaxy = await new THREE.TextureLoader().loadAsync(ROOT+'milky-way.webp');
+  } catch (error) {
+    models?.forEach(model => release(model.scene));
+    renderer.dispose(); renderer.forceContextLoss();
+    throw error;
+  }
+  const [grounds,hall,paper,cedar] = models;
+  if (desktop) {
+    const anisotropy = Math.min(8,renderer.capabilities.getMaxAnisotropy());
+    for (const model of models) model.scene.traverse(node => {
+      if (!node.isMesh) return;
+      for (const texture of [node.material.map,node.material.normalMap,node.material.roughnessMap]) {
+        if (texture) texture.anisotropy = anisotropy;
+      }
+    });
+  }
   galaxy.colorSpace=THREE.SRGBColorSpace;
   const dome = makeSky(galaxy);
   scene.add(dome,grounds.scene,hall.scene);
@@ -92,6 +135,8 @@ export async function createGarden(host) {
   renderer.shadowMap.autoUpdate=false; renderer.shadowMap.needsUpdate=true;
   sun.castShadow=true; sun.shadow.mapSize.set(1024,1024);
   Object.assign(sun.shadow.camera,{left:-16,right:16,top:22,bottom:-22,far:64});
+  // The finer lacquer surface otherwise resolves the directional depth map as horizontal bands.
+  if (desktop) sun.shadow.bias = -.00055;
   sun.shadow.camera.updateProjectionMatrix(); sun.shadow.normalBias=.035; sun.target.position.z=15; scene.add(sun.target);
   for(const root of [grounds.scene,hall.scene]) root.traverse(node=>{
     if(node.isMesh){node.receiveShadow=true;node.castShadow=true;}
@@ -100,13 +145,23 @@ export async function createGarden(host) {
   // and trunk are reused for the tree line behind the gate and temple.
   const forestTransforms = [];
   const placement = new THREE.Object3D();
-  for(let i=0;i<56;i++){
-    const angle=i*2.399963, radius=17+7*Math.sin(i*5.31);
-    placement.position.set(Math.cos(angle)*radius,-.45,12+Math.sin(angle)*(radius+8));
-    if(placement.position.z<1 && Math.abs(placement.position.x)<6) continue;
-    placement.rotation.y=angle;
-    placement.scale.setScalar(.65+.34*(1+Math.sin(i*1.73)));
-    placement.updateMatrix();forestTransforms.push(placement.matrix.clone());
+  if (desktop && Array.isArray(cedar.scene.userData.forest)) {
+    for (const [x,y,z,yaw,sx,sy,sz] of cedar.scene.userData.forest) {
+      placement.position.set(x,y,z);
+      placement.rotation.y=yaw;
+      placement.scale.set(sx,sy,sz);
+      placement.updateMatrix();
+      forestTransforms.push(placement.matrix.clone());
+    }
+  } else {
+    for(let i=0;i<56;i++){
+      const angle=i*2.399963, radius=17+7*Math.sin(i*5.31);
+      placement.position.set(Math.cos(angle)*radius,-.45,12+Math.sin(angle)*(radius+8));
+      if(placement.position.z<1 && Math.abs(placement.position.x)<6) continue;
+      placement.rotation.y=angle;
+      placement.scale.setScalar(.65+.34*(1+Math.sin(i*1.73)));
+      placement.updateMatrix();forestTransforms.push(placement.matrix.clone());
+    }
   }
   cedar.scene.updateMatrixWorld(true);
   cedar.scene.traverse(node=>{
@@ -161,38 +216,40 @@ export async function createGarden(host) {
   const rail = new THREE.Mesh(new THREE.CylinderGeometry(.027,.027,1.95,12),new THREE.MeshStandardMaterial({color:0x6a4a37}));
   rail.rotation.z=Math.PI/2;rail.position.set(-5.6,2.29,24.389);scene.add(rail);
   const lampLight=new THREE.PointLight(0xffb566,4,4);lampLight.position.set(-5.6,1.95,23.96);scene.add(lampLight);
-  let moss, stone;
-  grounds.scene.traverse(node=>{
-    if(node.material?.name==='hd_01_ground_blended_autumn') moss=node.material.map;
-    if(node.material?.name==='hd_01_walking_stone_autumn') stone=node.material;
-  });
-  const groundMap=moss?.clone();
-  if(groundMap){
-    groundMap.wrapS=groundMap.wrapT=THREE.RepeatWrapping;
-    groundMap.offset.set(0,0);groundMap.repeat.set(200,200);groundMap.needsUpdate=true;
+  if (!desktop) {
+    let moss, stone;
+    grounds.scene.traverse(node=>{
+      if(node.material?.name==='hd_01_ground_blended_autumn') moss=node.material.map;
+      if(node.material?.name==='hd_01_walking_stone_autumn') stone=node.material;
+    });
+    const groundMap=moss?.clone();
+    if(groundMap){
+      groundMap.wrapS=groundMap.wrapT=THREE.RepeatWrapping;
+      groundMap.offset.set(0,0);groundMap.repeat.set(200,200);groundMap.needsUpdate=true;
+    }
+    const terrain = new THREE.PlaneGeometry(160,160,120,120);
+    terrain.rotateX(-Math.PI/2);
+    // Extend the moss to the gate threshold and sink the backing under the pond.
+    const positions = terrain.attributes.position;
+    for(let i=0;i<positions.count;i++){
+      const x=positions.getX(i), z=positions.getZ(i);
+      const inside=Math.min(9-Math.abs(x),z,28-z);
+      positions.setY(i,-.025-.42*THREE.MathUtils.smoothstep(inside,0,1.5));
+    }
+    terrain.computeVertexNormals();
+    const ground = new THREE.Mesh(terrain,new THREE.MeshStandardMaterial({map:groundMap,color:0x929b87}));
+    ground.receiveShadow=true;scene.add(ground);
+    const stepMaterial=stone.clone();stepMaterial.vertexColors=false;stepMaterial.color.set(0xb4ada0);
+    const stepGeometry=new THREE.BoxGeometry(2.3,.14,.83);
+    for(let i=0;i<8;i++){
+      const step=new THREE.Mesh(stepGeometry,stepMaterial);
+      step.position.set(Math.sin(i*1.4)*.04,-.036-i*.001,-i*.9);
+      step.rotation.y=Math.sin(i*.9)*.023;step.receiveShadow=true;scene.add(step);
+    }
   }
-  const terrain = new THREE.PlaneGeometry(160,160,120,120);
-  terrain.rotateX(-Math.PI/2);
-  // Extend the moss to the gate threshold and sink the backing under the pond.
-  const positions = terrain.attributes.position;
-  for(let i=0;i<positions.count;i++){
-    const x=positions.getX(i), z=positions.getZ(i);
-    const inside=Math.min(9-Math.abs(x),z,28-z);
-    positions.setY(i,-.025-.42*THREE.MathUtils.smoothstep(inside,0,1.5));
-  }
-  terrain.computeVertexNormals();
-  const ground = new THREE.Mesh(terrain,new THREE.MeshStandardMaterial({map:groundMap,color:0x929b87}));
-  ground.receiveShadow=true;scene.add(ground);
   const shoreline=new THREE.Shape(pondOutline.map(([x,z])=>new THREE.Vector2(x,-z)));
   const water=new THREE.Mesh(new THREE.ShapeGeometry(shoreline),new THREE.MeshPhongMaterial({color:0x486366,specular:0xa2b8bb,shininess:75}));
   water.rotation.x=-Math.PI/2;water.position.y=-.079;water.receiveShadow=true;scene.add(water);
-  const stepMaterial=stone.clone();stepMaterial.vertexColors=false;stepMaterial.color.set(0xb4ada0);
-  const stepGeometry=new THREE.BoxGeometry(2.3,.14,.83);
-  for(let i=0;i<8;i++){
-    const step=new THREE.Mesh(stepGeometry,stepMaterial);
-    step.position.set(Math.sin(i*1.4)*.04,-.036-i*.001,-i*.9);
-    step.rotation.y=Math.sin(i*.9)*.023;step.receiveShadow=true;scene.add(step);
-  }
 
   let dial, inscriptions=[], progress=0, target=0, previewLights=0, journey, frame=0, disposed=false;
   let activeMotion, onArrival, drag, yaw=0, pitch=0;
@@ -287,7 +344,15 @@ export async function createGarden(host) {
   },opts);
   host.append(canvas);resize.observe(host);pose();canvas.classList.add('ready');
   return {travel,finish,preview,setChart,
-    ...(import.meta.env.DEV && import.meta.env.MODE === 'scene-capture' ? {drawCaptureFrame:pose} : {}),
+    ...(import.meta.env.DEV && import.meta.env.MODE === 'scene-capture' ? {drawCaptureFrame:pose, captureMetrics() {
+      let sceneTriangles = 0;
+      scene.traverseVisible(node => {
+        if (node.isSprite) sceneTriangles += 2;
+        else if (node.isMesh) sceneTriangles += (node.geometry.index?.count ?? node.geometry.attributes.position.count)
+          / 3 * (node.isInstancedMesh ? node.count : 1);
+      });
+      return { tier: desktop ? 'desktop' : 'phone', triangles: renderer.info.render.triangles, sceneTriangles };
+    }} : {}),
     dispose(){
     disposed=true;cancelAnimationFrame(frame);events.abort();resize.disconnect();canvas.remove();
     release(scene);release(paper.scene);galaxy.dispose();sun.shadow.dispose();renderer.dispose();renderer.forceContextLoss();

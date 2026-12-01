@@ -1,0 +1,43 @@
+{
+  "browser": "149.0.7827.55",
+  "capture1920": {
+    "gate": {
+      "tier": "desktop",
+      "triangles": 912897,
+      "sceneTriangles": 912897
+    },
+    "eaves": {
+      "tier": "desktop",
+      "triangles": 810131,
+      "sceneTriangles": 912897
+    },
+    "rise": {
+      "tier": "desktop",
+      "triangles": 861387,
+      "sceneTriangles": 913991
+    }
+  },
+  "viewport": [
+    1440,
+    900
+  ],
+  "dpr": 1,
+  "shots": {
+    "gate": {
+      "frames": 120,
+      "medianMs": 8.3,
+      "p95Ms": 8.6
+    },
+    "eaves": {
+      "frames": 120,
+      "medianMs": 8.3,
+      "p95Ms": 9.1
+    },
+    "rise": {
+      "frames": 120,
+      "medianMs": 8.3,
+      "p95Ms": 9.3
+    }
+  },
+  "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4 Pro, Unspecified Version)"
+}
