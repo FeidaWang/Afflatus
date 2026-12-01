@@ -20,7 +20,7 @@ function makeSky(texture, environment) {
     uniforms:{galaxy:{value:texture}, night:{value:0}, panorama:{value:environment?.panorama},
       skyMask:{value:environment?.skyMask}, exposure:{value:1}},
     vertexShader:`varying vec3 dir;
-      void main(){dir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+      void main(){dir=position;gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*position,1.);}`,
     fragmentShader:`uniform sampler2D galaxy;uniform float night;varying vec3 dir;
       #include <common>
       #include <dithering_pars_fragment>
@@ -50,7 +50,10 @@ function makeSky(texture, environment) {
           vec3 radiance=decodeRadiance(texture2D(panorama,panoUv).rgb);
           float visibility=texture2D(skyMask,panoUv).r;
           float sky=visibility * smoothstep(0., .04, h);
-          vec3 col=AgXToneMapping(radiance * exposure * mix(vec3(1.),vec3(.66,.80,1.),night));
+          vec3 col=radiance * exposure * mix(vec3(1.),vec3(.66,.80,1.),night);
+          #ifdef TONE_MAPPING
+            col=AgXToneMapping(col);
+          #endif
           float aerial=(1.-exp(-pow(min(depth,70.)*.014,2.))) * (1.-visibility);
           col=mix(col,mix(vec3(.085,.12,.16),vec3(.015,.025,.046),night),aerial);
           col+=sky*stars*mix(.015,.72,night);
@@ -161,6 +164,9 @@ export async function createGarden(host) {
     const anisotropy = Math.min(8,renderer.capabilities.getMaxAnisotropy());
     for (const model of models) model.scene.traverse(node => {
       if (!node.isMesh) return;
+      if (node.material.name.startsWith('M1_lacquer~')) {
+        node.material = desktopEnvironment.lacquerMaterial(node.material);
+      }
       if (isPathStone(node) && node.material.roughnessMap) {
         node.material = node.material.clone();
         node.material.roughness *= .56;
@@ -236,7 +242,7 @@ export async function createGarden(host) {
         node.material=node.material.clone(); node.material.emissive.set(0xffa447);
         if (desktop) {
           node.material.emissiveMap = node.material.map;
-          node.material.emissive.setRGB(1,.57,.30);
+          node.material.emissive.setRGB(1.58,.65,.36);
           node.material.color.multiplyScalar(.45);
         }
         panels.push(node.material);
@@ -264,7 +270,9 @@ export async function createGarden(host) {
     if(!node.isMesh)return;
     if(node.material.name.includes('glyph'))node.visible=false;
     if(node.material.name.includes('paper')){
-      node.material=node.material.clone();node.material.emissive.set(0xffb260);node.material.emissiveIntensity=1.65;pathPanels.push(node.material);
+      node.material=node.material.clone();node.material.emissive.set(0xffb260);node.material.emissiveIntensity=1.65;
+      if (desktop) node.material.emissive.setRGB(1.42,.64,.34);
+      pathPanels.push(node.material);
     }
   });
   for(const [x,z] of trail){
@@ -318,19 +326,31 @@ export async function createGarden(host) {
     }
   }
   const shoreline=new THREE.Shape(pondOutline.map(([x,z])=>new THREE.Vector2(x,-z)));
-  const water=new THREE.Mesh(new THREE.ShapeGeometry(shoreline),desktop ? desktopEnvironment.makePondMaterial(lighting) : new THREE.MeshPhongMaterial({color:0x486366,specular:0xa2b8bb,shininess:75}));
+  const pondGeometry=new THREE.ShapeGeometry(shoreline);
+  let bedStone;
+  if (desktop) grounds.scene.traverse(n=>{
+    if (!bedStone && n.material?.name.startsWith('M1_granite~')) bedStone=n.material.map;
+  });
+  const water=desktop ? desktopEnvironment.makePond(pondGeometry,lighting,bedStone)
+    : new THREE.Mesh(pondGeometry,new THREE.MeshPhongMaterial({color:0x486366,specular:0xa2b8bb,shininess:75}));
   water.rotation.x=-Math.PI/2;water.position.y=-.079;water.receiveShadow=true;scene.add(water);
 
   let dial, inscriptions=[], progress=0, target=0, previewLights=0, journey, frame=0, disposed=false;
   const fades = lanterns.map(() => ({from:0, to:0, start:0}));
   const weights = [0,0,0,0];
-  let lampFrame = 0, groundProbe = false, pondProbe = false, environmentGain = 1;
-  const windows = new Set();
+  let lampFrame = 0, groundProbe = false, materialView = null, environmentGain = 1;
+  const windows = new Set(), finished = new Set(), finishProbes={};
   if (lighting) scene.traverse(node => {
     if (!node.isMesh) return;
     const material = node.material;
+    if (finished.has(material)) return;
+    finished.add(material);
     lighting.apply(material, node.geometry);
-    if (material.name.startsWith('M1_window')) windows.add(material);
+    desktopEnvironment.applyFinish(material,environment.mossField,finishProbes);
+    if (material.name.startsWith('M1_window')) {
+      material.emissive.multiply(new THREE.Color(1.45,.95,.78));
+      windows.add(material);
+    }
   });
   function applyWeights() {
     lighting.lamps.value.fromArray(weights);
@@ -347,6 +367,10 @@ export async function createGarden(host) {
   }
   if (lighting) setFixed(1);
   let activeMotion, onArrival, drag, yaw=0, pitch=0;
+  const reducedWaves=matchMedia('(prefers-reduced-motion: reduce)');
+  const captureMode=import.meta.env.DEV && import.meta.env.MODE==='scene-capture';
+  let waveTimer=0, captureWave=0;
+  const frustum=new THREE.Frustum(), clip=new THREE.Matrix4();
   const pose = () => {
     const w=host.clientWidth,h=host.clientHeight;
     if(!w || !h || disposed) return;
@@ -362,9 +386,9 @@ export async function createGarden(host) {
       camera.position.set(-5.6,1.55,23.0);
       camera.lookAt(-5.6,0,24.1);
     }
-    if (pondProbe) {
-      camera.position.set(-4.8,1.3,8.8);
-      camera.lookAt(.8,-.079,9.6);
+    if (materialView) {
+      camera.position.fromArray(materialView.eye);
+      camera.lookAt(...materialView.aim);
     }
     camera.aspect=w/h;
     const [offsetX, offsetY] = w>650 ? layout.desktopViewOffset : [0, .18];
@@ -388,7 +412,15 @@ export async function createGarden(host) {
       if(inscriptions[i]) inscriptions[i].visible=lit>.15;
     }
     if (lighting) applyWeights();
+    if (water.material.uniforms?.waveTime) {
+      water.material.uniforms.waveTime.value=captureMode ? captureWave : reducedWaves.matches ? 0 : performance.now()*.001;
+    }
     renderer.render(scene,camera);
+    clearTimeout(waveTimer);
+    if (desktop && !captureMode && !reducedWaves.matches && !journey && !document.hidden) {
+      frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+      if (frustum.intersectsObject(water)) waveTimer=setTimeout(pose,50);
+    }
   };
   function finish(){
     if(!journey)return;
@@ -472,17 +504,24 @@ export async function createGarden(host) {
   canvas.addEventListener('lostpointercapture',()=>{drag=null;},opts);
   canvas.addEventListener('webglcontextlost',()=>host.dispatchEvent(new Event('garden-render-lost')),opts);
   document.addEventListener('visibilitychange',()=>{
-    if(document.hidden) cancelAnimationFrame(frame);
+    if(document.hidden) { cancelAnimationFrame(frame); clearTimeout(waveTimer); }
     else if(journey)frame=requestAnimationFrame(tick);
+    else pose();
   },opts);
+  reducedWaves.addEventListener('change',pose,opts);
   host.append(canvas);resize.observe(host);pose();canvas.classList.add('ready');
   return {travel,finish,preview,setChart,
     ...(import.meta.env.DEV && import.meta.env.MODE === 'scene-capture' ? {
-      drawCaptureFrame:pose,
+      drawCaptureFrame(freshMirror=false) {
+        if (freshMirror && desktop) water.invalidateReflection();
+        pose();
+      },
+      captureMaterialView(name) { materialView=layout.materialViews[name]; pose(); },
       captureEnvironment(gain = 1, diffuseOnly = false, pond = false) {
-        environmentGain = gain; pondProbe = pond; lighting.captureDiffuse.value = diffuseOnly; pose();
+        environmentGain = gain; materialView = pond ? layout.materialViews.pond : null; lighting.captureDiffuse.value = diffuseOnly; pose();
       },
       captureMask(family, value) {
+        water.invalidateReflection();
         if (!family) {
           scene.traverse(node => {
             if (!node.userData.probeMaterial) return;
@@ -492,8 +531,8 @@ export async function createGarden(host) {
         } else scene.traverse(node => {
           if (!node.isMesh) return;
           const original = node.userData.probeMaterial || node.material;
-          const match = family === 'water' ? node === water : family === 'lacquer'
-            ? original.name.startsWith('M1_lacquer~') : isPathStone(node);
+          const match = family === 'water' ? node === water : family === 'stones' ? isPathStone(node)
+            : original.name.split('~')[0] === 'M1_' + family;
           if (!match) return;
           if (!node.userData.probeMaterial) {
             node.userData.probeMaterial = original;
@@ -520,9 +559,21 @@ export async function createGarden(host) {
         return {progress,night:dome.material.uniforms.night.value,environment:scene.environmentIntensity,
           rgb:Array.from(pixel.slice(0,3))};
       },
+      captureFinish(family,strength=1,mask=false) {
+        const probe=finishProbes[family];
+        probe.strength.value=strength; probe.mask.value=Number(mask);
+        water.invalidateReflection(); pose();
+      },
+      captureWater(time, showDepth=false, mirror=1) {
+        captureWave=time;
+        water.material.uniforms.depthProbe.value=Number(showDepth);
+        water.material.uniforms.mirrorGain.value=mirror;
+        pose();
+      },
       captureGround(on){groundProbe=on;pose();},
       captureSunAudit(on, intensity=1.85) {
         if (!lighting) return;
+        water.invalidateReflection();
         scene.traverse(n => {
           if (n.isSprite || (n.isMesh && n.material.userData.m2Atlas === undefined)) {
             if (on && n.userData.captureVisibility === undefined) n.userData.captureVisibility = n.visible;
@@ -554,7 +605,8 @@ export async function createGarden(host) {
       },
     } : {}),
     dispose(){
-    disposed=true;cancelAnimationFrame(lampFrame);cancelAnimationFrame(frame);events.abort();resize.disconnect();canvas.remove();
+    disposed=true;clearTimeout(waveTimer);cancelAnimationFrame(lampFrame);cancelAnimationFrame(frame);events.abort();resize.disconnect();canvas.remove();
+    if (desktop) water.dispose();
     environment?.dispose();lighting?.dispose();release(scene);release(paper.scene);galaxy.dispose();sun.shadow.dispose();renderer.dispose();renderer.forceContextLoss();
   }};
 }

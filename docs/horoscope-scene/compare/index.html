@@ -50,7 +50,7 @@
     return element;
   }
   function render() {
-    const baked = ['M2','M3'].includes(stage.value);
+    const baked = ['M2','M3','M4'].includes(stage.value);
     const sections = Object.entries({gate: '鸟居入口', eaves: '檐下灯笼', rise: '升空'}).map(([name, title]) => {
       const section = document.createElement('section');
       const heading = document.createElement('h2');
@@ -74,6 +74,20 @@
         figure('檐下灯笼',stage.value + '/eaves-lamp' + (i+1) + '-web.png',name + '柱灯')));
       singles.append(heading,grid);
       sections.push(singles);
+    }
+    if (stage.value === 'M4' && lighting.value === 'on') {
+      const section = document.createElement('section');
+      const heading = document.createElement('h2');
+      heading.textContent = '材质局部 · 左 Cycles，右网页';
+      const grid = document.createElement('div');
+      grid.className = 'lamps';
+      for (const [file, label] of Object.entries({
+        'moss-detail':'入口苔地','moss-close-detail':'低机位苔团','stones-detail':'踏石','granite-detail':'花岗岩',
+        'lacquer-detail':'鸟居朱漆','timber-detail':'檐下木板','roof-detail':'檜皮屋面',
+        'paper-detail':'提灯和纸','water-detail':'入口望池面',
+      })) grid.append(figure(label,'M4/'+file+'.png',label));
+      section.append(heading,grid,figure('池岸','M4/pond-pair.jpg','池岸近景'));
+      sections.push(section);
     }
     document.querySelector('main').replaceChildren(...sections);
   }

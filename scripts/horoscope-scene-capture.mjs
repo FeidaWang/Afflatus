@@ -11,7 +11,7 @@ import { findRouteByPath } from '../src/config/siteManifest.js';
 const root = resolve(import.meta.dirname, '..');
 const { values } = parseArgs({ options: {
   output: { type: 'string' },
-  stage: { type: 'string', default: 'M3' },
+  stage: { type: 'string', default: 'M4' },
   'compare-to': { type: 'string' },
   benchmark: { type: 'boolean', default: false },
   details: { type: 'boolean', default: false },
@@ -95,10 +95,10 @@ try {
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     });
   }
-  if (!values.output && ['M0','M1','M2'].includes(values.stage)) {
+  if (!values.output && ['M0','M1','M2','M3'].includes(values.stage)) {
     throw Error('Use the original stage commit to replace a historical capture');
   }
-  const baking = ['M2','M3'].includes(values.stage);
+  const baking = ['M2','M3','M4'].includes(values.stage);
   async function lights(weights, fixed) {
     await page.evaluate(async ([w,f]) => {
       window.hoshimiCapture.lights(w,f);
@@ -255,6 +255,10 @@ try {
     },null,2)+'\n');
     await details.locator('summary').click();
   }
+  if (values.stage === 'M4') {
+    const { auditMaterials } = await import('./horoscope-desktop/material-audit.mjs');
+    await auditMaterials({page,output,compare,jump,lights,screenshot});
+  }
   if (values.stage === 'M3') {
     const { auditEnvironment } = await import('./horoscope-desktop/environment-audit.mjs');
     await auditEnvironment({page,output,jump,lights,screenshot});
@@ -307,20 +311,26 @@ try {
       const ext = gl.getExtension('WEBGL_debug_renderer_info');
       return ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
     });
+    const frameTimes = (freshMirror=false) => page.evaluate(async force => {
+      const times = [];
+      for (let i = 0; i <= 150; i++) {
+        const t = await new Promise(requestAnimationFrame);
+        window.hoshimiCapture.draw(force);
+        if (i >= 30) times.push(t);
+      }
+      const intervals = times.slice(1).map((t, i) => t - times[i]).sort((a, b) => a - b);
+      const percentile = q => +intervals[Math.ceil(q * intervals.length) - 1].toFixed(2);
+      return { frames: intervals.length, medianMs: percentile(.5), p95Ms: percentile(.95) };
+    },freshMirror);
     for (const name of Object.keys(shots)) {
       await jump(name);
       if (baking) await lights([1,1,1,1],1);
-      stats.shots[name] = await page.evaluate(async () => {
-        const times = [];
-        for (let i = 0; i <= 150; i++) {
-          const t = await new Promise(requestAnimationFrame);
-          window.hoshimiCapture.draw();
-          if (i >= 30) times.push(t);
-        }
-        const intervals = times.slice(1).map((t, i) => t - times[i]).sort((a, b) => a - b);
-        const percentile = q => +intervals[Math.ceil(q * intervals.length) - 1].toFixed(2);
-        return { frames: intervals.length, medianMs: percentile(.5), p95Ms: percentile(.95) };
-      });
+      stats.shots[name] = await frameTimes();
+    }
+    if (values.stage === 'M4') {
+      await jump('gate'); await lights([1,1,1,1],1);
+      await page.evaluate(()=>window.hoshimiCapture.materialView('pond'));
+      stats.pond = {cached:await frameTimes(), refreshedEveryFrame:await frameTimes(true)};
     }
     console.log(stats);
     await writeFile(join(output, 'frame-times.json'), JSON.stringify(stats, null, 2) + '\n');

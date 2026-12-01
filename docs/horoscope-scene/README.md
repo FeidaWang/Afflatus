@@ -1,6 +1,53 @@
 # 星见寺画质对照
 
-打开 [静态对照页](compare/index.html)。左栏可切换亮灯和灭灯，右栏保留真实网页的面板、渐变遮罩和星盘。点图查看原始分辨率。默认展示 M3。切换亮灯和灭灯会同时更新两侧原图。下方四张檐下单灯图可点开检查木构和灯纸。
+打开 [静态对照页](compare/index.html)。左栏可切换亮灯和灭灯，右栏保留真实网页的面板、渐变遮罩和星盘。点图查看原始分辨率。默认展示 M4。切换亮灯和灭灯会同时更新两侧原图。下方四张檐下单灯图可点开检查木构和灯纸。
+
+## M4 桌面运行时材质
+
+[离线对照页](compare/index.html)保留三个固定机位的 1920×1080 原图。选择 M4 亮灯可查看各材质同坐标的放大图，左为 Cycles，右为网页。另从苔面上方的低机位和池岸各补拍一组 M0 秋季蓝调参考，使用原有镜头偏移、原灯位、64 采样上限与一级细分简化。
+
+| 材质 | 校正与实测 | 仍可辨认的差距 |
+| --- | --- | --- |
+| [苔面](compare/M4/moss-detail.png) · [低机位](compare/M4/moss-close-detail.png) | 从母场景的漫射颜色和世界位置通道取秋季地表，含入口接缝覆盖层。按真实高度微移顶点，以两步视差修正斜视取样，再叠加苔团高度、纤维法线与凹处遮蔽。限制掠射角镜面反射。入口局部的水平相邻像素平均亮度差从 M3 的 3.36 降到 1.15，参考为 0.77。 | 低机位仍比参考偏亮，裸土斑块的边界、苔团外轮廓和细纤维有差异。 |
+| [踏石](compare/M4/stones-detail.png) · [花岗岩](compare/M4/granite-detail.png) | 使用石纹高度及粗糙度区分湿洼与干燥凸面。开启湿润着色后，高湿区平均绝对亮度变化 7.73，低湿区 0.29。 | 入口远看湿光较弱，石组轮廓更硬，踏石上的落叶有缺失。 |
+| [鸟居朱漆](compare/M4/lacquer-detail.png) | 朱漆底色上叠加独立的清漆法线、粗糙度与 PMREM 镜面层。开关清漆时，低磨损区 166,266 个像素的平均绝对亮度变化为 2.80，高磨损区 133 个像素为 0.06。 | 近看斑驳分布与参考有差异。固定朱柱测点为 38.88，参考 38.84。 |
+| [木构](compare/M4/timber-detail.png) · [屋面](compare/M4/roof-detail.png) | 木纹沿原构件 UV 延伸，端面保留年轮。下部竖板按已有烘焙灯层调整暖光响应。屋面按母场景的桧皮葺构造，沿等高线表达叠层和边缘法线。窗台下由 M3 的 13.85 提到 22.43，参考 22.89。 | 屋面局部亮度由 25.98 提到 42.45，参考 45.94；屋面层边和树叶遮挡比参考锐利。 |
+| [和纸灯笼](compare/M4/paper-detail.png) | 以灯芯到纸壳的距离、入射角、视线穿纸厚度和竹骨遮光计算透射亮度。首盏灯的中心／边缘为 237.11／234.43，参考 239.62／238.63；竹骨暗带下凹 15.17，参考 18.54。四灯单独调光与生辰输入复测通过。 | 暗带较浅，纸面边缘衰减略强，灯罩外轮廓仍有棱角。 |
+| [入口池面](compare/M4/water-detail.png) · [同机位池岸近景](compare/M4/pond-pair.jpg) | 使用 640×360 半浮点平面反射。池面平坦，镜像相机可取得岸石、树木和主镜头画外的灯。池深依据到真实岸线的距离从 0.055 米过渡至 1.305 米，以光程衰减显出浅岸池底。相机和灯光静止时复用倒影，水波继续移动。 | 水深是按岸线估算的剖面。近岸石底纹理较规则，部分深水偏暗，母场景的游鱼与水草仍未体现在网页中。 |
+
+亮度采用 0–255 的 sRGB Y′。在池岸机位单独关闭镜面后，浅岸池体均值为 77.09，深处为 51.02。打开镜面后有 471,778 个可见水面像素变化，单独开灯改变 47,592 个，固定机位波相位前进 3 秒改变 464,668 个。另将运行时环境强度由 0 提到正常值的 4 倍，入口和檐下的烘焙漫射独立输出均为零像素变化。[材质取样与开关实验](compare/M4/material-response.json) · [逐灯取样](compare/M4/lamp-response.json) · [表单实测](compare/M4/birth-input.json)
+
+低机位还核对了网格本身。在 768×432 的 Cycles 世界位置通道取 299 条前景射线，与解码后的桌面地面三角形求交。按网页顶点着色器的双线性高度采样复算，平均绝对高差由 M3 的 16.12 毫米降到 M4 的 4.53 毫米，P95 由 24.27 降到 10.68 毫米。此项只度量顶点位移形成的几何，像素视差另在画面中检视。[射线坐标、方法和样本](compare/M4/moss-relief.json)
+
+### 三机位与帧间隔
+
+| 固定机位 | M4 首轮 P50 / P95 | M4 复测 P95 | 与 Cycles 的主要差距 |
+| --- | ---: | ---: | --- |
+| [鸟居入口](compare/M4/gate-pair.jpg) | 8.3 / 10.1 ms | 8.4 ms | 苔地大测点 40.31，参考 40.95。踏石区域仍偏亮，远处树线的空气感较弱。 |
+| [檐下灯笼](compare/M4/eaves-pair.jpg) | 8.3 / 8.4 ms | 8.4 ms | 侧墙和窗下木板的暖光接近参考，屋面下缘及右侧树叶偏亮。 |
+| [升空星盘](compare/M4/rise-pair.jpg) | 8.3 / 8.4 ms | 8.4 ms | 网页到达程序夜空，天空取样 53.13，M0 的蓝调参考为 96.71。枝叶轮廓仍有阶梯。 |
+
+Apple M4 Pro、隔离 Chromium 149、ANGLE Metal、1440×900、DPR 1，每个机位预热 30 帧，记录 120 个相邻帧间隔。M3 的三个 P95 均为 8.4 ms。补测池岸近景，复用倒影时两轮 P95 为 9.6／8.5 ms，强制每帧重绘倒影为 10.3／8.4 ms。两轮 1920×1080 亮灯截图相差 24、8、0 个像素。[帧间隔](compare/M4/frame-times.json) · [独立复测](compare/M4/repeatability.json) · [沿用 M2 区域的亮度对照](compare/M4/reference-luma.json)
+
+### 冷启动与回退
+
+M3 媒资与解码器的正式构建文件逐个通过 SHA-256 核对。M4 新增一张 384×384 的地表颜色／高度 AVIF，**17,696 字节**。按四个桌面 GLB、M2 光照图及清单、海报、银河、M3 环境图与遮罩、Basis 和 Draco 解码器的相同口径，总计 **24,998,782 字节**，距十进制 25 MB 上限余 **1,218 字节**。另计三个场景实现 JS 块，未压缩体积合计增加 11,367 字节。水面深度纹理和镜面渲染目标均在本机生成。[正式文件清单与体积](compare/M4/resource-audit.json)
+
+正式构建通过九种排盘情形，覆盖 649／650 像素分界、低内存及新地表图加载失败。首次选中手机档时只取原手机 GLB 和共用媒资。桌面入口相机静止时，间隔 420 ms 的波动画面有 39,514 个像素改变；切换减少动态效果后相同测量为零。
+
+### 复现材质输入与近景参考
+
+网页仓库已含编码后的地表图和两个补充机位的 Cycles 原图。需要重建时，在仓库根目录执行下列命令。取样脚本要求新的 EXR 文件名，本机这次使用 `derived/desktop/hoshimi_m4_ground_surface_v002.exr`。
+
+```sh
+derived=/Users/feida/Developer/hoshimi-shakkei-v005-recovery/astra-out/derived/desktop
+blender=/Applications/Blender.app/Contents/MacOS/Blender
+bpython=/Applications/Blender.app/Contents/Resources/5.2/python/bin/python3.13
+surface="$derived/hoshimi_m4_ground_rebuild.exr"
+caffeinate -i -s "$blender" -b --disable-autoexec "$derived/hoshimi_m0_blue_hour_v001.blend" --python-exit-code 1 -P scripts/horoscope-desktop/material-albedo.py -- "$surface" &&
+"$bpython" scripts/horoscope-desktop/material-field.py "$surface" public/horoscope-scene/moss-field.avif &&
+caffeinate -i -s "$blender" -b --disable-autoexec "$derived/hoshimi_m0_blue_hour_v001.blend" --python-exit-code 1 -P scripts/horoscope-desktop/material-reference.py -- docs/horoscope-scene/compare/M4
+```
 
 ## M3 环境光照与远景
 
@@ -133,14 +180,14 @@ scripts/horoscope-desktop/export-desktop.sh /Users/feida/Developer/hoshimi-shakk
 在仓库根目录使用项目已有的 Playwright、Vite 和 Playwright 专用 Chromium。脚本启动仅监听回环地址的中文页面预览，为每次运行创建临时浏览器上下文，拦截外部 HTTP 请求。退出时关闭浏览器和预览服务。
 
 ```sh
-baseline=$(mktemp -d) && node scripts/horoscope-scene-capture.mjs --stage M3 --output "$baseline" && node scripts/horoscope-scene-capture.mjs --stage M3 --compare-to "$baseline" --details --benchmark
+baseline=$(mktemp -d) && node scripts/horoscope-scene-capture.mjs --stage M4 --output "$baseline" && node scripts/horoscope-scene-capture.mjs --stage M4 --compare-to "$baseline" --details --benchmark
 ```
 
 截图为 1920×1080、DPR 1。调试接口仅在 Vite 的 `scene-capture` 开发模式且主机为回环地址时启用。测试生辰为 1995 年 1 月 1 日午时，北纬 31.23°、东经 121.47°。升空使用页面表单的实际提交和排盘结果。截图等候场景、机位、字体与浏览器绘制就绪。
 
 `--compare-to` 按解码后的 RGB 像素统计差异，通道误差取值 0–255。`--benchmark` 另在 1440×900、DPR 1 下逐帧重画当前机位，预热 30 帧后记录 120 个相邻动画帧的间隔，写入该阶段的 `frame-times.json`。这项测量包含桌面刷新调度和 WebGL 绘制，范围限于三个固定机位。
 
-复现历史 M0 网页使用提交 `9f0add0c`，M1 使用 `f7912925`，M2 使用 `101bb9bb`。当前阶段可用 `--stage M3`，截图与三张 3840×1080 左右并排的审阅 JPG 落在独立的阶段目录。脚本把已有三张网页图的阶段登记到对照页。左栏始终读取 M0 的 Cycles 参考图。
+复现历史 M0 网页使用提交 `9f0add0c`，M1 使用 `f7912925`，M2 使用 `101bb9bb`，M3 使用 `6b7e20e8`。当前阶段可用 `--stage M4`，截图与三张 3840×1080 左右并排的审阅 JPG 落在独立的阶段目录。脚本把已有三张网页图的阶段登记到对照页。左栏始终读取 M0 的 Cycles 参考图。
 
 ## 复现 Cycles 参考图
 

@@ -1,0 +1,95 @@
+{
+  "method": "At each pixel centre, compare the Cycles Position pass in the M0 moss view against intersections with decoded Draco terrain triangles before and after the runtime vertex-height correction. Bilinear AVIF sampling on CPU; excludes fragment parallax.",
+  "viewport": [
+    768,
+    432
+  ],
+  "region": [
+    450,
+    216,
+    714,
+    360
+  ],
+  "gridStep": 12,
+  "rays": 299,
+  "meanAbsHeightErrorMm": {
+    "M3": 16.121,
+    "M4": 4.532
+  },
+  "p95AbsHeightErrorMm": {
+    "M3": 24.266,
+    "M4": 10.676
+  },
+  "sampleColumns": [
+    "pixelX",
+    "pixelY",
+    "CyclesY_m",
+    "M3Y_m",
+    "M4Y_m"
+  ],
+  "examples": [
+    [
+      450.0,
+      216.0,
+      0.03433,
+      0.02137,
+      0.0291
+    ],
+    [
+      582.0,
+      228.0,
+      0.02012,
+      0.0119,
+      0.02093
+    ],
+    [
+      714.0,
+      240.0,
+      0.01335,
+      0.00722,
+      0.02004
+    ],
+    [
+      570.0,
+      264.0,
+      0.01951,
+      0.00161,
+      0.01377
+    ],
+    [
+      702.0,
+      276.0,
+      0.01892,
+      0.00129,
+      0.01808
+    ],
+    [
+      558.0,
+      300.0,
+      0.02861,
+      0.00083,
+      0.02157
+    ],
+    [
+      690.0,
+      312.0,
+      0.01587,
+      0.00097,
+      0.01968
+    ],
+    [
+      546.0,
+      336.0,
+      0.01725,
+      0.0056,
+      0.02793
+    ],
+    [
+      678.0,
+      348.0,
+      0.01341,
+      0.00189,
+      0.0215
+    ]
+  ]
+}

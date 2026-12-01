@@ -1,5 +1,6 @@
 // Exercise the built, localized route in Playwright's isolated Chromium.
 import assert from 'node:assert/strict';
+import sharp from 'sharp';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright';
@@ -16,6 +17,7 @@ try {
     ['desktop',1440,8], ['boundary',650,8], ['phone',649,8], ['low-memory',1440,2],
     ['failed mesh',1440,8,'/hall_desktop.glb'], ['failed lightmap',1440,8,'/0-sky.ktx2'],
     ['failed panorama',1440,8,'/shakkei-dusk.avif'], ['failed sky mask',1440,8,'/shakkei-sky.png'],
+    ['failed moss field',1440,8,'/moss-field.avif'],
   ]) {
     const context = await browser.newContext({viewport:{width,height:900}, reducedMotion:'reduce',
       serviceWorkers:'block',locale:'zh-CN'});
@@ -42,8 +44,27 @@ try {
     const maps = [...paths].filter(p=>p.startsWith('/horoscope-scene/lightmaps/'));
     if (!desktop || failure==='/hall_desktop.glb') assert.equal(maps.length,0,name);
     else assert(maps.includes('/horoscope-scene/lightmaps/lighting.json') && maps.some(p=>p.endsWith('-eaves.ktx2')),name);
-    for (const file of ['shakkei-dusk.avif','shakkei-sky.png']) {
+    for (const file of ['shakkei-dusk.avif','shakkei-sky.png','moss-field.avif']) {
       assert.equal(paths.has('/horoscope-scene/'+file),desktop && !['/hall_desktop.glb','/0-sky.ktx2'].includes(failure),name);
+    }
+    if (name==='desktop') {
+      const canvas=page.locator('.garden-world canvas.ready');
+      const pixels=async()=>sharp(await canvas.screenshot()).removeAlpha().raw().toBuffer();
+      const changes=async()=>{
+        const a=await pixels();
+        await page.waitForTimeout(420);
+        const b=await pixels();
+        let count=0;
+        for(let i=0;i<a.length;i+=3) if(a[i]!==b[i] || a[i+1]!==b[i+1] || a[i+2]!==b[i+2]) count++;
+        return count;
+      };
+      await page.emulateMedia({reducedMotion:'no-preference'});
+      const moving=await changes();
+      await page.emulateMedia({reducedMotion:'reduce'});
+      await page.waitForTimeout(180);
+      const still=await changes();
+      assert(moving>50 && still<moving*.05,'Pond motion or reduced-motion preference failed');
+      console.log('Stationary opening camera, moving / reduced-motion changed pixels:',moving,still);
     }
     await page.locator('#gardenStart').click();
     await page.locator('#bDate').fill('1995-01-01');
@@ -62,15 +83,17 @@ try {
   }
   const review = await browser.newPage();
   await review.goto(pathToFileURL(resolve('docs/horoscope-scene/compare/index.html')).href);
-  for (const [stage,lighting] of [['M3','on'],['M3','off'],['M2','on'],['M2','off'],['M1','off'],['M0','on']]) {
+  for (const [stage,lighting] of [['M4','on'],['M4','off'],['M3','on'],['M3','off'],['M2','on'],['M2','off'],['M1','off'],['M0','on']]) {
     await review.selectOption('#stage',stage); await review.selectOption('#lighting',lighting);
     const paths = await review.locator('figure img').evaluateAll(async images=>{
       await Promise.all(images.map(i=>i.decode()));
       return images.map(i=>i.getAttribute('src'));
     });
     const expected = ['gate','eaves','rise'].flatMap(n=>['M0/'+n+'-'+lighting+'.png',
-      stage+'/'+n+(['M2','M3'].includes(stage) && lighting==='off' ? '-off' : '')+'-web.png']);
-    if(['M2','M3'].includes(stage))expected.push(...[1,2,3,4].map(i=>stage+'/eaves-lamp'+i+'-web.png'));
+      stage+'/'+n+(['M2','M3','M4'].includes(stage) && lighting==='off' ? '-off' : '')+'-web.png']);
+    if(['M2','M3','M4'].includes(stage))expected.push(...[1,2,3,4].map(i=>stage+'/eaves-lamp'+i+'-web.png'));
+    if(stage==='M4' && lighting==='on')expected.push(...['moss-detail','moss-close-detail','stones-detail','granite-detail',
+      'lacquer-detail','timber-detail','roof-detail','paper-detail','water-detail'].map(f=>'M4/'+f+'.png'),'M4/pond-pair.jpg');
     assert.deepEqual(paths,expected);
   }
   console.log('Offline comparison, history and four lamp originals OK');

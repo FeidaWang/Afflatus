@@ -1,0 +1,322 @@
+{
+  "patches": {
+    "moss": {
+      "shot": "gate",
+      "crop": [
+        1095,
+        818,
+        248,
+        130
+      ],
+      "cycles": {
+        "meanY": 40.432,
+        "sdY": 5.936,
+        "horizontalPixelContrast": 0.766
+      },
+      "M3": {
+        "meanY": 40.125,
+        "sdY": 7.32,
+        "horizontalPixelContrast": 3.359
+      },
+      "M4": {
+        "meanY": 39.155,
+        "sdY": 7.615,
+        "horizontalPixelContrast": 1.149
+      }
+    },
+    "stones": {
+      "shot": "gate",
+      "crop": [
+        990,
+        701,
+        310,
+        113
+      ],
+      "cycles": {
+        "meanY": 43.994,
+        "sdY": 10.473,
+        "horizontalPixelContrast": 1.348
+      },
+      "M3": {
+        "meanY": 46.041,
+        "sdY": 15.974,
+        "horizontalPixelContrast": 3.609
+      },
+      "M4": {
+        "meanY": 44.492,
+        "sdY": 14.178,
+        "horizontalPixelContrast": 2.717
+      }
+    },
+    "granite": {
+      "shot": "gate",
+      "crop": [
+        1022,
+        624,
+        170,
+        81
+      ],
+      "cycles": {
+        "meanY": 50.181,
+        "sdY": 34.608,
+        "horizontalPixelContrast": 3.73
+      },
+      "M3": {
+        "meanY": 54.907,
+        "sdY": 29.588,
+        "horizontalPixelContrast": 4.91
+      },
+      "M4": {
+        "meanY": 54.137,
+        "sdY": 29.869,
+        "horizontalPixelContrast": 4.985
+      }
+    },
+    "lacquer": {
+      "shot": "gate",
+      "crop": [
+        1508,
+        487,
+        152,
+        220
+      ],
+      "cycles": {
+        "meanY": 35.625,
+        "sdY": 12.873,
+        "horizontalPixelContrast": 2.057
+      },
+      "M3": {
+        "meanY": 28.039,
+        "sdY": 18.591,
+        "horizontalPixelContrast": 3.216
+      },
+      "M4": {
+        "meanY": 29.02,
+        "sdY": 19.147,
+        "horizontalPixelContrast": 3.035
+      }
+    },
+    "timber": {
+      "shot": "eaves",
+      "crop": [
+        813,
+        562,
+        157,
+        138
+      ],
+      "cycles": {
+        "meanY": 22.378,
+        "sdY": 4,
+        "horizontalPixelContrast": 1.336
+      },
+      "M3": {
+        "meanY": 23.469,
+        "sdY": 5.899,
+        "horizontalPixelContrast": 2.539
+      },
+      "M4": {
+        "meanY": 22.301,
+        "sdY": 5.228,
+        "horizontalPixelContrast": 1.779
+      }
+    },
+    "roof": {
+      "shot": "gate",
+      "crop": [
+        1125,
+        425,
+        315,
+        115
+      ],
+      "cycles": {
+        "meanY": 45.944,
+        "sdY": 11.227,
+        "horizontalPixelContrast": 2.316
+      },
+      "M3": {
+        "meanY": 25.975,
+        "sdY": 18.214,
+        "horizontalPixelContrast": 4.659
+      },
+      "M4": {
+        "meanY": 42.45,
+        "sdY": 20.9,
+        "horizontalPixelContrast": 6.627
+      }
+    },
+    "paper": {
+      "shot": "eaves",
+      "crop": [
+        943,
+        412,
+        138,
+        163
+      ],
+      "cycles": {
+        "meanY": 142.743,
+        "sdY": 99.437,
+        "horizontalPixelContrast": 3.196
+      },
+      "M3": {
+        "meanY": 142.869,
+        "sdY": 94.346,
+        "horizontalPixelContrast": 4.103
+      },
+      "M4": {
+        "meanY": 143.989,
+        "sdY": 96.985,
+        "horizontalPixelContrast": 3.826
+      }
+    },
+    "water": {
+      "shot": "gate",
+      "crop": [
+        1170,
+        683,
+        280,
+        48
+      ],
+      "cycles": {
+        "meanY": 38.206,
+        "sdY": 17.895,
+        "horizontalPixelContrast": 2.953
+      },
+      "M3": {
+        "meanY": 28.559,
+        "sdY": 26.386,
+        "horizontalPixelContrast": 4.86
+      },
+      "M4": {
+        "meanY": 36.474,
+        "sdY": 23.93,
+        "horizontalPixelContrast": 6.217
+      }
+    }
+  },
+  "bakedDiffuse": {
+    "gate": {
+      "gain": [
+        0,
+        4
+      ],
+      "pixels": 2073600,
+      "changed": 0
+    },
+    "eaves": {
+      "gain": [
+        0,
+        4
+      ],
+      "pixels": 2073600,
+      "changed": 0
+    }
+  },
+  "paper": {
+    "cycles": {
+      "centerY": 239.619,
+      "edgeY": 238.629,
+      "ribTroughY": 18.542
+    },
+    "M4": {
+      "centerY": 237.109,
+      "edgeY": 234.426,
+      "ribTroughY": 15.165
+    }
+  },
+  "moss": {
+    "overall": {
+      "pixels": 303210,
+      "changed": 295046,
+      "baseY": 54.456,
+      "meanDeltaY": -3.434,
+      "meanAbsDeltaY": 5.238
+    }
+  },
+  "granite": {
+    "overall": {
+      "pixels": 33916,
+      "changed": 30253,
+      "baseY": 47.143,
+      "meanDeltaY": -4.996,
+      "meanAbsDeltaY": 5.188
+    },
+    "lowMask": {
+      "pixels": 5703,
+      "changed": 2097,
+      "baseY": 46.386,
+      "meanDeltaY": -0.29,
+      "meanAbsDeltaY": 0.292
+    },
+    "highMask": {
+      "pixels": 13015,
+      "changed": 13010,
+      "baseY": 46.95,
+      "meanDeltaY": -7.61,
+      "meanAbsDeltaY": 7.73
+    }
+  },
+  "lacquer": {
+    "overall": {
+      "pixels": 176903,
+      "changed": 171670,
+      "baseY": 34.739,
+      "meanDeltaY": 2.014,
+      "meanAbsDeltaY": 2.724
+    },
+    "lowMask": {
+      "pixels": 166266,
+      "changed": 161854,
+      "baseY": 34.678,
+      "meanDeltaY": 2.066,
+      "meanAbsDeltaY": 2.8
+    },
+    "highMask": {
+      "pixels": 133,
+      "changed": 27,
+      "baseY": 27.976,
+      "meanDeltaY": -0.011,
+      "meanAbsDeltaY": 0.06
+    }
+  },
+  "pond": {
+    "depthMeters": [
+      0.055,
+      1.305
+    ],
+    "shallow": {
+      "pixels": 44463,
+      "changed": 44458,
+      "baseY": 77.086,
+      "meanDeltaY": 7.751,
+      "meanAbsDeltaY": 7.751
+    },
+    "deep": {
+      "pixels": 181493,
+      "changed": 168607,
+      "baseY": 51.024,
+      "meanDeltaY": 10.726,
+      "meanAbsDeltaY": 10.726
+    },
+    "reflection": {
+      "pixels": 487248,
+      "changed": 471778,
+      "baseY": 60.314,
+      "meanDeltaY": 13.159,
+      "meanAbsDeltaY": 13.159
+    },
+    "lights": {
+      "pixels": 487248,
+      "changed": 47592,
+      "baseY": 72.602,
+      "meanDeltaY": 0.871,
+      "meanAbsDeltaY": 0.871
+    },
+    "wave0to3s": {
+      "pixels": 487248,
+      "changed": 464668,
+      "baseY": 73.474,
+      "meanDeltaY": 0.043,
+      "meanAbsDeltaY": 4.083
+    }
+  }
+}

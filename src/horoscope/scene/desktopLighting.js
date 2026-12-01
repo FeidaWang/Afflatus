@@ -59,7 +59,12 @@ export async function loadDesktopLighting(loader, url, models) {
         uniform vec4 gardenLamps;
         uniform float gardenFixed, gardenGain, warmResponse, surfaceExposure;
       ` + shader.fragmentShader
-        .replace('#include <lights_fragment_begin>', '')
+        .replace('#include <lights_fragment_begin>', `
+          #ifdef USE_CLEARCOAT
+            vec3 geometryClearcoatNormal=clearcoatNormal;
+            vec3 geometryViewDir=normalize(vViewPosition);
+          #endif
+        `)
         .replace('#include <lights_fragment_maps>', '')
         .replace('#include <lights_fragment_end>', `
           vec3 sky = (exp2(texture2D(lightMap, vLightMapUv).rgb * gardenScale.x) - 1.0) / gardenGain;
@@ -75,6 +80,10 @@ export async function loadDesktopLighting(loader, url, models) {
             vec3 radiance = getIBLRadiance(viewDir, normal, material.roughness);
             reflectedLight.indirectSpecular = radiance *
               EnvironmentBRDF(normal, viewDir, material.specularColor, material.specularF90, material.roughness);
+            #ifdef USE_CLEARCOAT
+              clearcoatSpecularIndirect += getIBLRadiance(viewDir,clearcoatNormal,material.clearcoatRoughness) *
+                EnvironmentBRDF(clearcoatNormal,viewDir,material.clearcoatF0,material.clearcoatF90,material.clearcoatRoughness);
+            #endif
           #endif
         `);
       if (import.meta.env.DEV && import.meta.env.MODE === 'scene-capture') {

@@ -1,0 +1,60 @@
+{
+  "basis": "Same production scene media and decoder files as M3, plus the native ground colour/height field; decimal bytes.",
+  "verifiedM3Groups": {
+    "desktopGLB": 20589256,
+    "M2Lighting": 3274743,
+    "posterAndGalaxy": 93887,
+    "decoders": 835738,
+    "panoramaAndMask": 187462
+  },
+  "groundField": {
+    "file": "moss-field.avif",
+    "bytes": 17696,
+    "sha256": "846cd63cc3189e27080959d69a3c1d23f0597233ba3e0590ccb2ccd06d9edda6",
+    "size": [
+      384,
+      384
+    ]
+  },
+  "desktopBytes": {
+    "M3": 24981086,
+    "M4": 24998782,
+    "increment": 17696,
+    "headroom": 1218
+  },
+  "additionalCode": {
+    "scope": "Three dedicated scene implementation chunks, uncompressed emitted JS, outside the M3 media/decoder subtotal.",
+    "M3": [
+      {
+        "name": "desktopEnvironment-Kyn-w6i4.js",
+        "bytes": 3286,
+        "sha256": "8bd5da6b686bf30924e9b793a97ec86e1104baad17d07ab2b020bd41f7c64537"
+      },
+      {
+        "name": "desktopLighting-BuOgrwWb.js",
+        "bytes": 4099,
+        "sha256": "02309349a230110b99c7e90da78e67b0dbedef27cbaa9b6e16d4d3345d33a9e3"
+      },
+      {
+        "name": "garden-CIFynGuu.js",
+        "bytes": 16935,
+        "sha256": "0e6800bfb7b2f06966029c85b1c96cbe4639332f8374a35587a73b458c2676ac"
+      }
+    ],
+    "M4": [
+      {
+        "name": "desktopEnvironment-B5d0DZjW.js",
+        "bytes": 13212
+      },
+      {
+        "name": "desktopLighting--4LeFghO.js",
+        "bytes": 4567
+      },
+      {
+        "name": "garden-DMUvBYkh.js",
+        "bytes": 17908
+      }
+    ],
+    "increment": 11367
+  }
+}
