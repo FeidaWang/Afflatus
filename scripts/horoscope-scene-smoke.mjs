@@ -15,6 +15,7 @@ try {
   for (const [name,width,memory,failure] of [
     ['desktop',1440,8], ['boundary',650,8], ['phone',649,8], ['low-memory',1440,2],
     ['failed mesh',1440,8,'/hall_desktop.glb'], ['failed lightmap',1440,8,'/0-sky.ktx2'],
+    ['failed panorama',1440,8,'/shakkei-dusk.avif'], ['failed sky mask',1440,8,'/shakkei-sky.png'],
   ]) {
     const context = await browser.newContext({viewport:{width,height:900}, reducedMotion:'reduce',
       serviceWorkers:'block',locale:'zh-CN'});
@@ -41,6 +42,9 @@ try {
     const maps = [...paths].filter(p=>p.startsWith('/horoscope-scene/lightmaps/'));
     if (!desktop || failure==='/hall_desktop.glb') assert.equal(maps.length,0,name);
     else assert(maps.includes('/horoscope-scene/lightmaps/lighting.json') && maps.some(p=>p.endsWith('-eaves.ktx2')),name);
+    for (const file of ['shakkei-dusk.avif','shakkei-sky.png']) {
+      assert.equal(paths.has('/horoscope-scene/'+file),desktop && !['/hall_desktop.glb','/0-sky.ktx2'].includes(failure),name);
+    }
     await page.locator('#gardenStart').click();
     await page.locator('#bDate').fill('1995-01-01');
     const known = name!=='low-memory';
@@ -58,15 +62,15 @@ try {
   }
   const review = await browser.newPage();
   await review.goto(pathToFileURL(resolve('docs/horoscope-scene/compare/index.html')).href);
-  for (const [stage,lighting] of [['M2','on'],['M2','off'],['M1','off'],['M0','on']]) {
+  for (const [stage,lighting] of [['M3','on'],['M3','off'],['M2','on'],['M2','off'],['M1','off'],['M0','on']]) {
     await review.selectOption('#stage',stage); await review.selectOption('#lighting',lighting);
     const paths = await review.locator('figure img').evaluateAll(async images=>{
       await Promise.all(images.map(i=>i.decode()));
       return images.map(i=>i.getAttribute('src'));
     });
     const expected = ['gate','eaves','rise'].flatMap(n=>['M0/'+n+'-'+lighting+'.png',
-      stage+'/'+n+(stage==='M2' && lighting==='off' ? '-off' : '')+'-web.png']);
-    if(stage==='M2')expected.push(...[1,2,3,4].map(i=>'M2/eaves-lamp'+i+'-web.png'));
+      stage+'/'+n+(['M2','M3'].includes(stage) && lighting==='off' ? '-off' : '')+'-web.png']);
+    if(['M2','M3'].includes(stage))expected.push(...[1,2,3,4].map(i=>stage+'/eaves-lamp'+i+'-web.png'));
     assert.deepEqual(paths,expected);
   }
   console.log('Offline comparison, history and four lamp originals OK');

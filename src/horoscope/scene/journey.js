@@ -10,6 +10,7 @@ export function mountGardenJourney(readChart) {
   let model, detailsTarget = false, submitted = false;
   const capturing = import.meta.env.DEV && import.meta.env.MODE === 'scene-capture'
     && ['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname);
+  let animateCapture = false;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 
   function wording() {
@@ -44,7 +45,7 @@ export function mountGardenJourney(readChart) {
   }
   function move(to) {
     if (!view) { finishShot(); return; }
-    view.travel(to, capturing || reduced.matches, motion, finishShot);
+    view.travel(to, (capturing && !animateCapture) || reduced.matches, motion, finishShot);
   }
   function previewInput() {
     const date = $('bDate');
@@ -88,6 +89,10 @@ export function mountGardenJourney(readChart) {
           },
           lights: view.captureLights,
           ground: view.captureGround,
+          environment: view.captureEnvironment,
+          mask: view.captureMask,
+          skyPixel: view.captureSkyPixel,
+          animate(value) { animateCapture = value; },
           sunAudit: view.captureSunAudit,
           draw: view.drawCaptureFrame,
           metrics: view.captureMetrics,

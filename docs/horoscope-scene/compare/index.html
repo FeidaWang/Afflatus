@@ -50,6 +50,7 @@
     return element;
   }
   function render() {
+    const baked = ['M2','M3'].includes(stage.value);
     const sections = Object.entries({gate: '鸟居入口', eaves: '檐下灯笼', rise: '升空'}).map(([name, title]) => {
       const section = document.createElement('section');
       const heading = document.createElement('h2');
@@ -58,19 +59,19 @@
       pair.className = 'pair';
       pair.append(figure(title, 'M0/' + name + '-' + lighting.value + '.png',
         'Cycles · ' + lighting.selectedOptions[0].text),
-        figure(title, stage.value + '/' + name + (stage.value === 'M2' && lighting.value === 'off' ? '-off' : '') + '-web.png',
-          '网页 · ' + stage.value + (stage.value === 'M2' ? ' · ' + lighting.selectedOptions[0].text : '')));
+        figure(title, stage.value + '/' + name + (baked && lighting.value === 'off' ? '-off' : '') + '-web.png',
+          '网页 · ' + stage.value + (baked ? ' · ' + lighting.selectedOptions[0].text : '')));
       section.append(heading, pair);
       return section;
     });
-    if (stage.value === 'M2') {
+    if (baked) {
       const singles = document.createElement('section');
       const heading = document.createElement('h2');
       heading.textContent = '檐下逐灯 · 其余灯全灭';
       const grid = document.createElement('div');
       grid.className = 'lamps';
       ['年','月','日','时'].forEach((name,i) => grid.append(
-        figure('檐下灯笼','M2/eaves-lamp' + (i+1) + '-web.png',name + '柱灯')));
+        figure('檐下灯笼',stage.value + '/eaves-lamp' + (i+1) + '-web.png',name + '柱灯')));
       singles.append(heading,grid);
       sections.push(singles);
     }

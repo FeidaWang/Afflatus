@@ -1,6 +1,57 @@
 # 星见寺画质对照
 
-打开 [静态对照页](compare/index.html)。左栏可切换亮灯和灭灯，右栏保留真实网页的面板、渐变遮罩和星盘。点图查看原始分辨率。默认展示 M2。切换亮灯和灭灯会同时更新两侧原图。下方四张檐下单灯图可点开检查木构和灯纸。
+打开 [静态对照页](compare/index.html)。左栏可切换亮灯和灭灯，右栏保留真实网页的面板、渐变遮罩和星盘。点图查看原始分辨率。默认展示 M3。切换亮灯和灭灯会同时更新两侧原图。下方四张檐下单灯图可点开检查木构和灯纸。
+
+## M3 环境光照与远景
+
+4096×2048 的全景取自 M0 秋季蓝调副本。庭园地面中心在 Blender 的 `(0, -14, -0.10665)`，相机垂直高出 1.6 米。渲染白名单包含借景地形（含南侧山脊）和 121 个园外树实例；灯、建筑、园内植被、路面和池塘均已排除。Cycles 启用一级细分简化、最多 64 采样和降噪，写出场景线性 Rec.709、RGB 半浮点 PIZ EXR，共 11,772,993 字节。相机在全景正中朝网页 +X，图像右方朝 +Z。[线性全景原图](compare/M3/shakkei-dusk.exr)
+
+网页加载一张 4K、10 位 AVIF。编码用可逆曲线为暗部多分配色阶，着色器先恢复线性辐亮度。离线解码相对 EXR 的平均通道绝对误差为 0.000138，原图最大值为 0.5532。背景保留清晰源图，以园外四侧树带的近似距离补偿相机平移；近处实景树继续提供遮挡和视差。GPU 把同一张图解码至 1024×512 半浮点纹理，再生成 256 像素立方体面的 PMREM，供 `scene.environment` 使用。反射在庭园使用与 M2 明面标定一致的 5.062 倍增益，升空时降到 30%。清晰背景单独用 AgX 和曝光补偿匹配 M0，庭园材质沿用原来的输出变换。另一张 1024×512 天空可见度图来自同机位透明胶片渲染，控制树枝之间的星点。[全景元数据与交付文件哈希](compare/M3/resource-audit.json)
+
+### 三个机位
+
+| 亮灯网页与 Cycles | 1440×900 帧间隔 P50 / P95 | 与 M0 的实测差距 |
+| --- | ---: | --- |
+| [鸟居入口](compare/M3/gate-pair.jpg) | 8.3 / 8.4 ms | 远杉与山脊改为蓝调借景，朱漆出现柔和的天空高光。朱漆取样 Y′ 为 36.82，参考 38.84。苔地 41.06，参考 40.95；参考里成片的苔丘起伏仍较明显。踏石区域 50.39，参考 44.57。 |
+| [檐下灯笼](compare/M3/eaves-pair.jpg) | 8.3 / 8.4 ms | 灯纸肋纹和木板暖光可辨。侧墙 24.29，参考 22.26；窗台下 13.85，参考 22.89。右侧树叶更亮，轮廓也更硬。 |
+| [升空星盘](compare/M3/rise-pair.jpg) | 8.3 / 8.4 ms | 程序星点、银河和星盘随夜幕显现。天空区域 53.13，M2 为 43.46，蓝调参考为 96.71。最终色调更深，近枝叶缘仍有阶梯。 |
+
+测试设备为 Apple M4 Pro、Playwright Chromium 149、ANGLE Metal、DPR 1。截图为 1920×1080；帧间隔沿用 M2 的 30 帧预热和 120 个间隔。M2 三机位 P95 依次为 8.4、8.4、8.5 ms。两轮全亮截图相差 114、13、35 个像素，每张共 2,073,600 像素。[帧时间](compare/M3/frame-times.json) · [同位亮度](compare/M3/reference-luma.json)
+
+### 反射与升空实验
+
+- **烘焙表面。** 仅绘制 M2 接收面，将最终着色输出切到真实漫射累加值。在入口和檐下分别把环境强度从 0 调到正常值的 4 倍，两组各 2,073,600 个像素完全一致。恢复完整材质后，从关闭到启用环境反射，入口可见朱漆区域的平均 Y′ 增加 3.04，最亮变化的前 10% 至少增加 5.65。柱面高光渐变较柔和。踏石平均增加 2.51，前 10% 至少增加 6.37，掠射角有局部湿润光泽；入口远看仍较弱。放大图每行左为关闭、右为启用环境。[朱漆与踏石](compare/M3/surface-reflections.png) · [区域测量](compare/M3/environment-response.json)
+- **池面。** 在池边补充机位的 484,537 个可见水面像素中，接入环境后平均 Y′ 增加 18.83。再点亮路灯，19,939 个水面像素改变，最强通道差为 216/255。暖色倒影根据反射方向、灯纸位置和当前灯强度计算，池面仍缺少近岸石组和建筑的完整镜像。池面图自上而下为环境与灯全关、仅开环境、再开路灯。[池面三态](compare/M3/pond.jpg)
+- **升空。** 通过实际表单提交触发了 3.36 秒升空。402 次采样内，夜幕权重由 0 单调增至 1，相邻最大变化 0.009。沿同一仰角读取实际天空着色器，相邻帧 RGB 最大通道差为 1/255。五连图取自这次飞行的 0%、25%、50%、75% 和 100% 夜幕权重。[飞行画面](compare/M3/ascent.jpg) · [采样记录](compare/M3/environment-response.json)
+- **独立灯层。** 四盏檐灯均通过 0、0.5、1 强度的檐板、窗下木板与地面复测。生辰表单依次点亮前三灯，填写或清空时辰只改变第四灯。[逐灯 A/B](compare/M3/lamp-response.json) · [表单输入记录](compare/M3/birth-input.json)
+
+### 冷启动资源与回退
+
+| 正式构建文件 | 字节 |
+| --- | ---: |
+| 四个桌面 GLB | 20,589,256 |
+| M2 光照图及清单 | 3,274,743 |
+| 海报和银河 | 93,887 |
+| Basis 和 Draco 的 JS、WASM | 835,738 |
+| 新增清晰全景 AVIF | 153,961 |
+| 新增天空可见度 PNG | 33,501 |
+| **M3 合计** | **24,981,086** |
+
+相同口径的 M2 为 24,793,624 字节。M3 增加 **187,462 字节**，距十进制 25 MB 上限余 **18,914 字节**。这按正式文件字节数统计，包含两个解码器和场景媒资。EXR、对照截图和 GPU 生成的 PMREM 均不产生页面下载。四个手机 GLB 合计 5,847,756 字节。正式构建通过 649/650 像素分界、低内存，以及桌面 GLB、单张光照图、全景或可见度图失败后的排盘。首次选中手机档时，光照图、全景和可见度图的请求数均为零。
+
+### 复现 M3
+
+本机最终 Blender 副本为 `astra-out/derived/desktop/hoshimi_m3_environment_v002.blend`，同目录保留原始 EXR 和透明胶片 EXR。以下命令从已设为秋季的 M0 副本开始，写入新的派生文件名。编码器使用 Blender 自带的 OpenImageIO、NumPy 和仓库已有的 Sharp。
+
+```sh
+derived=/Users/feida/Developer/hoshimi-shakkei-v005-recovery/astra-out/derived/desktop
+blender=/Applications/Blender.app/Contents/MacOS/Blender
+bpython=/Applications/Blender.app/Contents/Resources/5.2/python/bin/python3.13
+name=hoshimi_m3_environment_rebuild
+caffeinate -i -s "$blender" -b --disable-autoexec "$derived/hoshimi_m0_blue_hour_v001.blend" --python-exit-code 1 -P scripts/horoscope-desktop/panorama.py -- --name "$name" &&
+caffeinate -i -s "$blender" -b --disable-autoexec "$derived/$name.blend" --python-exit-code 1 -P scripts/horoscope-desktop/panorama-mask.py &&
+"$bpython" scripts/horoscope-desktop/encode-panorama.py "$derived/$name.exr" public/horoscope-scene
+```
 
 ## M2 桌面烘焙光照
 
@@ -82,14 +133,14 @@ scripts/horoscope-desktop/export-desktop.sh /Users/feida/Developer/hoshimi-shakk
 在仓库根目录使用项目已有的 Playwright、Vite 和 Playwright 专用 Chromium。脚本启动仅监听回环地址的中文页面预览，为每次运行创建临时浏览器上下文，拦截外部 HTTP 请求。退出时关闭浏览器和预览服务。
 
 ```sh
-baseline=$(mktemp -d) && node scripts/horoscope-scene-capture.mjs --stage M2 --output "$baseline" && node scripts/horoscope-scene-capture.mjs --stage M2 --compare-to "$baseline" --details --benchmark
+baseline=$(mktemp -d) && node scripts/horoscope-scene-capture.mjs --stage M3 --output "$baseline" && node scripts/horoscope-scene-capture.mjs --stage M3 --compare-to "$baseline" --details --benchmark
 ```
 
 截图为 1920×1080、DPR 1。调试接口仅在 Vite 的 `scene-capture` 开发模式且主机为回环地址时启用。测试生辰为 1995 年 1 月 1 日午时，北纬 31.23°、东经 121.47°。升空使用页面表单的实际提交和排盘结果。截图等候场景、机位、字体与浏览器绘制就绪。
 
 `--compare-to` 按解码后的 RGB 像素统计差异，通道误差取值 0–255。`--benchmark` 另在 1440×900、DPR 1 下逐帧重画当前机位，预热 30 帧后记录 120 个相邻动画帧的间隔，写入该阶段的 `frame-times.json`。这项测量包含桌面刷新调度和 WebGL 绘制，范围限于三个固定机位。
 
-复现历史 M0 网页使用提交 `9f0add0c`，M1 使用 `f7912925`。后续阶段可用 `--stage M2` 等参数，截图与三张 3840×1080 左右并排的审阅 JPG 落在独立的阶段目录。脚本把已有三张网页图的阶段登记到对照页。左栏始终读取 M0 的 Cycles 参考图。
+复现历史 M0 网页使用提交 `9f0add0c`，M1 使用 `f7912925`，M2 使用 `101bb9bb`。当前阶段可用 `--stage M3`，截图与三张 3840×1080 左右并排的审阅 JPG 落在独立的阶段目录。脚本把已有三张网页图的阶段登记到对照页。左栏始终读取 M0 的 Cycles 参考图。
 
 ## 复现 Cycles 参考图
 

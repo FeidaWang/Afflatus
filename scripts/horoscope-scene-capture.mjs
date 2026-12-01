@@ -11,7 +11,7 @@ import { findRouteByPath } from '../src/config/siteManifest.js';
 const root = resolve(import.meta.dirname, '..');
 const { values } = parseArgs({ options: {
   output: { type: 'string' },
-  stage: { type: 'string', default: 'M2' },
+  stage: { type: 'string', default: 'M3' },
   'compare-to': { type: 'string' },
   benchmark: { type: 'boolean', default: false },
   details: { type: 'boolean', default: false },
@@ -95,10 +95,10 @@ try {
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     });
   }
-  if (!values.output && ['M0','M1'].includes(values.stage)) {
+  if (!values.output && ['M0','M1','M2'].includes(values.stage)) {
     throw Error('Use the original stage commit to replace a historical capture');
   }
-  const baking = values.stage === 'M2';
+  const baking = ['M2','M3'].includes(values.stage);
   async function lights(weights, fixed) {
     await page.evaluate(async ([w,f]) => {
       window.hoshimiCapture.lights(w,f);
@@ -165,7 +165,7 @@ try {
         const entry = {patch};
         for (const state of ['on','off']) {
           for (const [stage,file] of [['M0',join(compare,'M0',shot+'-'+state+'.png')],
-            ['M2',join(output,shot+(state==='off' ? '-off' : '')+'-web.png')]]) {
+            [values.stage,join(output,shot+(state==='off' ? '-off' : '')+'-web.png')]]) {
             const v = await sharp(file).extract(patch).toColourspace('srgb').removeAlpha().raw().toBuffer();
             let sum=0;
             for(let i=0;i<v.length;i+=3)sum+=.2126*v[i]+.7152*v[i+1]+.0722*v[i+2];
@@ -254,6 +254,10 @@ try {
       hourIntermediateFrames:hourFrames.filter(row=>row[4]>0 && row[4]<1).length,
     },null,2)+'\n');
     await details.locator('summary').click();
+  }
+  if (values.stage === 'M3') {
+    const { auditEnvironment } = await import('./horoscope-desktop/environment-audit.mjs');
+    await auditEnvironment({page,output,jump,lights,screenshot});
   }
   if (!values.output) {
     for (const name of Object.keys(shots)) {

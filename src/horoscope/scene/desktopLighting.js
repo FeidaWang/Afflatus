@@ -23,6 +23,7 @@ export async function loadDesktopLighting(loader, url, models) {
 
   const lamps = { value: new Vector4(0, 0, 0, 0) };
   const fixed = { value: 1 };
+  const captureDiffuse = { value: false };
   const tint = { value: new Vector3().fromArray(recipe.eavesColor) };
   function apply(material, geometry) {
     const page = material.userData.m2Atlas;
@@ -42,7 +43,7 @@ export async function loadDesktopLighting(loader, url, models) {
     skyMap.channel = 1;
     material.lightMap = skyMap;
     const scale = new Vector3(...channels.map(name => recipe.pages[page][name].scale));
-    material.customProgramCacheKey = () => 'hoshimi-baked-diffuse';
+    material.customProgramCacheKey = () => 'hoshimi-baked-and-reflected';
     material.onBeforeCompile = shader => {
       Object.assign(shader.uniforms, {
         gardenFixedMap: { value: fixedMap }, gardenEavesMap: { value: eavesMap },
@@ -69,8 +70,20 @@ export async function loadDesktopLighting(loader, url, models) {
           sky *= clamp((1.3 + 0.45 * dot(normal, up)) / (1.3 + 0.45 * dot(nonPerturbedNormal, up)), 0.7, 1.4);
           vec3 transport = sky + warmResponse * vec3(0.95, 1.12, 1.08) * (fixtures * gardenFixed + gardenTint * dot(eaves, gardenLamps));
           reflectedLight.indirectDiffuse = material.diffuseColor * transport * surfaceExposure;
+          #ifdef USE_ENVMAP
+            vec3 viewDir = normalize(vViewPosition);
+            vec3 radiance = getIBLRadiance(viewDir, normal, material.roughness);
+            reflectedLight.indirectSpecular = radiance *
+              EnvironmentBRDF(normal, viewDir, material.specularColor, material.specularF90, material.roughness);
+          #endif
         `);
+      if (import.meta.env.DEV && import.meta.env.MODE === 'scene-capture') {
+        shader.uniforms.captureDiffuse = captureDiffuse;
+        shader.fragmentShader = 'uniform bool captureDiffuse;\n' + shader.fragmentShader
+          .replace('#include <opaque_fragment>',
+            'if (captureDiffuse) outgoingLight = totalDiffuse;\n#include <opaque_fragment>');
+      }
     };
   }
-  return { apply, lamps, fixed, dispose };
+  return { apply, lamps, fixed, captureDiffuse, dispose };
 }

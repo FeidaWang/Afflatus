@@ -1,0 +1,142 @@
+{
+  "bakedDiffuse": {
+    "gate": {
+      "environmentGain": [
+        0,
+        4
+      ],
+      "pixels": 2073600,
+      "changed": 0
+    },
+    "eaves": {
+      "environmentGain": [
+        0,
+        4
+      ],
+      "pixels": 2073600,
+      "changed": 0
+    }
+  },
+  "gate": {
+    "lacquer": {
+      "pixels": 176890,
+      "changed": 158526,
+      "maxChannelDelta": 54,
+      "meanDeltaY": 3.044,
+      "p10DeltaY": 0,
+      "p50DeltaY": 3.004,
+      "p90DeltaY": 5.651,
+      "p99DeltaY": 8.298
+    },
+    "stones": {
+      "pixels": 33617,
+      "changed": 28827,
+      "maxChannelDelta": 33,
+      "meanDeltaY": 2.508,
+      "p10DeltaY": 0,
+      "p50DeltaY": 1.86,
+      "p90DeltaY": 6.366,
+      "p99DeltaY": 13.162
+    }
+  },
+  "pond": {
+    "camera": [
+      -4.8,
+      1.3,
+      8.8
+    ],
+    "aim": [
+      0.8,
+      -0.079,
+      9.6
+    ],
+    "sky": {
+      "pixels": 484537,
+      "changed": 484537,
+      "maxChannelDelta": 92,
+      "meanDeltaY": 18.826,
+      "p10DeltaY": 5.226,
+      "p50DeltaY": 13.243,
+      "p90DeltaY": 42.915,
+      "p99DeltaY": 54.558
+    },
+    "pathLamps": {
+      "pixels": 484537,
+      "changed": 19939,
+      "maxChannelDelta": 216,
+      "meanDeltaY": 1.69,
+      "p10DeltaY": 0,
+      "p50DeltaY": 0,
+      "p90DeltaY": 0,
+      "p99DeltaY": 76.796
+    }
+  },
+  "ascent": {
+    "frames": 402,
+    "durationMs": 3356.5,
+    "maxBlendStep": 0.009,
+    "maxRGBStep": 1,
+    "fixedRay": [
+      0.18,
+      1,
+      0.2
+    ],
+    "samples": [
+      {
+        "time": 16013.599999964237,
+        "progress": 4,
+        "night": 0,
+        "environment": 5.061832889656456,
+        "rgb": [
+          75,
+          112,
+          156
+        ]
+      },
+      {
+        "time": 17928.30000001192,
+        "progress": 5.78951155185182,
+        "night": 0.2515243870365089,
+        "environment": 4.1706107992599994,
+        "rgb": [
+          60,
+          98,
+          143
+        ]
+      },
+      {
+        "time": 18170,
+        "progress": 6.1049796069074045,
+        "night": 0.5041496300782733,
+        "environment": 3.2754880644696183,
+        "rgb": [
+          43,
+          81,
+          128
+        ]
+      },
+      {
+        "time": 18436.69999998808,
+        "progress": 6.42148712512321,
+        "night": 0.7565112286842338,
+        "environment": 2.381299496532666,
+        "rgb": [
+          25,
+          63,
+          108
+        ]
+      },
+      {
+        "time": 19370.099999964237,
+        "progress": 7,
+        "night": 1,
+        "environment": 1.5185498668969368,
+        "rgb": [
+          9,
+          42,
+          83
+        ]
+      }
+    ]
+  }
+}

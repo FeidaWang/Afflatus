@@ -13,18 +13,20 @@ const eye = track([[1.4,2.7,-11.5],gate.eye,[2.8,1.75,8],[.4,1.7,17.1],eaves.eye
 const aim = track([[0,2.5,2],gate.aim,[.4,1.6,20],[-3.5,2.1,24],eaves.aim,[-5.6,1.98,24.38],[-5.6,6.1,26],rise.aim]);
 const stops = {opening:1, form:4, sky:7};
 
-// Dusk and distant mountain silhouettes surround the finite garden on every side.
-function makeSky(texture) {
+function makeSky(texture, environment) {
   const material = new THREE.ShaderMaterial({
-    side:THREE.BackSide, depthWrite:false, fog:false,
-    uniforms:{galaxy:{value:texture}, night:{value:0}},
+    side:THREE.BackSide, depthWrite:false, fog:false, dithering:Boolean(environment),
+    defines:environment ? {GARDEN_PANORAMA:1} : {},
+    uniforms:{galaxy:{value:texture}, night:{value:0}, panorama:{value:environment?.panorama},
+      skyMask:{value:environment?.skyMask}, exposure:{value:1}},
     vertexShader:`varying vec3 dir;
       void main(){dir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
     fragmentShader:`uniform sampler2D galaxy;uniform float night;varying vec3 dir;
-      float ridge(vec2 p,float k){
-        float a=atan(p.y,p.x);
-        return .041*sin(a*12.+k)+.019*sin(a*21.-k)+.008*sin(a*47.+k)+.002*sin(a*142.);
-      }
+      #include <common>
+      #include <dithering_pars_fragment>
+      ${environment?.decodeGLSL || ''}
+      uniform sampler2D panorama, skyMask;
+      uniform float exposure;
       float specks(vec2 uv){
         vec2 grid=uv*vec2(1750.,875.);
         float seed=fract(sin(dot(floor(grid),vec2(127.1,311.7)))*43758.5453);
@@ -33,22 +35,45 @@ function makeSky(texture) {
       }
       void main(){
         vec3 d=normalize(dir); float h=d.y;
-        float band=exp(-abs(h-.045)*5.);
-        vec3 dusk=mix(vec3(.018,.030,.072),vec3(.34,.206,.17),band);
-        float glow=exp(-distance(d,normalize(vec3(.50,.10,.85)))*4.);
-        dusk+=vec3(.43,.25,.10)*glow;
-        vec2 uv=vec2(.5+atan(d.z,d.x)/6.283185,.5+asin(clamp(d.y,-1.,1.))/3.141593);
+        vec2 uv=equirectUv(d);
         vec3 stars=texture2D(galaxy,uv).rgb+vec3(.72,.80,1.)*specks(uv);
-        vec3 col=mix(dusk+stars*.12,vec3(.009,.016,.035)+stars*.72,night);
-        col=mix(col,mix(vec3(.26,.23,.24),vec3(.03,.04,.07),night),1.-smoothstep(.075+ridge(d.xz,1.),.078+ridge(d.xz,1.),h));
-        col=mix(col,mix(vec3(.13,.16,.19),vec3(.018,.026,.043),night),1.-smoothstep(.037+ridge(d.xz,4.),.039+ridge(d.xz,4.),h));
+        #ifdef GARDEN_PANORAMA
+          // Reproject the near horizon to the four exterior tree belts. At the
+          // zenith the sky is effectively at infinity; the stars always are.
+          vec3 probe=vec3(0.,1.49335,14.);
+          vec2 limits=mix(vec2(-19.,-16.),vec2(24.,38.),step(vec2(0.),d.xz));
+          vec2 heading=mix(vec2(-1.),vec2(1.),step(vec2(0.),d.xz))*max(abs(d.xz),vec2(1.e-5));
+          vec2 travel=(limits-cameraPosition.xz)/heading;
+          float depth=min(travel.x, travel.y);
+          vec3 localDir=normalize(cameraPosition + d*depth - probe);
+          vec2 panoUv=equirectUv(normalize(mix(localDir,d,smoothstep(.45,.85,h))));
+          vec3 radiance=decodeRadiance(texture2D(panorama,panoUv).rgb);
+          float visibility=texture2D(skyMask,panoUv).r;
+          float sky=visibility * smoothstep(0., .04, h);
+          vec3 col=AgXToneMapping(radiance * exposure * mix(vec3(1.),vec3(.66,.80,1.),night));
+          float aerial=(1.-exp(-pow(min(depth,70.)*.014,2.))) * (1.-visibility);
+          col=mix(col,mix(vec3(.085,.12,.16),vec3(.015,.025,.046),night),aerial);
+          col+=sky*stars*mix(.015,.72,night);
+        #else
+          float band=exp(-abs(h-.045)*5.);
+          vec3 dusk=mix(vec3(.018,.030,.072),vec3(.34,.206,.17),band);
+          dusk+=vec3(.43,.25,.10)*exp(-distance(d,normalize(vec3(.50,.10,.85)))*4.);
+          vec3 col=mix(dusk,vec3(.009,.016,.035),night);
+          col+=stars*mix(.12,.72,night)*smoothstep(0.,.08,h);
+          col=mix(mix(vec3(.13,.16,.19),vec3(.018,.026,.043),night),col,smoothstep(-.02,.04,h));
+        #endif
         gl_FragColor=vec4(col,1.);
         #include <colorspace_fragment>
+        #include <dithering_fragment>
       }`
   });
   const dome = new THREE.Mesh(new THREE.SphereGeometry(85,48,30),material);
   dome.renderOrder=-5;
   return dome;
+}
+
+function isPathStone(mesh) {
+  return /nobedan|tobiishi/i.test(mesh.name + ' ' + mesh.parent?.name);
 }
 
 function release(root) {
@@ -69,14 +94,15 @@ function useDesktopAssets(renderer) {
   const gl = renderer.getContext();
   const info = gl.getExtension('WEBGL_debug_renderer_info');
   const gpu = info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : '';
-  return renderer.capabilities.maxTextureSize >= 4096 && !/swiftshader|llvmpipe|software rasterizer/i.test(gpu);
+  return renderer.capabilities.maxTextureSize >= 4096 && renderer.extensions.has('EXT_color_buffer_float')
+    && !/swiftshader|llvmpipe|software rasterizer/i.test(gpu);
 }
 
 export async function createGarden(host) {
   const renderer = new THREE.WebGLRenderer({antialias:true,powerPreference:'low-power'});
   const canvas = renderer.domElement;
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(layout.verticalFov,1,.045,105);
-  let lighting;
+  let lighting, environment, desktopEnvironment;
   async function loadModels(desktop) {
     const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
     const decoders = desktop ? await import('./desktopTextures.js') : null;
@@ -97,7 +123,10 @@ export async function createGarden(host) {
         try {
           const { loadDesktopLighting } = await import('./desktopLighting.js');
           lighting = await loadDesktopLighting(textures, ROOT + 'lightmaps/', models);
+          desktopEnvironment = await import('./desktopEnvironment.js');
+          environment = await desktopEnvironment.loadEnvironment(renderer, ROOT);
         } catch (error) {
+          lighting?.dispose(); lighting = undefined;
           models.forEach(model => release(model.scene));
           throw error;
         }
@@ -122,7 +151,7 @@ export async function createGarden(host) {
     models ??= await loadModels(false);
     galaxy = await new THREE.TextureLoader().loadAsync(ROOT+'milky-way.webp');
   } catch (error) {
-    lighting?.dispose();
+    environment?.dispose(); lighting?.dispose();
     models?.forEach(model => release(model.scene));
     renderer.dispose(); renderer.forceContextLoss();
     throw error;
@@ -132,15 +161,21 @@ export async function createGarden(host) {
     const anisotropy = Math.min(8,renderer.capabilities.getMaxAnisotropy());
     for (const model of models) model.scene.traverse(node => {
       if (!node.isMesh) return;
+      if (isPathStone(node) && node.material.roughnessMap) {
+        node.material = node.material.clone();
+        node.material.roughness *= .56;
+        node.material.normalScale.multiplyScalar(.45);
+      }
       for (const texture of [node.material.map,node.material.normalMap,node.material.roughnessMap]) {
         if (texture) texture.anisotropy = anisotropy;
       }
     });
   }
   galaxy.colorSpace=THREE.SRGBColorSpace;
-  const dome = makeSky(galaxy);
+  const dome = makeSky(galaxy, environment);
+  if (environment) scene.environment = environment.reflection.texture;
   scene.add(dome,grounds.scene,hall.scene);
-  scene.fog = new THREE.FogExp2(0xa79aa2,.022);
+  scene.fog = new THREE.FogExp2(desktop ? 0x566575 : 0xa79aa2,.022);
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, innerWidth<650 ? 1.25 : 1.5));
   renderer.toneMapping=THREE.ACESFilmicToneMapping; renderer.toneMappingExposure=1.24;
   const fill = new THREE.HemisphereLight(0xbfcce8,0x6e6758,1.38);
@@ -283,13 +318,13 @@ export async function createGarden(host) {
     }
   }
   const shoreline=new THREE.Shape(pondOutline.map(([x,z])=>new THREE.Vector2(x,-z)));
-  const water=new THREE.Mesh(new THREE.ShapeGeometry(shoreline),new THREE.MeshPhongMaterial({color:0x486366,specular:0xa2b8bb,shininess:75}));
+  const water=new THREE.Mesh(new THREE.ShapeGeometry(shoreline),desktop ? desktopEnvironment.makePondMaterial(lighting) : new THREE.MeshPhongMaterial({color:0x486366,specular:0xa2b8bb,shininess:75}));
   water.rotation.x=-Math.PI/2;water.position.y=-.079;water.receiveShadow=true;scene.add(water);
 
   let dial, inscriptions=[], progress=0, target=0, previewLights=0, journey, frame=0, disposed=false;
   const fades = lanterns.map(() => ({from:0, to:0, start:0}));
   const weights = [0,0,0,0];
-  let lampFrame = 0, groundProbe = false;
+  let lampFrame = 0, groundProbe = false, pondProbe = false, environmentGain = 1;
   const windows = new Set();
   if (lighting) scene.traverse(node => {
     if (!node.isMesh) return;
@@ -327,11 +362,21 @@ export async function createGarden(host) {
       camera.position.set(-5.6,1.55,23.0);
       camera.lookAt(-5.6,0,24.1);
     }
+    if (pondProbe) {
+      camera.position.set(-4.8,1.3,8.8);
+      camera.lookAt(.8,-.079,9.6);
+    }
     camera.aspect=w/h;
     const [offsetX, offsetY] = w>650 ? layout.desktopViewOffset : [0, .18];
     camera.setViewOffset(w,h,w*offsetX,h*offsetY,w,h);
     dome.position.copy(camera.position); dome.material.uniforms.night.value=ascent;
-    scene.fog.density=.024+ascent*.025;
+    if (environment) {
+      const exposure = desktopEnvironment.duskExposure * THREE.MathUtils.lerp(1, desktopEnvironment.nightExposure, ascent);
+      // Match the unobstructed M0 sky through the page's existing overlay.
+      dome.material.uniforms.exposure.value = exposure * THREE.MathUtils.lerp(1.85,1.25,ascent);
+      scene.environmentIntensity = exposure * environmentGain;
+    }
+    scene.fog.density=desktop ? .014 + ascent*.012 : .024+ascent*.025;
     if(dial){
       dial.visible=progress>5.1;
       dial.scale.setScalar((w/h<1 ? Math.min(4.05*w/h,2.85) : 3.65)*Math.max(.005,ascent));
@@ -434,6 +479,47 @@ export async function createGarden(host) {
   return {travel,finish,preview,setChart,
     ...(import.meta.env.DEV && import.meta.env.MODE === 'scene-capture' ? {
       drawCaptureFrame:pose,
+      captureEnvironment(gain = 1, diffuseOnly = false, pond = false) {
+        environmentGain = gain; pondProbe = pond; lighting.captureDiffuse.value = diffuseOnly; pose();
+      },
+      captureMask(family, value) {
+        if (!family) {
+          scene.traverse(node => {
+            if (!node.userData.probeMaterial) return;
+            node.material.dispose(); node.material = node.userData.probeMaterial;
+            delete node.userData.probeMaterial;
+          });
+        } else scene.traverse(node => {
+          if (!node.isMesh) return;
+          const original = node.userData.probeMaterial || node.material;
+          const match = family === 'water' ? node === water : family === 'lacquer'
+            ? original.name.startsWith('M1_lacquer~') : isPathStone(node);
+          if (!match) return;
+          if (!node.userData.probeMaterial) {
+            node.userData.probeMaterial = original;
+            node.material = new THREE.MeshBasicMaterial({toneMapped:false, fog:false});
+          }
+          node.material.color.setScalar(value);
+        });
+        pose();
+      },
+      captureSkyPixel() {
+        // Draw the live dome into one back-buffer pixel along a constant sky ray.
+        // The ordinary camera moves past roofs and branches during this flight.
+        const probe = new THREE.PerspectiveCamera(1,1,.045,105);
+        probe.position.copy(camera.position);
+        probe.lookAt(camera.position.clone().add(v(.18,1,.20)));
+        const sky = new THREE.Scene();
+        sky.add(dome.clone());
+        const pixel = new Uint8Array(4), gl = renderer.getContext();
+        const viewport = renderer.getViewport(new THREE.Vector4());
+        renderer.setViewport(0,0,1,1); renderer.setScissor(0,0,1,1); renderer.setScissorTest(true);
+        renderer.render(sky,probe);
+        gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel);
+        renderer.setScissorTest(false); renderer.setViewport(viewport);
+        return {progress,night:dome.material.uniforms.night.value,environment:scene.environmentIntensity,
+          rgb:Array.from(pixel.slice(0,3))};
+      },
       captureGround(on){groundProbe=on;pose();},
       captureSunAudit(on, intensity=1.85) {
         if (!lighting) return;
@@ -469,6 +555,6 @@ export async function createGarden(host) {
     } : {}),
     dispose(){
     disposed=true;cancelAnimationFrame(lampFrame);cancelAnimationFrame(frame);events.abort();resize.disconnect();canvas.remove();
-    lighting?.dispose();release(scene);release(paper.scene);galaxy.dispose();sun.shadow.dispose();renderer.dispose();renderer.forceContextLoss();
+    environment?.dispose();lighting?.dispose();release(scene);release(paper.scene);galaxy.dispose();sun.shadow.dispose();renderer.dispose();renderer.forceContextLoss();
   }};
 }
