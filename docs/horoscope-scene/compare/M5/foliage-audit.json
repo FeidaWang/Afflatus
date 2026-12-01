@@ -1,0 +1,169 @@
+{
+  "maple": {
+    "crop": [
+      765,
+      350,
+      366,
+      420
+    ],
+    "sharedRedPixels": 8645,
+    "referenceRGB": [
+      66.588,
+      30.098,
+      14.298
+    ],
+    "webRGB": [
+      68.625,
+      33.795,
+      21.794
+    ],
+    "front": {
+      "pixels": 8736,
+      "without": 25.604,
+      "with": 41.16
+    },
+    "back": {
+      "pixels": 3341,
+      "without": 36.886,
+      "with": 52.298
+    }
+  },
+  "locked": {
+    "changed": 0,
+    "max": 0
+  },
+  "crown": {
+    "changed": 331336,
+    "max": 243
+  },
+  "branches": {
+    "changed": 414,
+    "max": 30
+  },
+  "trunks": {
+    "changed": 0,
+    "max": 0
+  },
+  "reducedWind": {
+    "samples": 4,
+    "wind": 0,
+    "fallen": 31773,
+    "forest": {
+      "A": 44,
+      "B": 25
+    },
+    "branches": 2
+  },
+  "eavesCanopy": {
+    "box": {
+      "left": 1360,
+      "top": 22,
+      "width": 525,
+      "height": 310
+    },
+    "cycles": 34.851,
+    "M4": 37.035,
+    "M5": 47.694
+  },
+  "litter": {
+    "changed": 19012,
+    "max": 145
+  },
+  "stationary": {
+    "fps": 30,
+    "frames": 300,
+    "seconds": 10,
+    "viewport": [
+      1280,
+      720
+    ],
+    "edgeSamples": 40226627,
+    "coverage": {
+      "meanAbsolute": 2.442,
+      "rms": 5.744,
+      "fractionAtLeast32": 0.006,
+      "worstFrame": 279,
+      "worstFrameMean": 2.985
+    },
+    "hardCut": {
+      "meanAbsolute": 4.841,
+      "rms": 24.303,
+      "fractionAtLeast32": 0.023,
+      "worstFrame": 284,
+      "worstFrameMean": 6.287
+    },
+    "framesMeasured": 299,
+    "detail": {
+      "frame": 279,
+      "box": [
+        1024,
+        450,
+        128,
+        90
+      ]
+    }
+  },
+  "ascent": {
+    "fps": 30,
+    "frames": 300,
+    "seconds": 10,
+    "viewport": [
+      1280,
+      720
+    ],
+    "edgeSamples": 52283516,
+    "coverage": {
+      "meanAbsolute": 15.264,
+      "rms": 23.01,
+      "fractionAtLeast32": 0.156,
+      "worstFrame": 35,
+      "worstFrameMean": 24.348
+    },
+    "hardCut": {
+      "meanAbsolute": 33.796,
+      "rms": 57.76,
+      "fractionAtLeast32": 0.343,
+      "worstFrame": 34,
+      "worstFrameMean": 59.415
+    },
+    "framesMeasured": 299,
+    "riseOnly": {
+      "frameRange": [
+        140,
+        239
+      ],
+      "coverage": {
+        "meanAbsolute": 18.624,
+        "rms": 25.127,
+        "fractionAtLeast32": 0.184,
+        "worstFrame": 180,
+        "worstFrameMean": 20.995
+      },
+      "hardCut": {
+        "meanAbsolute": 38.603,
+        "rms": 59.832,
+        "fractionAtLeast32": 0.403,
+        "worstFrame": 229,
+        "worstFrameMean": 45.209
+      },
+      "detail": {
+        "frame": 180,
+        "box": [
+          1024,
+          540,
+          128,
+          90
+        ]
+      }
+    },
+    "detail": {
+      "frame": 35,
+      "box": [
+        512,
+        270,
+        128,
+        90
+      ]
+    }
+  }
+}

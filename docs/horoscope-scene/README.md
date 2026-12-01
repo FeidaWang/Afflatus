@@ -1,6 +1,62 @@
 # 星见寺画质对照
 
-打开 [静态对照页](compare/index.html)。左栏可切换亮灯和灭灯，右栏保留真实网页的面板、渐变遮罩和星盘。点图查看原始分辨率。默认展示 M4。切换亮灯和灭灯会同时更新两侧原图。下方四张檐下单灯图可点开检查木构和灯纸。
+打开 [静态对照页](compare/index.html)。左栏可切换亮灯和灭灯，右栏保留真实网页的面板、渐变遮罩和星盘。点图查看原始分辨率。默认展示 M5。切换亮灯和灭灯会同时更新两侧原图。下方四张檐下单灯图可点开检查木构和灯纸。
+
+## M5 植被
+
+[静止镜头录像](compare/M5/stationary.mp4) · [入庭与升空录像](compare/M5/ascent.mp4) · [同光照枫叶局部](compare/M5/maple-cycles-web.png) · [踏石落叶局部](compare/M5/litter-cycles-web.png)
+
+两段录像各 10 秒、1280×720、30 fps。固定镜头停在升空终点并保持风摆。移动镜头走网页的入庭曲线，在 4.65–7.95 秒完成檐下到星盘的升空。使用真实表单生成星盘，以固定时间步渲染 WebGL 画布。两个文件各解码出 300 帧，均无相邻重复帧。[视频核验](compare/M5/video-check.json)
+
+### 叶缘逐帧检查
+
+对每段的 299 对相邻帧，在相同相机、风相位和遮挡下渲染三份轮廓：网页覆盖率着色、同一组几何和贴图的硬裁切，以及宽高各两倍、连续透明覆盖再缩小的参考。先逐像素扣除参考轮廓，再计算相邻帧的残差变化。只纳入本帧或前一帧参考轮廓有部分覆盖的像素。表中 RMS 量程为 0–255，测量在视频编码前完成。三连图另从交付的 MP4 解码，分别取误差最高帧及其前后帧。
+
+| 镜头 | 硬裁切 RMS | M5 RMS | 降幅 | 解码帧局部 |
+| --- | ---: | ---: | ---: | --- |
+| 固定机位，有风 | 24.30 | 5.74 | 76.4% | [第 278–280 帧](compare/M5/stationary-edges.png) |
+| 入庭与升空，全段 | 57.76 | 23.01 | 60.2% | [第 34–36 帧](compare/M5/ascent-edges.png) |
+| 仅升空，第 140–239 帧 | 59.83 | 25.13 | 58.0% | [第 179–181 帧](compare/M5/rise-edges.png) |
+
+固定机位关风后，改变时钟的两张 1920×1080 图逐像素一致。开风后仍测到亚像素变化。相机掠过遮挡物、细枝和高反差树梢时，残余跳变更明显。当前结果支持闪烁减轻，尚有可见差距。[静止逐帧记录](compare/M5/stationary-temporal.json) · [移动逐帧记录](compare/M5/ascent-temporal.json)
+
+### 树冠、风与落叶
+
+- **覆盖率。** 从 1K 源图生成完整 mip 链，用线性预乘颜色和叶片实际覆盖面积滤波。小 mip 过渡到同源的无损覆盖率数据，避免压缩端点吞掉针叶。桌面 4× MSAA 以 `alphaToCoverage` 写入已覆盖样本的深度，再将不足一个样本的余量混合到边缘。GPU 读回五类树冠各 11 级，距各自源图的最大偏差为 0.38 个百分点。落叶图集为 0.18 个百分点。M4 的硬裁切在 1×1 级将枫叶、针叶和灌木裁空，樱叶则铺满。[源图、编码与 M4 阈值对照](compare/M5/mip-coverage.json) · [GPU 逐级读回](compare/M5/gpu-mip-coverage.json)
+- **透光。** 在叶片原始一侧重建立体法线，背面翻转完整法线。反侧天光和方向光照亮薄叶，针叶使用较低透射系数。升空相机重置到 M0 蓝调天光时，8,645 个共同红叶像素的 RGB 均值为网页 68.6／33.8／21.8、Cycles 66.6／30.1／14.3。开透射后，正面平均 Y′ 从 25.60 升至 41.16，背面从 36.89 升至 52.30。[透射开关，左关右开](compare/M5/maple-transmission.png)
+- **风摆与远杉。** 顶点着色器让枝条随低频风弯曲，叶尖再叠加高频毫米级颤动。总强度由 `createGarden(host,{windStrength})` 和返回对象的 `setWindStrength(value)` 控制。固定相机改变风相位时，树冠层改变 331,336 个像素，枝条层改变 414 个，树干层为零。系统偏好减少动态效果时实测风强为零。桌面 69 个园外杉树位置中，44 个用 A 型，25 个用从秋季母场景单独导出的 B 型。原布局中的 C 型归入 A 型桌面 LOD。每棵沿用原位姿，再按确定性种子微调尺寸、色调和朝向。手机在原杉树模型上使用两种冠形。
+- **实体落叶。** 秋季散布的 31,773 条记录全部成为独立实例，地面 31,313、踏石 300、水面 160。31,244 片使用由原图集四边形折成的八三角面叶片。其余 529 个近景实例依照母场景的逐条分配，选用九种卷叶、针束和枝梗原型。石上椭圆叶、锯齿叶与裂叶保留立体轮廓和叶脉。依桌面地形校正支撑高度，其中 43 个落点移到最近可采样地表，最大水平调整 1.6 米。两条石面记录落到实际草地。池岸、木屋和灯光继续使用 M4 场景。近景开关落叶改变 19,012 个像素。叶片贴近石面处仍缺 Cycles 的接触软影。[实例开关](compare/M5/litter-detail.png) · [实例与支撑统计](compare/M5/scatter.json) · [实测记录](compare/M5/foliage-audit.json)
+
+### 三机位与帧间隔
+
+| 1920×1080 网页与参考 | 减少动态效果 P95，首轮／复测 | 全风强 P95，首轮／复测 | 与参考的主要差距 |
+| --- | ---: | ---: | --- |
+| [鸟居入口](compare/M5/gate-pair.jpg) | 16.7／16.7 ms | 16.8／16.8 ms | 踏石上可见独立落叶，远杉有不同轮廓。右侧树线比参考疏，叶底软影较弱。 |
+| [檐下灯笼](compare/M5/eaves-pair.jpg) | 9.1／8.8 ms | 10.1／8.6 ms | 右上针叶保有层次，树冠区域 Y′ 为 47.69，参考 34.85。比 M4 的 37.04 更亮。 |
+| [升空星盘](compare/M5/rise-pair.jpg) | 9.1／8.9 ms | 8.8／8.7 ms | 枫叶正背面都有红光。细枝接点和部分叶簇的轮廓仍较硬，终点程序夜空取样为 53.13，蓝调参考为 96.71。 |
+
+Apple M4 Pro、Playwright 专用 Chromium 149、ANGLE Metal、1440×900、DPR 1。沿用 30 帧预热、120 个相邻刷新间隔。全风强另按每个刷新帧更新风、水波和可见倒影。正常停驻时按较低频率重画。入口同时绘制大面积植被、边缘余量和池面倒影，是代价最大的机位。M4 减少动态效果的三机位首轮 P95 为 10.1／8.4／8.4 ms，复测均为 8.4 ms。两轮全亮截图分别相差 55、13、14 个像素，每张共 2,073,600 个像素。[帧时间](compare/M5/frame-times.json) · [复测](compare/M5/repeatability.json)
+
+### 冷启动与复现
+
+M5 仍请求四个桌面 GLB，其中庭园和杉树使用 `m5/` 下的新文件，二者共用一份杉叶颜色、法线及粗糙度纹理。四个桌面模型共 19,940,196 字节，共用杉叶与落叶数据为 618,748 字节。加 M2 光照图、海报、银河、M3 环境与遮罩、M4 地表图及 Basis／Draco 解码器，总计 **24,968,470 字节**，比 M4 少 **30,312 字节**，距十进制 25 MB 上限余 **31,530 字节**。三个场景实现 JS 块另计，未压缩合计增加 12,242 字节。手机首次选择原有模型时不会请求 M5 专用媒资。正式构建验证了共用杉叶、落叶实例、图集和叶脉文件失败后的手机回退与完整排盘。[正式构建字节与哈希](compare/M5/resource-audit.json)
+
+从本机秋季 M0 副本、质量目录和 M1 原始贴图重建。所有编码器与浏览器均使用已有的本地安装。
+
+```sh
+astra=/Users/feida/Developer/hoshimi-shakkei-v005-recovery/astra-out
+derived="$astra/derived/desktop"
+work=$(mktemp -d "$derived/m5-build.XXXXXX")
+blender=/Applications/Blender.app/Contents/MacOS/Blender
+bpython=/Applications/Blender.app/Contents/Resources/5.2/python/bin/python3.13
+caffeinate -i -s "$blender" -b --disable-autoexec "$derived/hoshimi_m0_blue_hour_v001.blend" --python-exit-code 1 -P scripts/horoscope-desktop/foliage-cedar.py -- "$work" &&
+"$bpython" scripts/horoscope-desktop/foliage-textures.py "$derived" "$work" &&
+"$bpython" scripts/horoscope-desktop/foliage-pack.py public/horoscope-scene "$work" &&
+node scripts/horoscope-desktop/foliage-scatter.mjs "$astra" "$work" &&
+caffeinate -i -s "$blender" -b --disable-autoexec "$derived/hoshimi_m0_blue_hour_v001.blend" --python-exit-code 1 -P scripts/horoscope-desktop/material-reference.py -- docs/horoscope-scene/compare/M5 --shots litter
+```
+
+在正式构建后可运行 `"$bpython" scripts/horoscope-desktop/foliage-inventory.py dist "$work" docs/horoscope-scene/compare/M5` 复算体积和纹理对照。下方“重拍网页”的命令同时生成固定机位、录像与逐帧测量。
 
 ## M4 桌面运行时材质
 
@@ -180,14 +236,14 @@ scripts/horoscope-desktop/export-desktop.sh /Users/feida/Developer/hoshimi-shakk
 在仓库根目录使用项目已有的 Playwright、Vite 和 Playwright 专用 Chromium。脚本启动仅监听回环地址的中文页面预览，为每次运行创建临时浏览器上下文，拦截外部 HTTP 请求。退出时关闭浏览器和预览服务。
 
 ```sh
-baseline=$(mktemp -d) && node scripts/horoscope-scene-capture.mjs --stage M4 --output "$baseline" && node scripts/horoscope-scene-capture.mjs --stage M4 --compare-to "$baseline" --details --benchmark
+baseline=$(mktemp -d) && node scripts/horoscope-scene-capture.mjs --stage M5 --output "$baseline" && node scripts/horoscope-scene-capture.mjs --stage M5 --compare-to "$baseline" --details --videos --benchmark
 ```
 
 截图为 1920×1080、DPR 1。调试接口仅在 Vite 的 `scene-capture` 开发模式且主机为回环地址时启用。测试生辰为 1995 年 1 月 1 日午时，北纬 31.23°、东经 121.47°。升空使用页面表单的实际提交和排盘结果。截图等候场景、机位、字体与浏览器绘制就绪。
 
 `--compare-to` 按解码后的 RGB 像素统计差异，通道误差取值 0–255。`--benchmark` 另在 1440×900、DPR 1 下逐帧重画当前机位，预热 30 帧后记录 120 个相邻动画帧的间隔，写入该阶段的 `frame-times.json`。这项测量包含桌面刷新调度和 WebGL 绘制，范围限于三个固定机位。
 
-复现历史 M0 网页使用提交 `9f0add0c`，M1 使用 `f7912925`，M2 使用 `101bb9bb`，M3 使用 `6b7e20e8`。当前阶段可用 `--stage M4`，截图与三张 3840×1080 左右并排的审阅 JPG 落在独立的阶段目录。脚本把已有三张网页图的阶段登记到对照页。左栏始终读取 M0 的 Cycles 参考图。
+复现历史 M0 网页使用提交 `9f0add0c`，M1 使用 `f7912925`，M2 使用 `101bb9bb`，M3 使用 `6b7e20e8`，M4 使用 `32e7b217`。当前阶段可用 `--stage M5`，截图与三张 3840×1080 左右并排的审阅 JPG 落在独立的阶段目录。脚本把已有三张网页图的阶段登记到对照页。左栏始终读取 M0 的 Cycles 参考图。
 
 ## 复现 Cycles 参考图
 

@@ -1,0 +1,108 @@
+{
+  "browser": "149.0.7827.55",
+  "capture1920": {
+    "gate": {
+      "tier": "desktop",
+      "triangles": 2167037,
+      "sceneTriangles": 1538506,
+      "lights": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "foliage": {
+        "samples": 4,
+        "wind": 0,
+        "fallen": 31773,
+        "forest": {
+          "A": 44,
+          "B": 25
+        },
+        "branches": 2
+      }
+    },
+    "eaves": {
+      "tier": "desktop",
+      "triangles": 1247184,
+      "sceneTriangles": 1538506,
+      "lights": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "foliage": {
+        "samples": 4,
+        "wind": 0,
+        "fallen": 31773,
+        "forest": {
+          "A": 44,
+          "B": 25
+        },
+        "branches": 2
+      }
+    },
+    "rise": {
+      "tier": "desktop",
+      "triangles": 1236942,
+      "sceneTriangles": 1539600,
+      "lights": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "foliage": {
+        "samples": 4,
+        "wind": 0,
+        "fallen": 31773,
+        "forest": {
+          "A": 44,
+          "B": 25
+        },
+        "branches": 2
+      }
+    }
+  },
+  "viewport": [
+    1440,
+    900
+  ],
+  "dpr": 1,
+  "shots": {
+    "gate": {
+      "frames": 120,
+      "medianMs": 8.3,
+      "p95Ms": 16.7
+    },
+    "eaves": {
+      "frames": 120,
+      "medianMs": 8.2,
+      "p95Ms": 9.1
+    },
+    "rise": {
+      "frames": 120,
+      "medianMs": 8.1,
+      "p95Ms": 9.1
+    }
+  },
+  "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4 Pro, Unspecified Version)",
+  "animated": {
+    "gate": {
+      "frames": 120,
+      "medianMs": 8.4,
+      "p95Ms": 16.8
+    },
+    "eaves": {
+      "frames": 120,
+      "medianMs": 8.2,
+      "p95Ms": 10.1
+    },
+    "rise": {
+      "frames": 120,
+      "medianMs": 8.2,
+      "p95Ms": 8.8
+    }
+  }
+}

@@ -9,10 +9,11 @@ from mathutils import Vector
 scene = bpy.context.scene
 assert Path(bpy.data.filepath).name == "hoshimi_m0_blue_hour_v001.blend"
 assert scene["shakkei_season"] == "autumn"
-views = json.loads((Path(__file__).resolve().parents[2] / "src/horoscope/scene/layout.json").read_text())["materialViews"]
+layout = json.loads((Path(__file__).resolve().parents[2] / "src/horoscope/scene/layout.json").read_text())
+views = {**layout["materialViews"], "litter":layout["litterView"]}
 parser = argparse.ArgumentParser()
 parser.add_argument("out", type=Path)
-parser.add_argument("--shots", nargs="+", choices=views, default=list(views))
+parser.add_argument("--shots", nargs="+", choices=views, default=list(layout["materialViews"]))
 args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:])
 out = args.out.resolve()
 out.mkdir(parents=True, exist_ok=True)

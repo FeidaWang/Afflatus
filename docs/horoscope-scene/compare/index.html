@@ -16,7 +16,7 @@
   .lamps { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: 1rem; }
   figure { margin: 0; }
   figcaption { font-size: .9rem; color: #d5cec3; margin-block-end: .25rem; }
-  img { display: block; width: 100%; height: auto; }
+  img, video { display: block; width: 100%; height: auto; }
 </style>
 <header>
   <h1>星见寺 · 画质对照</h1>
@@ -50,7 +50,7 @@
     return element;
   }
   function render() {
-    const baked = ['M2','M3','M4'].includes(stage.value);
+    const baked = ['M2','M3','M4','M5'].includes(stage.value);
     const sections = Object.entries({gate: '鸟居入口', eaves: '檐下灯笼', rise: '升空'}).map(([name, title]) => {
       const section = document.createElement('section');
       const heading = document.createElement('h2');
@@ -88,6 +88,26 @@
       })) grid.append(figure(label,'M4/'+file+'.png',label));
       section.append(heading,grid,figure('池岸','M4/pond-pair.jpg','池岸近景'));
       sections.push(section);
+    }
+    if (stage.value === 'M5' && lighting.value === 'on') {
+      const section = document.createElement('section'), heading = document.createElement('h2');
+      heading.textContent = '植被与落叶';
+      const details = document.createElement('div');
+      details.className = 'lamps';
+      for (const [file,caption] of Object.entries({
+        'maple-cycles-web':'蓝调逆光枫叶 · 左 Cycles，右网页','maple-transmission':'叶片透光 · 左关，右开',
+        'litter-cycles-web':'踏石落叶 · 左 Cycles，右网页','litter-detail':'落叶实例 · 左隐藏，右显示',
+      })) details.append(figure('植被','M5/'+file+'.png',caption));
+      const clips = document.createElement('div'); clips.className = 'pair';
+      for (const [file,name] of [['stationary','静止镜头'],['ascent','入庭与升空']]) {
+        const frame=document.createElement('figure'),label=document.createElement('figcaption');
+        label.textContent=name+' · 10 秒';
+        const video=document.createElement('video');
+        video.controls=true;video.muted=true;video.playsInline=true;video.preload='metadata';
+        video.src='M5/'+file+'.mp4';video.setAttribute('aria-label',name+'叶缘与风摆');
+        frame.append(label,video);clips.append(frame);
+      }
+      section.append(heading,clips,details);sections.push(section);
     }
     document.querySelector('main').replaceChildren(...sections);
   }

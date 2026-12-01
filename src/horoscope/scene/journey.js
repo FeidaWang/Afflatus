@@ -88,6 +88,9 @@ export function mountGardenJourney(readChart) {
             }
           },
           lights: view.captureLights,
+          foliage: view.captureFoliage,
+          temporal: view.captureTemporal,
+          mips:view.captureMips,
           ground: view.captureGround,
           water: view.captureWater,
           materialView: view.captureMaterialView,

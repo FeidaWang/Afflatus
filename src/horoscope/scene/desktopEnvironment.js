@@ -3,6 +3,7 @@ import {
   ShaderMaterial, TextureLoader, WebGLRenderTarget,
 } from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
+export { loadLitter } from './desktopLitter.js';
 export { makePond } from './desktopPond.js';
 export { applyFinish, lacquerMaterial } from './desktopMaterials.js';
 

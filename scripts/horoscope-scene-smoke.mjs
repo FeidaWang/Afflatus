@@ -18,6 +18,8 @@ try {
     ['failed mesh',1440,8,'/hall_desktop.glb'], ['failed lightmap',1440,8,'/0-sky.ktx2'],
     ['failed panorama',1440,8,'/shakkei-dusk.avif'], ['failed sky mask',1440,8,'/shakkei-sky.png'],
     ['failed moss field',1440,8,'/moss-field.avif'],
+    ['failed shared cedar',1440,8,'/m5/cedar-color.ktx2'], ['failed scatter',1440,8,'/m5/litter.bin'],
+    ['failed leaf atlas',1440,8,'/m5/litter.ktx2'], ['failed leaf detail',1440,8,'/m5/litter-detail.ktx2'],
   ]) {
     const context = await browser.newContext({viewport:{width,height:900}, reducedMotion:'reduce',
       serviceWorkers:'block',locale:'zh-CN'});
@@ -38,14 +40,19 @@ try {
     assert.equal(await page.evaluate(()=>typeof window.hoshimiCapture),'undefined');
     const desktop = width>=650 && memory>4;
     for (const part of names) {
-      assert.equal(paths.has('/horoscope-scene/'+part+'_desktop.glb'),desktop,name);
+      const asset=['garden','cedar'].includes(part)?'m5/'+part+'.glb':part+'_desktop.glb';
+      assert.equal(paths.has('/horoscope-scene/'+asset),desktop,name);
       assert.equal(paths.has('/horoscope-scene/'+part+'.glb'),!desktop || Boolean(failure),name);
     }
     const maps = [...paths].filter(p=>p.startsWith('/horoscope-scene/lightmaps/'));
-    if (!desktop || failure==='/hall_desktop.glb') assert.equal(maps.length,0,name);
+    if (!desktop || ['/hall_desktop.glb','/m5/cedar-color.ktx2'].includes(failure)) assert.equal(maps.length,0,name);
     else assert(maps.includes('/horoscope-scene/lightmaps/lighting.json') && maps.some(p=>p.endsWith('-eaves.ktx2')),name);
     for (const file of ['shakkei-dusk.avif','shakkei-sky.png','moss-field.avif']) {
-      assert.equal(paths.has('/horoscope-scene/'+file),desktop && !['/hall_desktop.glb','/0-sky.ktx2'].includes(failure),name);
+      assert.equal(paths.has('/horoscope-scene/'+file),desktop && !['/hall_desktop.glb','/m5/cedar-color.ktx2','/0-sky.ktx2'].includes(failure),name);
+    }
+    for(const f of ['litter.ktx2','litter.bin','litter-detail.ktx2']){
+      const requested=desktop && (!failure || ['/m5/litter.ktx2','/m5/litter.bin','/m5/litter-detail.ktx2'].includes(failure));
+      assert.equal(paths.has('/horoscope-scene/m5/'+f),requested,name);
     }
     if (name==='desktop') {
       const canvas=page.locator('.garden-world canvas.ready');
@@ -83,17 +90,25 @@ try {
   }
   const review = await browser.newPage();
   await review.goto(pathToFileURL(resolve('docs/horoscope-scene/compare/index.html')).href);
-  for (const [stage,lighting] of [['M4','on'],['M4','off'],['M3','on'],['M3','off'],['M2','on'],['M2','off'],['M1','off'],['M0','on']]) {
+  for (const [stage,lighting] of [['M5','on'],['M5','off'],['M4','on'],['M4','off'],['M3','on'],['M3','off'],['M2','on'],['M2','off'],['M1','off'],['M0','on']]) {
     await review.selectOption('#stage',stage); await review.selectOption('#lighting',lighting);
     const paths = await review.locator('figure img').evaluateAll(async images=>{
       await Promise.all(images.map(i=>i.decode()));
       return images.map(i=>i.getAttribute('src'));
     });
     const expected = ['gate','eaves','rise'].flatMap(n=>['M0/'+n+'-'+lighting+'.png',
-      stage+'/'+n+(['M2','M3','M4'].includes(stage) && lighting==='off' ? '-off' : '')+'-web.png']);
-    if(['M2','M3','M4'].includes(stage))expected.push(...[1,2,3,4].map(i=>stage+'/eaves-lamp'+i+'-web.png'));
+      stage+'/'+n+(['M2','M3','M4','M5'].includes(stage) && lighting==='off' ? '-off' : '')+'-web.png']);
+    if(['M2','M3','M4','M5'].includes(stage))expected.push(...[1,2,3,4].map(i=>stage+'/eaves-lamp'+i+'-web.png'));
     if(stage==='M4' && lighting==='on')expected.push(...['moss-detail','moss-close-detail','stones-detail','granite-detail',
       'lacquer-detail','timber-detail','roof-detail','paper-detail','water-detail'].map(f=>'M4/'+f+'.png'),'M4/pond-pair.jpg');
+    if(stage==='M5' && lighting==='on'){
+      expected.push(...['maple-cycles-web','maple-transmission','litter-cycles-web','litter-detail'].map(f=>'M5/'+f+'.png'));
+      const clips=await review.locator('video').evaluateAll(async videos=>Promise.all(videos.map(async v=>{
+        if(v.readyState<1)await new Promise((ok,fail)=>{v.onloadedmetadata=ok;v.onerror=fail;});
+        return v.duration;
+      })));
+      assert.deepEqual(clips,[10,10]);
+    }
     assert.deepEqual(paths,expected);
   }
   console.log('Offline comparison, history and four lamp originals OK');

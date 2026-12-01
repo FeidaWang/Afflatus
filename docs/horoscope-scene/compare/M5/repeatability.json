@@ -1,0 +1,58 @@
+{
+  "browser": "149.0.7827.55",
+  "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4 Pro, Unspecified Version)",
+  "shots": {
+    "gate": {
+      "frames": 120,
+      "medianMs": 8.4,
+      "p95Ms": 16.7
+    },
+    "eaves": {
+      "frames": 120,
+      "medianMs": 8.2,
+      "p95Ms": 8.8
+    },
+    "rise": {
+      "frames": 120,
+      "medianMs": 8.3,
+      "p95Ms": 8.9
+    }
+  },
+  "animated": {
+    "gate": {
+      "frames": 120,
+      "medianMs": 8.4,
+      "p95Ms": 16.8
+    },
+    "eaves": {
+      "frames": 120,
+      "medianMs": 8.3,
+      "p95Ms": 8.6
+    },
+    "rise": {
+      "frames": 120,
+      "medianMs": 8.1,
+      "p95Ms": 8.7
+    }
+  },
+  "images": {
+    "gate": {
+      "pixels": 2073600,
+      "changed": 55,
+      "meanAbsoluteError": 0.00021524562757201647,
+      "maxChannelError": 26
+    },
+    "eaves": {
+      "pixels": 2073600,
+      "changed": 13,
+      "meanAbsoluteError": 0.000024112654320987653,
+      "maxChannelError": 18
+    },
+    "rise": {
+      "pixels": 2073600,
+      "changed": 14,
+      "meanAbsoluteError": 0.000009805812757201645,
+      "maxChannelError": 6
+    }
+  }
+}

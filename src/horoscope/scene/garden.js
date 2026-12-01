@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import layout from './layout.json';
+import { createFoliage, leafFamily } from './vegetation.js';
 import pondOutline from './pond.json';
 import { inscription, makeAstrolabe } from './astrolabe.js';
 
@@ -101,11 +102,12 @@ function useDesktopAssets(renderer) {
     && !/swiftshader|llvmpipe|software rasterizer/i.test(gpu);
 }
 
-export async function createGarden(host) {
+export async function createGarden(host,{windStrength=1}={}) {
   const renderer = new THREE.WebGLRenderer({antialias:true,powerPreference:'low-power'});
   const canvas = renderer.domElement;
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(layout.verticalFov,1,.045,105);
-  let lighting, environment, desktopEnvironment;
+  let lighting, environment, desktopEnvironment, litter;
+  const foliage=createFoliage(renderer,windStrength);
   async function loadModels(desktop) {
     const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
     const decoders = desktop ? await import('./desktopTextures.js') : null;
@@ -115,7 +117,7 @@ export async function createGarden(host) {
     try {
       const suffix = desktop ? '_desktop.glb' : '.glb';
       const result = await Promise.allSettled(['garden','hall','lantern','cedar']
-        .map(name => loader.loadAsync(ROOT + name + suffix)));
+        .map(name => loader.loadAsync(ROOT + (desktop && ['garden','cedar'].includes(name) ? 'm5/'+name+'.glb' : name+suffix))));
       const failure = result.find(item => item.status === 'rejected');
       if (failure) {
         for (const item of result) if (item.status === 'fulfilled') release(item.value.scene);
@@ -124,12 +126,20 @@ export async function createGarden(host) {
       const models = result.map(item => item.value);
       if (desktop) {
         try {
+          // GLTFLoader can complete a model with a null texture after an image error.
+          for(const model of models)model.scene.traverse(n=>{
+            if(n.isMesh && leafFamily(n.material.name) && (!n.material.map || !n.material.normalMap || !n.material.roughnessMap)){
+              throw Error('Incomplete foliage textures on '+n.name);
+            }
+          });
           const { loadDesktopLighting } = await import('./desktopLighting.js');
           lighting = await loadDesktopLighting(textures, ROOT + 'lightmaps/', models);
           desktopEnvironment = await import('./desktopEnvironment.js');
           environment = await desktopEnvironment.loadEnvironment(renderer, ROOT);
+          litter = await desktopEnvironment.loadLitter(textures,ROOT+'m5/');
         } catch (error) {
           lighting?.dispose(); lighting = undefined;
+          environment?.dispose(); environment = undefined;
           models.forEach(model => release(model.scene));
           throw error;
         }
@@ -154,6 +164,7 @@ export async function createGarden(host) {
     models ??= await loadModels(false);
     galaxy = await new THREE.TextureLoader().loadAsync(ROOT+'milky-way.webp');
   } catch (error) {
+    if(litter)release(litter);foliage.dispose();
     environment?.dispose(); lighting?.dispose();
     models?.forEach(model => release(model.scene));
     renderer.dispose(); renderer.forceContextLoss();
@@ -181,6 +192,7 @@ export async function createGarden(host) {
   const dome = makeSky(galaxy, environment);
   if (environment) scene.environment = environment.reflection.texture;
   scene.add(dome,grounds.scene,hall.scene);
+  if(litter)scene.add(litter);
   scene.fog = new THREE.FogExp2(desktop ? 0x566575 : 0xa79aa2,.022);
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, innerWidth<650 ? 1.25 : 1.5));
   renderer.toneMapping=THREE.ACESFilmicToneMapping; renderer.toneMappingExposure=1.24;
@@ -224,11 +236,39 @@ export async function createGarden(host) {
     }
   }
   cedar.scene.updateMatrixWorld(true);
+  const treeForms=desktop ? cedar.scene.userData.forestForms.map(v=>v==='B'?'B':'A') :
+    forestTransforms.map((m,i)=>i%3===0?'B':'A');
+  const forestCounts=Object.fromEntries(['A','B'].map(f=>[f,treeForms.filter(v=>v===f).length]));
   cedar.scene.traverse(node=>{
     if(!node.isMesh)return;
-    const trees=new THREE.InstancedMesh(node.geometry,node.material,forestTransforms.length);
-    forestTransforms.forEach((m,i)=>trees.setMatrixAt(i,m.clone().multiply(node.matrixWorld)));
-    scene.add(trees);
+    for(const form of ['A','B']){
+      if(desktop && (node.userData.cedarForm||'A')!==form)continue;
+      let geometry=node.geometry;
+      if(!desktop && form==='B'){
+        // A second crown profile for the original lightweight phone mesh.
+        geometry=geometry.clone();geometry.computeBoundingBox();
+        const pos=geometry.attributes.position, box=geometry.boundingBox;
+        for(let p=0;p<pos.count;p++){
+          const h=(pos.getY(p)-box.min.y)/Math.max(.01,box.max.y-box.min.y);
+          const spread=.78+.38*Math.sin(h*Math.PI)-.15*h;
+          pos.setXYZ(p,pos.getX(p)*spread+.18*h*h,pos.getY(p)*(1.+.08*h),pos.getZ(p)*spread);
+        }
+        geometry.computeVertexNormals();geometry.computeBoundingSphere();
+      }
+      const trees=new THREE.InstancedMesh(geometry,node.material,forestCounts[form]);
+      trees.name='Cedar '+form+' '+node.name;
+      let j=0;
+      forestTransforms.forEach((m,i)=>{
+        if(treeForms[i]!==form)return;
+        // Deterministic variation shared by the wood and crown of this instance.
+        const seed=(i*.61803398875+.27)%1, tone=(i*.41421356237+.13)%1;
+        const adjustment=new THREE.Matrix4().makeRotationY((seed-.5)*.38)
+          .scale(v(.94+.12*tone,.94+.14*seed,.94+.12*tone));
+        trees.setMatrixAt(j,m.clone().multiply(adjustment).multiply(node.matrixWorld));
+        trees.setColorAt(j++,new THREE.Color(.84+.15*tone,.90+.10*seed,.82+.16*(1-tone)));
+      });
+      scene.add(trees);
+    }
   });
   const lanterns = [];
   for(const anchor of layout.eavesAnchors){
@@ -340,18 +380,46 @@ export async function createGarden(host) {
   const weights = [0,0,0,0];
   let lampFrame = 0, groundProbe = false, materialView = null, environmentGain = 1;
   const windows = new Set(), finished = new Set(), finishProbes={};
-  if (lighting) scene.traverse(node => {
+  const branchMaterials=new Map(),fringes=[],fringeMaterials=new Map();
+  scene.traverse(node => {
     if (!node.isMesh) return;
-    const material = node.material;
+    let material = node.material;
+    const woody=/bark|cedar-trunk/.test(material.name);
+    const branch=woody && !/root_flare/.test(node.name) &&
+      (/_P1_surface|branchlets/.test(node.name) || (desktop && /^Cedar B M5_hd_01_sugi_B_LOD0$/.test(node.name)));
+    if(branch){
+      if(!branchMaterials.has(material))branchMaterials.set(material,material.clone());
+      node.material=material=branchMaterials.get(material);
+    }
+    if (import.meta.env.DEV && import.meta.env.MODE==='scene-capture') {
+      const family=leafFamily(material.name);
+      if(family && family!=='litter')node.layers.enable(1);
+      if(branch)node.layers.enable(2);
+      if(woody && !branch)node.layers.enable(3);
+      if(!family && node!==dome && node!==water && material.depthWrite)node.layers.enable(4);
+    }
+    if(desktop && foliage.samples>1 && material.userData.coverageTail && leafFamily(material.name)!=='litter'){
+      let fringe=fringeMaterials.get(material);
+      if(!fringe){
+        fringe=material.clone();lighting.apply(fringe,node.geometry);foliage.apply(fringe,false,true);
+        fringeMaterials.set(material,fringe);
+      }
+      const edge=node.clone(false);
+      edge.material=fringe;edge.castShadow=false;edge.userData.foliageFringe=true;
+      if(node.isInstancedMesh){edge.instanceMatrix=node.instanceMatrix;edge.instanceColor=node.instanceColor;}
+      fringes.push([node.parent,edge]);
+    }
     if (finished.has(material)) return;
     finished.add(material);
-    lighting.apply(material, node.geometry);
-    desktopEnvironment.applyFinish(material,environment.mossField,finishProbes);
+    lighting?.apply(material, node.geometry);
+    if(desktop)desktopEnvironment.applyFinish(material,environment.mossField,finishProbes);
+    foliage.apply(material,branch);
     if (material.name.startsWith('M1_window')) {
       material.emissive.multiply(new THREE.Color(1.45,.95,.78));
       windows.add(material);
     }
   });
+  for(const [parent,edge] of fringes)parent.add(edge);
   function applyWeights() {
     lighting.lamps.value.fromArray(weights);
     lanterns.forEach(({panels,wick}, i) => {
@@ -369,13 +437,14 @@ export async function createGarden(host) {
   let activeMotion, onArrival, drag, yaw=0, pitch=0;
   const reducedWaves=matchMedia('(prefers-reduced-motion: reduce)');
   const captureMode=import.meta.env.DEV && import.meta.env.MODE==='scene-capture';
-  let waveTimer=0, captureWave=0;
+  let waveTimer=0, captureWave=0, captureWind=0, captureDusk=false, lastBreezeReflection=-Infinity;
   const frustum=new THREE.Frustum(), clip=new THREE.Matrix4();
+  const vChecks=captureMode ? (await import('./vegetationCapture.js')).vegetationCapture(renderer,scene,camera,foliage) : null;
   const pose = () => {
     const w=host.clientWidth,h=host.clientHeight;
     if(!w || !h || disposed) return;
     if(canvas.clientWidth!==w || canvas.width!==Math.floor(w*renderer.getPixelRatio()) || canvas.height!==Math.floor(h*renderer.getPixelRatio()))renderer.setSize(w,h,false);
-    const at=progress/7, ascent=THREE.MathUtils.smoothstep(progress,5.2,7);
+    const at=progress/7, ascent=captureDusk?0:THREE.MathUtils.smoothstep(progress,5.2,7);
     camera.position.copy(eye.getPoint(at));
     camera.lookAt(aim.getPoint(at));
     const narrow = Math.max(0,1-w/h);
@@ -402,7 +471,7 @@ export async function createGarden(host) {
     }
     scene.fog.density=desktop ? .014 + ascent*.012 : .024+ascent*.025;
     if(dial){
-      dial.visible=progress>5.1;
+      dial.visible=progress>5.1 && !captureDusk;
       dial.scale.setScalar((w/h<1 ? Math.min(4.05*w/h,2.85) : 3.65)*Math.max(.005,ascent));
       dial.lookAt(eye.getPoint(1));dial.rotateY(yaw);dial.rotateX(pitch);
     }
@@ -415,11 +484,16 @@ export async function createGarden(host) {
     if (water.material.uniforms?.waveTime) {
       water.material.uniforms.waveTime.value=captureMode ? captureWave : reducedWaves.matches ? 0 : performance.now()*.001;
     }
+    const windTime=captureMode?captureWind:performance.now()*.001;
+    foliage.update(windTime,reducedWaves.matches);
+    if(desktop && foliage.wind.value && Math.abs(windTime-lastBreezeReflection)>.10){
+      water.invalidateReflection();lastBreezeReflection=windTime;
+    }
     renderer.render(scene,camera);
     clearTimeout(waveTimer);
-    if (desktop && !captureMode && !reducedWaves.matches && !journey && !document.hidden) {
+    if (!captureMode && !reducedWaves.matches && !journey && !document.hidden) {
       frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
-      if (frustum.intersectsObject(water)) waveTimer=setTimeout(pose,50);
+      if (foliage.wind.value || (desktop && frustum.intersectsObject(water))) waveTimer=setTimeout(pose,desktop?30:50);
     }
   };
   function finish(){
@@ -511,12 +585,13 @@ export async function createGarden(host) {
   reducedWaves.addEventListener('change',pose,opts);
   host.append(canvas);resize.observe(host);pose();canvas.classList.add('ready');
   return {travel,finish,preview,setChart,
+    setWindStrength(value){foliage.setStrength(value);pose();},
     ...(import.meta.env.DEV && import.meta.env.MODE === 'scene-capture' ? {
       drawCaptureFrame(freshMirror=false) {
         if (freshMirror && desktop) water.invalidateReflection();
         pose();
       },
-      captureMaterialView(name) { materialView=layout.materialViews[name]; pose(); },
+      captureMaterialView(name) { materialView=name==='litter' ? layout.litterView : layout.materialViews[name]; pose(); },
       captureEnvironment(gain = 1, diffuseOnly = false, pond = false) {
         environmentGain = gain; materialView = pond ? layout.materialViews.pond : null; lighting.captureDiffuse.value = diffuseOnly; pose();
       },
@@ -570,6 +645,19 @@ export async function createGarden(host) {
         water.material.uniforms.mirrorGain.value=mirror;
         pose();
       },
+      captureTemporal: vChecks?.temporal,
+      captureMips:vChecks?.mipCoverage,
+      captureFoliage({time=0,at,wind=1,transmit=1,area=1,fallen=true,inspect=0,layer=0,dusk=false}={}) {
+        const invalidate=foliage.inspection.value!==inspect || foliage.transmission.value!==transmit ||
+          foliage.coverage.value!==area || (litter && litter.visible!==fallen) || captureDusk!==dusk;
+        foliage.inspection.value=inspect;camera.layers.set(layer);
+        captureWind=captureWave=time;captureDusk=dusk;
+        if(at!==undefined)progress=at;
+        foliage.transmission.value=transmit;foliage.coverage.value=area;
+        foliage.setStrength(wind);if(litter)litter.visible=fallen;
+        if(desktop && invalidate)water.invalidateReflection();
+        pose();
+      },
       captureGround(on){groundProbe=on;pose();},
       captureSunAudit(on, intensity=1.85) {
         if (!lighting) return;
@@ -601,12 +689,13 @@ export async function createGarden(host) {
             / 3 * (node.isInstancedMesh ? node.count : 1);
         });
         return { tier: desktop ? 'desktop' : 'phone', triangles: renderer.info.render.triangles, sceneTriangles,
-          ...(lighting ? { lights:[...weights] } : {}) };
+          ...(lighting ? { lights:[...weights] } : {}), foliage:{samples:foliage.samples,wind:foliage.wind.value,
+            fallen:litter?.userData.count||0,forest:forestCounts,branches:branchMaterials.size} };
       },
     } : {}),
     dispose(){
     disposed=true;clearTimeout(waveTimer);cancelAnimationFrame(lampFrame);cancelAnimationFrame(frame);events.abort();resize.disconnect();canvas.remove();
-    if (desktop) water.dispose();
+    vChecks?.dispose();foliage.dispose();if (desktop) water.dispose();
     environment?.dispose();lighting?.dispose();release(scene);release(paper.scene);galaxy.dispose();sun.shadow.dispose();renderer.dispose();renderer.forceContextLoss();
   }};
 }

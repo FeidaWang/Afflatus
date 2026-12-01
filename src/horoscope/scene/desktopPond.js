@@ -26,7 +26,7 @@ function bathymetry() {
 }
 
 export function makePond(geometry, lighting, granite) {
-  const water = new Reflector(geometry,{textureWidth:640,textureHeight:360,multisample:0,clipBias:.002,
+  const water = new Reflector(geometry,{textureWidth:640,textureHeight:360,multisample:4,clipBias:.002,
     shader:{
       name:'Shakkei reflected pond',
       uniforms:{...Reflector.ReflectorShader.uniforms, waveTime:{value:0}, shore:{value:null},
