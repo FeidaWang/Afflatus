@@ -30,7 +30,7 @@ const esc = (v) => String(v ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<
 const signature = (seats) => seats.map((s) => `${s.id}|${s.party}|${s.prior}|${s.changed}|${s.fall.toFixed(1)}`).join(',');
 
 const icon = (path) => `<svg viewBox="0 0 20 20" aria-hidden="true">${path}</svg>`;
-const chartCard = (name, ico) => `<article class="cc" data-chart="${name}"><header><svg class="ico" viewBox="0 0 16 16" aria-hidden="true">${ico}</svg><h4></h4><span class="tag"></span></header><div class="lg"></div><div class="plot"></div></article>`;
+const chartCard = (name) => `<article class="cc" data-chart="${name}"><header><h4></h4><span class="tag"></span></header><div class="lg"></div><div class="plot"></div></article>`;
 const skeleton = (T) => `<div class="el-v3d-board">
   <div class="el-v3d-stage">
     <div class="tip" hidden></div>
@@ -51,9 +51,9 @@ const skeleton = (T) => `<div class="el-v3d-board">
   </div>
   <aside class="summary" tabindex="0" aria-label="${T('Summary', '概览')}">
     <div class="sum-h"><h3>${T('Summary', '概览')}</h3><span class="el-v3d-n"></span></div>
-    ${chartCard('seats', '<rect x="2" y="7" width="3" height="7"/><rect x="6.5" y="3" width="3" height="11"/><rect x="11" y="9" width="3" height="5"/>')}
-    ${chartCard('region', '<rect x="2" y="2.5" width="12" height="3"/><rect x="2" y="7" width="8" height="3"/><rect x="2" y="11.5" width="10" height="3"/>')}
-    ${chartCard('fall', '<rect x="1.5" y="2" width="2" height="12"/><rect x="5" y="5" width="2" height="9"/><rect x="8.5" y="7" width="2" height="7"/><rect x="12" y="10" width="2" height="4"/>')}
+    ${chartCard('seats')}
+    ${chartCard('region')}
+    ${chartCard('fall')}
   </aside>
 </div>`;
 

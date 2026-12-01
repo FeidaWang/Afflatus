@@ -18,7 +18,7 @@ import { scatterSvg } from '../lib/electionCharts/scatter.js';
 import { changedHands, inBox, seatArrowsSvg, seatFlows, winnerFall } from '../lib/electionCharts/seatArrows.js';
 import { seatStripSvg } from '../lib/electionCharts/seatStrip.js';
 import { NEUTRAL, esc, num } from '../lib/electionCharts/shared.js';
-import { timelineGaps, timelineMoment, timelineSvg } from '../lib/electionCharts/timelineChart.js';
+import { timelineMoment, timelineSvg } from '../lib/electionCharts/timelineChart.js';
 import { VIC_EQUAL_SEATS } from '../config/vicEqualSeats.generated.js';
 
 export { VIC_2022_WINNERS, regionRows, regionSeatRows, visualRows } from '../lib/electionVisual.js';
@@ -211,6 +211,117 @@ function paintChips(slot, animate) {
   }
 }
 
+/* The first-preference dots slide from their 2022 place to the count the first time the chart is seen, then from
+   wherever they stood to each new count. Each dot drags its bar behind it; rows start a beat apart. */
+const DUMB_MS = 1100;
+const DUMB_STAGGER = 90;
+const dumbSeen = new WeakSet();
+let dumbWatch = null;
+
+function paintDumbbell(slot) {
+  const was = new Map([...slot.querySelectorAll('.el-v2-dumb-row')].map((row) => [row.dataset.party, Number(row.querySelector('.el-v2-dumb-now').getAttribute('cx'))]));
+  slot.innerHTML = SLOTS.dumb();
+  if (reducedMotion()) return;
+  const rows = [...slot.querySelectorAll('.el-v2-dumb-row')].map((row) => {
+    const now = row.querySelector('.el-v2-dumb-now');
+    const to = Number(now.getAttribute('cx'));
+    const from = dumbSeen.has(slot) ? was.get(row.dataset.party) ?? to : Number(row.querySelector('.el-v2-dumb-prior').getAttribute('cx'));
+    return { now, bar: row.querySelector('line'), from, to };
+  }).filter(({ from, to }) => from !== to);
+  if (!rows.length) return;
+  const place = (row, x) => {
+    row.now.setAttribute('cx', x);
+    row.bar.setAttribute('x2', x);
+  };
+  for (const row of rows) place(row, row.from);
+  const run = () => {
+    dumbSeen.add(slot);
+    const start = performance.now();
+    const step = (time) => {
+      if (!slot.isConnected) return;
+      let moving = false;
+      rows.forEach((row, i) => {
+        const t = Math.min(1, Math.max(0, (time - start - i * DUMB_STAGGER) / DUMB_MS));
+        const eased = t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2;
+        place(row, row.from + (row.to - row.from) * eased);
+        if (t < 1) moving = true;
+      });
+      if (moving) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  };
+  dumbWatch?.disconnect();
+  if (dumbSeen.has(slot) || typeof IntersectionObserver !== 'function') return run();
+  dumbWatch = new IntersectionObserver((entries) => {
+    if (!entries.some((entry) => entry.isIntersecting)) return;
+    dumbWatch.disconnect();
+    run();
+  }, { threshold: 0.5 });
+  dumbWatch.observe(slot);
+}
+
+/* The count timeline draws itself from left to right the first time it is seen, the moment under the moving edge
+   named as it goes, then rests on the latest snapshot. Not while looking back at a snapshot. */
+const REPLAY_MS = 5200;
+const replaySeen = new WeakSet();
+let replayWatch = null;
+
+function paintReplay(slot) {
+  slot.innerHTML = SLOTS.replay();
+  const svg = slot.querySelector('.el-v2-timeline');
+  replayWatch?.disconnect();
+  if (!svg) return;
+  if (replaySeen.has(slot) || ctx.replayIndex !== null || reducedMotion()) return replaySeen.add(slot);
+  const reveal = svg.querySelector('.el-v2-timeline-reveal');
+  const line = svg.querySelector('.el-v2-timeline-now');
+  const label = svg.querySelector('.el-v2-timeline-when');
+  const hits = [...svg.querySelectorAll('.el-v2-timeline-hit')].map((hit) => [Number(hit.getAttribute('x')), hit.dataset.when]);
+  const [from, to] = [hits[0]?.[0] ?? 0, Number(line?.getAttribute('x1') ?? reveal.getAttribute('width'))];
+  const end = { width: reveal.getAttribute('width'), x: line?.getAttribute('x1'), label: label && [label.getAttribute('x'), label.getAttribute('text-anchor'), label.textContent, label.getAttribute('visibility')] };
+  const place = (edge) => {
+    reveal.setAttribute('width', edge);
+    if (!line) return;
+    line.setAttribute('x1', edge);
+    line.setAttribute('x2', edge);
+    if (!label) return;
+    const left = edge > Number(svg.viewBox.baseVal.width) / 2;
+    label.setAttribute('x', edge + (left ? -6 : 6));
+    label.setAttribute('text-anchor', left ? 'end' : 'start');
+    label.textContent = hits.findLast(([at]) => at <= edge)?.[1] ?? hits[0]?.[1] ?? '';
+    label.removeAttribute('visibility');
+  };
+  const finish = () => {
+    reveal.setAttribute('width', end.width);
+    if (line) for (const key of ['x1', 'x2']) line.setAttribute(key, end.x);
+    if (!label) return;
+    const [x, anchor, text, hidden] = end.label;
+    label.setAttribute('x', x);
+    label.setAttribute('text-anchor', anchor);
+    label.textContent = text;
+    if (hidden) label.setAttribute('visibility', hidden);
+  };
+  place(from);
+  const run = () => {
+    replaySeen.add(slot);
+    const start = performance.now();
+    const step = (time) => {
+      if (!svg.isConnected) return;
+      const t = Math.min(1, (time - start) / REPLAY_MS);
+      place(from + (to - from) * (0.5 - Math.cos(Math.PI * t) / 2));
+      if (t < 1) requestAnimationFrame(step);
+      else finish();
+    };
+    requestAnimationFrame(step);
+  };
+  if (typeof IntersectionObserver !== 'function') return run();
+  replayWatch = new IntersectionObserver((entries) => {
+    if (!entries.some((entry) => entry.isIntersecting)) return;
+    replayWatch.disconnect();
+    run();
+  }, { threshold: 0.6 });
+  replayWatch.observe(svg);
+}
+
 function atlasHtml() {
   if (ctx.mapFailed) return `<p class="el-geo-gap">${T('The map could not load. Every seat remains in the other charts and the table.', '地图未能加载。全部选区仍在其他图表和表格中。')}</p>`;
   if (!ctx.map) return `<p class="el-note">${T('Loading the map…', '正在加载地图…')}</p>`;
@@ -387,9 +498,9 @@ function cardHtml(row) {
     }).join('')}</div><p class="el-v2-tcp-names">${row.tcp.map((item) => `<span>${esc(item.name)}</span>`).join('')}</p>`
     : '';
   const primary = primaryBars(row);
-  // A status bar under the name; an RSI AI projection fills it with the projected party's colour.
-  const fill = row.projected ? colourOf(row.party) : null;
-  const statusBar = `<p class="el-status-bar${fill ? ' is-projected' : ''}"${fill ? ` style="--el-cell-fill:${fill};--el-cell-ink:${readableInk(fill)}"` : ''}>${row.projected
+  // A status bar under the name, filled with the leading (or projected) party's colour and carrying its logo.
+  const fill = row.projected || leads(row) ? colourOf(row.party) : null;
+  const statusBar = `<p class="el-status-bar${fill ? ' is-projected' : ''}"${fill ? ` style="--el-cell-fill:${fill};--el-cell-ink:${readableInk(fill)}"` : ''}>${fill ? renderPartyBadge(ctx.event.family, row.party, 'sm') : ''}${row.projected
     ? `Projected by RSI AI · ${esc(row.projected.name)}`
     : leads(row) ? `${row.status === 'called' || row.status === 'final' ? T('Declared', '已宣布') : T('Ahead', '领先')} · ${partyName(row.party)}` : T('No lead yet', '尚无领先')}</p>`;
   return `<h2>${esc(L(row.name))}</h2>${statusBar}<p class="el-v2-card-sub">${sub}</p>${tcp}${primary}${ctx.facts(row.seatId)}`;
@@ -407,12 +518,9 @@ function replayHtml() {
   const shownAt = Date.parse(ctx.snapshot.publishedAt);
   const index = found >= 0 ? found : entries.reduce((at, entry, i) => (Date.parse(entry.publishedAt) <= shownAt ? i : at), 0);
   const time = timelineMoment(Date.parse(entries[index].publishedAt), ctx.lang);
-  const gapNote = timelineGaps(entries).length
-    ? T('Blank intervals have no snapshots. Grey shows places with no current lead.', '空白时段没有快照。灰色表示当时没有领先方。') : '';
   return `<section class="el-panel el-v2-replay" aria-label="${T('Replay the count', '回放开票')}">
-    ${cap(ctx.byRegion ? T('Region leaders through the count', '开票过程中各大区的第一优先票领先方') : T('Seats ahead through the count', '开票过程中的领先席位'), T(`${entries.length} snapshots · Melbourne time · drag to look back`, `${entries.length} 个快照 · 墨尔本时间 · 拖动回看`))}
+    ${cap(ctx.byRegion ? T('Region leaders through the count', '开票过程中各大区的第一优先票领先方') : T('Seats ahead through the count', '开票过程中的领先席位'), T(`${entries.length} snapshots · Melbourne time · click to look back`, `${entries.length} 个快照 · 墨尔本时间 · 点图回看`))}
     ${timelineSvg(ctx.timeline, { parties: ctx.parties, lang: ctx.lang, majority: ctx.byRegion ? null : ctx.office.majority, total: ctx.rows.length, index, width: widths.replay })}
-    ${gapNote ? `<p class="el-note el-v2-gap-note">${gapNote}</p>` : ''}
     <div class="el-v2-play">
       <input type="range" class="el-v2-range" min="0" max="${entries.length - 1}" value="${index}" aria-label="${T('Snapshot', '快照')}" aria-valuetext="${time}">
       <output>${time}</output>
@@ -466,7 +574,7 @@ function regionHtml(geography) {
       <section class="el-panel el-v2-votes">
         ${cap(T('First-preference vote', '首选票得票率'), T('○ 2022  ● 2026 counted · change in points', '○ 2022  ● 2026 已计 · 变化（百分点）'))}
         ${slot('dumb')}
-        <details class="el-v2-table"><summary>${T('View as table', '以表格查看')}</summary>${slot('primary')}</details>
+        ${slot('primary')}
       </section>
     </div>
     ${slot('shades', 'div', ' class="el-v2-shades"')}
@@ -504,7 +612,7 @@ export function renderVisual(next) {
       <section class="el-panel el-v2-votes">
         ${cap(T('First-preference vote', '首选票得票率'), T('○ 2022  ● 2026 counted · change in points', '○ 2022  ● 2026 已计 · 变化（百分点）'))}
         ${slot('dumb')}
-        <details class="el-v2-table"><summary>${T('View as table', '以表格查看')}</summary>${slot('primary')}</details>
+        ${slot('primary')}
       </section>
     </div>
     <section class="el-panel el-v2-arrows-row">
@@ -594,12 +702,15 @@ function paint(host, names = null, animateSeats = false) {
     if (names && !names.includes(name)) continue;
     if (name === 'chips') paintChips(element, animateSeats);
     else if (name === 'arrows') paintSeatMap(element);
+    else if (name === 'dumb') paintDumbbell(element);
+    else if (name === 'replay') paintReplay(element);
     else element.innerHTML = SLOTS[name]();
   }
   const replay = measured(host, 'replay');
   if (replay && (!names || names.includes('replay'))) observer?.observe(replay);
   applyDim(host);
   paintLink(host);
+  refreshTip();
   if (intro?.host === host) {
     // Any redraw (a new count, a resize) draws the latest count: remember it again; the next frame paints over it.
     intro.finals = recordFinals(host, names, intro.finals);
@@ -815,6 +926,67 @@ function announce(mark) {
   }, ANNOUNCE_MS);
 }
 
+/* ---------- The seat tip ----------
+   With a mouse, the equal-size map, the scatter and the seat strip name the seat under the pointer in a small card
+   beside it (name, the leader's two-candidate share, the 2022 holder and its first-preference change). A click pins
+   the card where it is and offers a way to the full seat card. Touch keeps the page's own seat card. */
+const TIP_SLOTS = '[data-v2-slot="equal"], [data-v2-slot="scatter"], [data-v2-slot="strip"]';
+let tip = null; // { element, seat, pinned }
+
+function tipHtml(row, pinned) {
+  const share = row.tcp?.find((item) => item.party === row.party)?.pct ?? (leads(row) ? row.primary[row.party] : null);
+  const fill = leads(row) ? colourOf(row.party) : NEUTRAL;
+  const status = row.projected ? `Projected by RSI AI · ${partyName(row.party)}`
+    : leads(row) ? `${row.status === 'called' || row.status === 'final' ? T('Declared', '已宣布') : T('Ahead', '领先')} · ${partyName(row.party)}` : T('No lead yet', '尚无领先');
+  const winner = row.prior.winner;
+  const before = winner ? row.prior.primary[winner] : null;
+  const after = winner ? row.primary[winner] : null;
+  const change = before == null || after == null ? '' : ` · ${T(`${partyName(winner)} first preferences`, `${partyName(winner)}首选票`)} ${signed(after - before)}`;
+  return `<b class="el-v2-tip-name">${esc(L(row.name))}</b>`
+    + `<span class="el-v2-tip-lead"><em style="color:${fill}">${share == null ? '—' : `${share.toFixed(1)}%`}</em><span>${esc(status)}</span></span>`
+    + `<span class="el-v2-tip-sub">2022 ${winner ? partyName(winner) : '—'} → ${leads(row) ? partyName(row.party) : T('No lead', '未领先')}${change}</span>`
+    + (pinned ? `<button type="button" class="el-v2-tip-go" data-tip-go>${T('Full seat card ↑', '完整选区卡 ↑')}</button>` : '');
+}
+
+function placeTip(x, y) {
+  const { element } = tip;
+  const { width, height } = element.getBoundingClientRect();
+  const left = x + 16 + width > window.innerWidth - 8 ? x - 16 - width : x + 16;
+  const top = Math.min(Math.max(8, y - height / 2), window.innerHeight - height - 8);
+  element.style.translate = `${Math.round(left)}px ${Math.round(top)}px`;
+}
+
+function showTip(host, seat, x, y, pinned = false) {
+  const row = rowFor(seat);
+  if (!row) return hideTip();
+  if (!tip?.element.isConnected) {
+    const element = document.createElement('div');
+    element.className = 'el-v2-tip';
+    host.append(element);
+    tip = { element };
+  }
+  Object.assign(tip, { seat, pinned });
+  tip.element.classList.toggle('is-pinned', pinned);
+  tip.element.innerHTML = tipHtml(row, pinned);
+  tip.element.hidden = false;
+  placeTip(x, y);
+}
+
+function hideTip() {
+  if (!tip) return;
+  tip.element.hidden = true;
+  tip.seat = null;
+  tip.pinned = false;
+}
+
+// A redraw (a new count) refreshes the pinned card's numbers where it stands.
+function refreshTip() {
+  if (!tip?.pinned || tip.element.hidden) return;
+  const row = rowFor(tip.seat);
+  if (row) tip.element.innerHTML = tipHtml(row, true);
+  else hideTip();
+}
+
 export function bindVisual(host, { onSelect, onShade, onReplay, selected: current = () => null }) {
   selected = current;
   pick = onSelect;
@@ -830,10 +1002,17 @@ export function bindVisual(host, { onSelect, onShade, onReplay, selected: curren
     pointerover: (event) => {
       const mark = markOf(event.target);
       if (mark) show(mark.dataset.seat);
+      if (mark && event.pointerType === 'mouse' && !tip?.pinned && mark.closest(TIP_SLOTS)) showTip(host, mark.dataset.seat, event.clientX, event.clientY);
+    },
+    pointermove: (event) => {
+      if (tip && !tip.pinned && !tip.element.hidden && event.pointerType === 'mouse') placeTip(event.clientX, event.clientY);
     },
     pointerout: (event) => {
       const mark = markOf(event.target);
-      if (mark && markOf(event.relatedTarget)?.dataset.seat !== mark.dataset.seat) show(null);
+      if (mark && markOf(event.relatedTarget)?.dataset.seat !== mark.dataset.seat) {
+        show(null);
+        if (!tip?.pinned) hideTip();
+      }
     },
     focusin: (event) => {
       const mark = markOf(event.target);
@@ -845,12 +1024,27 @@ export function bindVisual(host, { onSelect, onShade, onReplay, selected: curren
       if (markOf(event.target) && !markOf(event.relatedTarget)) show(null);
     },
     click: (event) => {
+      const moment = event.target.closest?.('[data-replay-at]');
+      if (moment) {
+        onReplay(Number(moment.dataset.replayAt));
+        return;
+      }
+      if (event.target.closest?.('[data-tip-go]')) {
+        // The seat's details: the drawer where the layout shows it, or else the seat card.
+        const target = [document.getElementById('el-drawer'), document.getElementById('el-v2-card')].find((element) => element?.getClientRects().length);
+        target?.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'center' });
+        hideTip();
+        return;
+      }
       const mark = markOf(event.target);
       if (mark) {
         event.stopPropagation();
+        // A mouse click on the lower charts pins the seat tip; the page's own selection follows as before.
+        if (event.pointerType === 'mouse' && mark.closest(TIP_SLOTS)) showTip(host, mark.dataset.seat, event.clientX, event.clientY, true);
         onSelect(mark.dataset.seat, mark);
         return;
       }
+      if (tip?.pinned && !event.target.closest?.('.el-v2-tip')) hideTip();
       const shade = event.target.closest?.('[data-shade]');
       if (shade && shade.getAttribute('aria-pressed') !== 'true') onShade(shade.dataset.shade);
     },
@@ -879,6 +1073,10 @@ export function bindVisual(host, { onSelect, onShade, onReplay, selected: curren
     },
   };
   for (const [type, handler] of Object.entries(handlers)) host.addEventListener(type, handler);
+  // The tip stands beside the pointer, so it goes when the page scrolls under it, or on Escape.
+  const dropTip = (event) => { if (event.type !== 'keydown' || event.key === 'Escape') hideTip(); };
+  window.addEventListener('scroll', dropTip, { passive: true });
+  window.addEventListener('keydown', dropTip);
   // Any touch, click or key ends the fill-in at once and shows the latest count.
   for (const type of ['pointerdown', 'keydown']) host.addEventListener(type, endIntro, true);
   const arrows = host.querySelector('[data-v2-slot="arrows"]');
@@ -888,6 +1086,10 @@ export function bindVisual(host, { onSelect, onShade, onReplay, selected: curren
   maybeIntro(host);
   return () => {
     dropSeatMap();
+    window.removeEventListener('scroll', dropTip);
+    window.removeEventListener('keydown', dropTip);
+    tip?.element.remove();
+    tip = null;
     for (const type of ['pointerdown', 'keydown']) host.removeEventListener(type, endIntro, true);
     stopIntro();
     clearTimeout(announceTimer);

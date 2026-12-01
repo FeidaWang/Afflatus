@@ -4,6 +4,13 @@
 const svg = (w, h, body) => `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${body}</svg>`;
 const chip = (c, label, dashed) => `<span class="chip"><i style="${dashed ? `border:1.5px dashed ${c}` : `background:${c}`}"></i>${label}</span>`;
 const esc = (v) => String(v ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+// The rendered width of a label in the plot's 11 px label font, so the longest region name is never clipped.
+let pen = null;
+const textWidth = (text, el) => {
+  pen ??= document.createElement('canvas').getContext('2d');
+  pen.font = `11px ${getComputedStyle(el).getPropertyValue('--sans')}`;
+  return pen.measureText(text).width;
+};
 // Before its column has risen, a seat that changed hands still counts for nobody in 2026.
 const now2026 = (s, landed) => !s.changed || landed.has(s.id);
 
@@ -51,7 +58,7 @@ export function makeCharts({ S, T, pn, pc, areaName, parties }) {
       const gainers = ids.filter((id) => id !== 'labor' && labor.some((s) => s.party === id));
       const order = [...gainers, 'labor'];
       card.querySelector('.lg').innerHTML = gainers.map((p) => chip(pc(p), pn(p))).join('') + chip(pc('labor'), T('Labor held', '工党守住'), true);
-      const W = plot.clientWidth, LBL = 86, R = 22, RH = 17, GAP = 6, TOP = 4, B = 20, max = Math.max(1, ...regions.map((r) => r.seats.length));
+      const W = plot.clientWidth, LBL = 12 + Math.ceil(Math.max(0, ...regions.map((r) => textWidth(areaName(r.a), plot)))), R = 22, RH = 17, GAP = 6, TOP = 4, B = 20, max = Math.max(1, ...regions.map((r) => r.seats.length));
       const H = TOP + regions.length * (RH + GAP) + B, pw = W - LBL - R, x = (v) => LBL + (v / max) * pw;
       const ticks = [0, 5, 10, 15].filter((v) => v <= max).map((v) => `<line class="gl" x1="${x(v)}" x2="${x(v)}" y1="${TOP}" y2="${H - B}"/><text class="tk" x="${x(v)}" y="${H - 6}" text-anchor="middle">${v}</text>`).join('');
       const rows = regions.map((r, i) => {
