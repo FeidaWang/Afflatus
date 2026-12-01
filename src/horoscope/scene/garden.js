@@ -1,14 +1,16 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import layout from './layout.json';
 import pondOutline from './pond.json';
 import { inscription, makeAstrolabe } from './astrolabe.js';
 
 const ROOT = '/horoscope-scene/';
 const v = (x,y,z) => new THREE.Vector3(x,y,z);
 const track = points => new THREE.CatmullRomCurve3(points.map(p=>v(...p)));
-const eye = track([[1.4,2.7,-11.5],[.25,2.05,-7.5],[2.8,1.75,8],[.4,1.7,17.1],[-4.9,1.66,21.7],[-5.56,1.83,22.4],[-5.6,3.3,21],[-5.6,6,20]]);
-const aim = track([[0,2.5,2],[.05,2.45,3],[.4,1.6,20],[-3.5,2.1,24],[-5.6,1.95,24.38],[-5.6,1.98,24.38],[-5.6,6.1,26],[-5.6,13.4,31]]);
+const {gate, eaves, rise} = layout.shots;
+const eye = track([[1.4,2.7,-11.5],gate.eye,[2.8,1.75,8],[.4,1.7,17.1],eaves.eye,[-5.56,1.83,22.4],[-5.6,3.3,21],rise.eye]);
+const aim = track([[0,2.5,2],gate.aim,[.4,1.6,20],[-3.5,2.1,24],eaves.aim,[-5.6,1.98,24.38],[-5.6,6.1,26],rise.aim]);
 const stops = {opening:1, form:4, sky:7};
 
 // Dusk and distant mountain silhouettes surround the finite garden on every side.
@@ -64,7 +66,7 @@ function release(root) {
 export async function createGarden(host) {
   const renderer = new THREE.WebGLRenderer({antialias:true,powerPreference:'low-power'});
   const canvas = renderer.domElement;
-  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(52,1,.045,105);
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(layout.verticalFov,1,.045,105);
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   const loads = await Promise.allSettled([
     ...['garden','hall','lantern','cedar'].map(name=>loader.loadAsync(ROOT+name+'.glb')),
@@ -114,9 +116,9 @@ export async function createGarden(host) {
     scene.add(trees);
   });
   const lanterns = [];
-  for(let i=0;i<4;i++){
+  for(const anchor of layout.eavesAnchors){
     const mount = new THREE.Group(), lantern=paper.scene.clone(true);
-    mount.position.set(-6.275+i*.45,2.28,24.389); mount.add(lantern); scene.add(mount);
+    mount.position.fromArray(anchor); mount.add(lantern); scene.add(mount);
     const panels=[];
     lantern.traverse(node=>{
       if(!node.isMesh) return;
@@ -136,7 +138,7 @@ export async function createGarden(host) {
   glow.addColorStop(0,'rgba(255,219,146,.7)');glow.addColorStop(.28,'rgba(255,163,70,.32)');glow.addColorStop(1,'rgba(238,134,55,0)');
   ctx.fillStyle=glow;ctx.fillRect(0,0,64,64);
   const haloMaterial = new THREE.SpriteMaterial({map:new THREE.CanvasTexture(haloMap),depthWrite:false,blending:THREE.AdditiveBlending});
-  const trail = [[-1.8,.9],[2.4,2.8],[2.65,6.1],[4.55,9],[2.3,13.3],[2.45,16.4],[-.6,18.7],[-3.1,21.7]];
+  const trail = layout.trailPosts;
   const pathLamp = paper.scene.clone(true);
   pathLamp.traverse(node=>{
     if(!node.isMesh)return;
@@ -206,9 +208,8 @@ export async function createGarden(host) {
     const eaves = THREE.MathUtils.smoothstep(progress,2,4)*(1-THREE.MathUtils.smoothstep(progress,5,6));
     camera.translateZ(narrow*(approach*11+eaves*3.8));
     camera.aspect=w/h;
-    const side = w>650 ? .17 : 0;
-    const lift = w>650 ? .015 : .18;
-    camera.setViewOffset(w,h,-w*side,h*lift,w,h);
+    const [offsetX, offsetY] = w>650 ? layout.desktopViewOffset : [0, .18];
+    camera.setViewOffset(w,h,w*offsetX,h*offsetY,w,h);
     dome.position.copy(camera.position); dome.material.uniforms.night.value=ascent;
     scene.fog.density=.024+ascent*.025;
     if(dial){
@@ -285,7 +286,9 @@ export async function createGarden(host) {
     else if(journey)frame=requestAnimationFrame(tick);
   },opts);
   host.append(canvas);resize.observe(host);pose();canvas.classList.add('ready');
-  return {travel,finish,preview,setChart,dispose(){
+  return {travel,finish,preview,setChart,
+    ...(import.meta.env.DEV && import.meta.env.MODE === 'scene-capture' ? {drawCaptureFrame:pose} : {}),
+    dispose(){
     disposed=true;cancelAnimationFrame(frame);events.abort();resize.disconnect();canvas.remove();
     release(scene);release(paper.scene);galaxy.dispose();sun.shadow.dispose();renderer.dispose();renderer.forceContextLoss();
   }};

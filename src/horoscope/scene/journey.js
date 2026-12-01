@@ -8,6 +8,8 @@ export function mountGardenJourney(readChart) {
   form.before(home);
   let shot = 'opening', view, revision = 0, opener, reading = false;
   let model, detailsTarget = false, submitted = false;
+  const capturing = import.meta.env.DEV && import.meta.env.MODE === 'scene-capture'
+    && ['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname);
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 
   function wording() {
@@ -42,7 +44,7 @@ export function mountGardenJourney(readChart) {
   }
   function move(to) {
     if (!view) { finishShot(); return; }
-    view.travel(to, reduced.matches, motion, finishShot);
+    view.travel(to, capturing || reduced.matches, motion, finishShot);
   }
   function previewInput() {
     const date = $('bDate');
@@ -65,6 +67,27 @@ export function mountGardenJourney(readChart) {
       const instance = await createGarden(world);
       if (revision !== token || !dialog.open) { instance.dispose(); return; }
       view = instance;
+      if (capturing) {
+        window.hoshimiCapture = {
+          jump(name) {
+            if (!['gate', 'eaves', 'rise'].includes(name)) throw Error('Unknown camera');
+            form.reset();
+            $('bDate').value = '1995-01-01';
+            $('bHour').value = '11';
+            $('bLat').value = '31.23';
+            $('bLon').value = '121.47';
+            if (name === 'gate') {
+              panel('opening', false);
+              view.preview(0);
+              move('opening');
+            } else {
+              enterForm();
+              if (name === 'rise') form.requestSubmit();
+            }
+          },
+          draw: view.drawCaptureFrame,
+        };
+      }
       if (shot === 'form') previewInput();
       if (model && (shot === 'sky' || shot === 'rising')) view.setChart(model);
       if (shot === 'sky') {
@@ -87,6 +110,7 @@ export function mountGardenJourney(readChart) {
   $('gardenClose').addEventListener('click',()=>dialog.close());
   $('gardenRead').addEventListener('click',()=>{ detailsTarget = true; dialog.close(); });
   dialog.addEventListener('close',()=>{
+    if (capturing) delete window.hoshimiCapture;
     revision++; submitted = false; reading = false;
     view?.dispose(); view = undefined; model = undefined;
     home.after(form);
@@ -97,6 +121,7 @@ export function mountGardenJourney(readChart) {
     } else (opener || $('obsChartLink')).focus({preventScroll:true});
   });
   world.addEventListener('garden-render-lost',()=>{
+    if (capturing) delete window.hoshimiCapture;
     view?.dispose(); view = undefined; finishShot();
   });
   reduced.addEventListener('change',()=>{if (reduced.matches) skip();});

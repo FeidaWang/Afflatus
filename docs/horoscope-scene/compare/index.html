@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>星见寺 · 画质对照</title>
+<style>
+  :root { color-scheme: dark; background: #191a19; color: #f1eee6; font: 16px/1.5 system-ui, sans-serif; }
+  body { max-width: 180rem; margin: auto; padding: clamp(1rem, 2.5vw, 3rem); }
+  header, form { display: flex; align-items: baseline; gap: .8rem 2rem; flex-wrap: wrap; }
+  header { justify-content: space-between; }
+  h1, h2 { font-family: ui-serif, serif; font-weight: 500; }
+  h1 { margin: 0; font-size: clamp(1.6rem, 3vw, 2.8rem); }
+  h2 { margin: 2rem 0 .45rem; font-size: 1.3rem; }
+  select { font: inherit; padding: .35rem; margin-inline-start: .4rem; }
+  .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(.35rem, 1vw, 1.3rem); }
+  figure { margin: 0; }
+  figcaption { font-size: .9rem; color: #d5cec3; margin-block-end: .25rem; }
+  img { display: block; width: 100%; height: auto; }
+</style>
+<header>
+  <h1>星见寺 · 画质对照</h1>
+  <form>
+    <label>网页阶段<select id="stage"></select></label>
+    <label>参考光照<select id="lighting"><option value="on">亮灯</option><option value="off">灭灯</option></select></label>
+  </form>
+</header>
+<main></main>
+<script src="stages.js"></script>
+<script>
+  const stage = document.querySelector('#stage');
+  const lighting = document.querySelector('#lighting');
+  for (const name of window.hoshimiStages) stage.add(new Option(name, name));
+  const params = new URLSearchParams(location.hash.slice(1));
+  if (window.hoshimiStages.includes(params.get('stage'))) stage.value = params.get('stage');
+  if (params.get('lights') === 'off') lighting.value = 'off';
+
+  function figure(title, path, caption) {
+    const element = document.createElement('figure');
+    const label = document.createElement('figcaption');
+    label.textContent = caption;
+    const link = document.createElement('a');
+    link.href = path;
+    const img = new Image(1920, 1080);
+    img.src = path;
+    img.alt = title + ' · ' + caption + '，查看原图';
+    link.append(img);
+    element.append(label, link);
+    return element;
+  }
+  function render() {
+    const sections = Object.entries({gate: '鸟居入口', eaves: '檐下灯笼', rise: '升空'}).map(([name, title]) => {
+      const section = document.createElement('section');
+      const heading = document.createElement('h2');
+      heading.textContent = title;
+      const pair = document.createElement('div');
+      pair.className = 'pair';
+      pair.append(figure(title, 'M0/' + name + '-' + lighting.value + '.png',
+        'Cycles · ' + lighting.selectedOptions[0].text),
+        figure(title, stage.value + '/' + name + '-web.png', '网页 · ' + stage.value));
+      section.append(heading, pair);
+      return section;
+    });
+    document.querySelector('main').replaceChildren(...sections);
+  }
+  document.querySelector('form').addEventListener('change', () => {
+    history.replaceState(null, '', '#stage=' + stage.value + '&lights=' + lighting.value);
+    render();
+  });
+  render();
+</script>
+</html>
