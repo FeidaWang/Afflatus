@@ -1,5 +1,6 @@
 import { access, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { resolve, join } from 'node:path';
+import assert from 'node:assert/strict';
 import { parseArgs } from 'node:util';
 import { chromium } from 'playwright';
 import sharp from 'sharp';
@@ -10,7 +11,7 @@ import { findRouteByPath } from '../src/config/siteManifest.js';
 const root = resolve(import.meta.dirname, '..');
 const { values } = parseArgs({ options: {
   output: { type: 'string' },
-  stage: { type: 'string', default: 'M1' },
+  stage: { type: 'string', default: 'M2' },
   'compare-to': { type: 'string' },
   benchmark: { type: 'boolean', default: false },
   details: { type: 'boolean', default: false },
@@ -75,8 +76,12 @@ try {
   await context.route(/^https?:/, request => new URL(request.request().url()).origin === origin
     ? request.continue() : request.abort());
   const page = await context.newPage();
-  page.on('console', msg => { if (['error', 'warning'].includes(msg.type())) console.warn(msg.text()); });
-  page.on('pageerror', error => console.error(error.message));
+  const pageErrors = [];
+  page.on('console', msg => {
+    if (['error', 'warning'].includes(msg.type())) console.warn(msg.text());
+    if (msg.text().includes('Shader Error')) pageErrors.push(msg.text());
+  });
+  page.on('pageerror', error => pageErrors.push(error.message));
   await page.goto(origin + route + '?fx=scene', { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => window.hoshimiCapture && document.querySelector('.garden-world canvas.ready'),
     null, { timeout: 90000 });
@@ -90,15 +95,165 @@ try {
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     });
   }
+  if (!values.output && ['M0','M1'].includes(values.stage)) {
+    throw Error('Use the original stage commit to replace a historical capture');
+  }
+  const baking = values.stage === 'M2';
+  async function lights(weights, fixed) {
+    await page.evaluate(async ([w,f]) => {
+      window.hoshimiCapture.lights(w,f);
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    }, [weights,fixed]);
+  }
+  const screenshot = (file) => page.screenshot({
+    ...(file ? {path:join(output,file)} : {}), animations:'disabled', caret:'hide',
+  });
   const sceneStats = {};
   for (const name of Object.keys(shots)) {
     await jump(name);
+    if (baking) {
+      await lights([0,0,0,0],0);
+      await screenshot(name+'-off-web.png');
+      await lights([1,1,1,1],1);
+    }
     sceneStats[name] = await page.evaluate(() => window.hoshimiCapture.metrics());
     if (values.stage === 'M0' && !values.output && sceneStats[name].tier === 'desktop') throw Error('M0 baseline belongs to the original web assets');
     if (values.stage !== 'M0' && sceneStats[name].tier !== 'desktop') throw Error('Expected desktop assets');
     await page.screenshot({ path: join(output, name + '-web.png'), animations: 'disabled', caret: 'hide' });
     console.log('Captured', name);
     if (previous) console.log(await comparePixels(name + '-web.png'));
+  }
+  if (baking) {
+    await jump('eaves');
+    const halfFrames = [];
+    for (let i=0; i<4; i++) {
+      const weights = [0,0,0,0];
+      weights[i] = .5;
+      await lights(weights,0);
+      halfFrames.push(await screenshot());
+      weights[i] = 1;
+      await lights(weights,0);
+      await screenshot('eaves-lamp'+(i+1)+'-web.png');
+    }
+    // Fascia above the papers, boards below the sill, and a ground patch from
+    // a supplementary camera looking under the rail. Exclude all emitting bulbs.
+    const regions = {fascia:{left:825,top:345,width:800,height:66},
+      boards:{left:863,top:856,width:770,height:100}};
+    const rgb = (frame,region) => sharp(frame).extract(region).removeAlpha().raw().toBuffer();
+    async function measure(off,half,on,region) {
+      const [a,b,c] = await Promise.all([off,half,on].map(f=>rgb(f,region)));
+      let midSum=0,fullSum=0, monotonic=0, active=0,peak=0;
+      for (let i=0;i<a.length;i+=3) {
+        const luma = v => .2126*v[i]+.7152*v[i+1]+.0722*v[i+2];
+        const mid=luma(b)-luma(a), full=luma(c)-luma(a);
+        midSum+=mid; fullSum+=full; peak=Math.max(peak,full);
+        if (full>=1) {active++; if(mid>=-.5 && mid<=full+.5)monotonic++;}
+      }
+      const pixels=a.length/3;
+      return {pixels, active, meanHalf:midSum/pixels, meanFull:fullSum/pixels,peak,
+        monotonicFraction:active ? monotonic/active : null};
+    }
+    const targetRegions = {
+      gate:{moss:[1095,818,200,110],torii:[1577,550,45,82],boulders:[1104,679,36,21],stones:[1028,677,160,80]},
+      eaves:{wood:[809,564,140,100],lowerBoards:[1000,870,340,90],roof:[736,103,200,110]},
+      rise:{sky:[680,90,180,100]},
+    };
+    const targetMeans = {};
+    for (const [shot,patches] of Object.entries(targetRegions)) {
+      for (const [name,[left,top,width,height]] of Object.entries(patches)) {
+        const patch = {left,top,width,height};
+        const entry = {patch};
+        for (const state of ['on','off']) {
+          for (const [stage,file] of [['M0',join(compare,'M0',shot+'-'+state+'.png')],
+            ['M2',join(output,shot+(state==='off' ? '-off' : '')+'-web.png')]]) {
+            const v = await sharp(file).extract(patch).toColourspace('srgb').removeAlpha().raw().toBuffer();
+            let sum=0;
+            for(let i=0;i<v.length;i+=3)sum+=.2126*v[i]+.7152*v[i+1]+.0722*v[i+2];
+            entry[stage+'_'+state]=+(sum/(v.length/3)).toFixed(2);
+          }
+        }
+        targetMeans[shot+'_'+name]=entry;
+      }
+    }
+    await writeFile(join(output,'reference-luma.json'),JSON.stringify(targetMeans,null,2)+'\n');
+    const results = [];
+    for (let i=0;i<4;i++) {
+      const entry={lamp:i+1};
+      for (const [name,region] of Object.entries(regions)) {
+        entry[name]=await measure(join(output,'eaves-off-web.png'),halfFrames[i],
+          join(output,'eaves-lamp'+(i+1)+'-web.png'),region);
+      }
+      results.push(entry);
+    }
+    await page.evaluate(() => window.hoshimiCapture.ground(true));
+    await lights([0,0,0,0],0);
+    const groundOff = await screenshot();
+    const groundRegion = {left:640,top:470,width:1024,height:480};
+    for (let i=0;i<4;i++) {
+      const w=[0,0,0,0]; w[i]=.5;
+      await lights(w,0); const half=await screenshot();
+      w[i]=1; await lights(w,0); const full=await screenshot();
+      results[i].ground=await measure(groundOff,half,full,groundRegion);
+    }
+    await page.evaluate(() => window.hoshimiCapture.ground(false));
+    await lights([1,1,1,1],1);
+    for (const entry of results) for (const region of ['fascia','boards','ground']) {
+      const sample = entry[region];
+      assert(sample.meanFull > sample.meanHalf && sample.meanHalf > 0 && sample.monotonicFraction > .98,
+        'Missing monotonic surface response for lamp '+entry.lamp+' on '+region);
+    }
+    // Only baked receivers remain visible for this A/B. The monochrome sky behind
+    // them and the stationary form are identical in the two exposures.
+    await page.evaluate(() => window.hoshimiCapture.sunAudit(true,0));
+    const noSun = await sharp(await screenshot()).removeAlpha().raw().toBuffer();
+    await page.evaluate(() => window.hoshimiCapture.sunAudit(true,8));
+    const strongSun = await sharp(await screenshot()).removeAlpha().raw().toBuffer();
+    assert(noSun.equals(strongSun),'Runtime sun still affects baked receivers');
+    await page.evaluate(() => window.hoshimiCapture.sunAudit(false));
+    await writeFile(join(output,'lamp-response.json'),JSON.stringify({regions,groundRegion,results,
+      runtimeSun:{intensities:[0,8],changedPixels:0}},null,2)+'\n');
+
+    // Exercise the real birth fields. Date confirmation staggers three fades,
+    // while changing or clearing the hour must leave those three lamps alone.
+    await page.locator('#bDate').fill('');
+    const details = page.locator('#birthDetails');
+    if (!await details.evaluate(el => el.open)) await details.locator('summary').click();
+    await page.locator('#bHour').selectOption('');
+    const waitLights = values => page.waitForFunction(v =>
+      window.hoshimiCapture.metrics().lights.every((x,i)=>x===v[i]),values);
+    await waitLights([0,0,0,0]);
+    async function startTrace() {
+      await page.evaluate(() => {
+        window.lampTrace = [];
+        function sample(t) {
+          window.lampTrace.push([t,...window.hoshimiCapture.metrics().lights]);
+          if(t-window.lampTrace[0][0]<900)requestAnimationFrame(sample);
+        }
+        requestAnimationFrame(sample);
+      });
+    }
+    async function finishTrace(values) {
+      await waitLights(values);
+      await page.waitForFunction(() => window.lampTrace.length>1 &&
+        window.lampTrace.at(-1)[0]-window.lampTrace[0][0]>=900);
+      return page.evaluate(() => window.lampTrace);
+    }
+    await startTrace(); await page.locator('#bDate').fill('1995-01-01');
+    const dateFrames = await finishTrace([1,1,1,0]);
+    const half = [1,2,3].map(i=>dateFrames.find(row=>row[i]>=.5)[0]);
+    assert(half[0]<half[1] && half[1]<half[2] && dateFrames.every(row=>row[4]===0));
+    await startTrace(); await page.locator('#bHour').selectOption('11');
+    const hourFrames = await finishTrace([1,1,1,1]);
+    assert(hourFrames.every(row=>row.slice(1,4).every(x=>x===1)));
+    assert(hourFrames.some(row=>row[4]>0 && row[4]<1));
+    await page.locator('#bHour').selectOption('');
+    await waitLights([1,1,1,0]);
+    await writeFile(join(output,'birth-input.json'),JSON.stringify({
+      validDateUnknownHour:[1,1,1,0],knownHour:[1,1,1,1],clearedHour:[1,1,1,0],
+      dateHalfBrightnessDelayMs:half.map(v=>Math.round(v-half[0])),
+      hourIntermediateFrames:hourFrames.filter(row=>row[4]>0 && row[4]<1).length,
+    },null,2)+'\n');
+    await details.locator('summary').click();
   }
   if (!values.output) {
     for (const name of Object.keys(shots)) {
@@ -150,6 +305,7 @@ try {
     });
     for (const name of Object.keys(shots)) {
       await jump(name);
+      if (baking) await lights([1,1,1,1],1);
       stats.shots[name] = await page.evaluate(async () => {
         const times = [];
         for (let i = 0; i <= 150; i++) {
@@ -165,6 +321,7 @@ try {
     console.log(stats);
     await writeFile(join(output, 'frame-times.json'), JSON.stringify(stats, null, 2) + '\n');
   }
+  assert.deepEqual(pageErrors,[]);
 } finally {
   await browser?.close();
   await server.close();

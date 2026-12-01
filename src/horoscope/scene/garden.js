@@ -76,10 +76,13 @@ export async function createGarden(host) {
   const renderer = new THREE.WebGLRenderer({antialias:true,powerPreference:'low-power'});
   const canvas = renderer.domElement;
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(layout.verticalFov,1,.045,105);
+  let lighting;
   async function loadModels(desktop) {
     const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-    const textures = desktop ? (await import('./desktopTextures.js')).createTextureLoader(renderer) : null;
-    if (textures) loader.setKTX2Loader(textures);
+    const decoders = desktop ? await import('./desktopTextures.js') : null;
+    const textures = decoders?.createTextureLoader(renderer);
+    const geometry = decoders?.createGeometryLoader();
+    if (desktop) loader.setKTX2Loader(textures).setDRACOLoader(geometry);
     try {
       const suffix = desktop ? '_desktop.glb' : '.glb';
       const result = await Promise.allSettled(['garden','hall','lantern','cedar']
@@ -89,9 +92,20 @@ export async function createGarden(host) {
         for (const item of result) if (item.status === 'fulfilled') release(item.value.scene);
         throw failure.reason;
       }
-      return result.map(item => item.value);
+      const models = result.map(item => item.value);
+      if (desktop) {
+        try {
+          const { loadDesktopLighting } = await import('./desktopLighting.js');
+          lighting = await loadDesktopLighting(textures, ROOT + 'lightmaps/', models);
+        } catch (error) {
+          models.forEach(model => release(model.scene));
+          throw error;
+        }
+      }
+      return models;
     } finally {
       textures?.dispose();
+      geometry?.dispose();
     }
   }
 
@@ -108,6 +122,7 @@ export async function createGarden(host) {
     models ??= await loadModels(false);
     galaxy = await new THREE.TextureLoader().loadAsync(ROOT+'milky-way.webp');
   } catch (error) {
+    lighting?.dispose();
     models?.forEach(model => release(model.scene));
     renderer.dispose(); renderer.forceContextLoss();
     throw error;
@@ -130,6 +145,10 @@ export async function createGarden(host) {
   renderer.toneMapping=THREE.ACESFilmicToneMapping; renderer.toneMappingExposure=1.24;
   const fill = new THREE.HemisphereLight(0xbfcce8,0x6e6758,1.38);
   const sun = new THREE.DirectionalLight(0xffca92,1.85); sun.position.set(12,16,3);
+  if (desktop) {
+    fill.color.set(0xb2c9ec); fill.groundColor.set(0x687478); fill.intensity = 1.13;
+    sun.color.set(0xd3dff2); sun.intensity = .63;
+  }
   scene.add(fill,sun);
   renderer.shadowMap.enabled=true;
   renderer.shadowMap.autoUpdate=false; renderer.shadowMap.needsUpdate=true;
@@ -179,44 +198,60 @@ export async function createGarden(host) {
       if(!node.isMesh) return;
       if(node.material.name.includes('glyph')){node.visible=false;return;}
       if(node.material.name.includes('paper')){
-        node.material=node.material.clone(); node.material.emissive.set(0xffa447); panels.push(node.material);
+        node.material=node.material.clone(); node.material.emissive.set(0xffa447);
+        if (desktop) {
+          node.material.emissiveMap = node.material.map;
+          node.material.emissive.setRGB(1,.57,.30);
+          node.material.color.multiplyScalar(.45);
+        }
+        panels.push(node.material);
       }
     });
-    lanterns.push({mount,panels});
+    // The bake already includes these wicks on static receivers. The finite
+    // point lights illuminate the AO-only rail, brackets and paper nearby.
+    const wick = desktop ? new THREE.PointLight(0xffb376, 0, 1.65) : null;
+    if (wick) { wick.position.y=-.29; mount.add(wick); }
+    lanterns.push({mount,panels,wick});
   }
   // Wayfinding lights use the same washi lantern as the four pillar lamps.
-  const postMaterial = new THREE.MeshStandardMaterial({color:0x44332d});
-  const postGeometry = new THREE.CylinderGeometry(.034,.045,1.35,8);
-  const armGeometry = new THREE.BoxGeometry(.40,.055,.055);
+  const postMaterial = !desktop && new THREE.MeshStandardMaterial({color:0x44332d});
+  const postGeometry = !desktop && new THREE.CylinderGeometry(.034,.045,1.35,8);
+  const armGeometry = !desktop && new THREE.BoxGeometry(.40,.055,.055);
   const haloMap = document.createElement('canvas'); haloMap.width=haloMap.height=64;
   const ctx=haloMap.getContext('2d'), glow=ctx.createRadialGradient(32,32,1,32,32,32);
   glow.addColorStop(0,'rgba(255,219,146,.7)');glow.addColorStop(.28,'rgba(255,163,70,.32)');glow.addColorStop(1,'rgba(238,134,55,0)');
   ctx.fillStyle=glow;ctx.fillRect(0,0,64,64);
   const haloMaterial = new THREE.SpriteMaterial({map:new THREE.CanvasTexture(haloMap),depthWrite:false,blending:THREE.AdditiveBlending});
   const trail = layout.trailPosts;
+  const pathPanels = [];
   const pathLamp = paper.scene.clone(true);
   pathLamp.traverse(node=>{
     if(!node.isMesh)return;
     if(node.material.name.includes('glyph'))node.visible=false;
     if(node.material.name.includes('paper')){
-      node.material=node.material.clone();node.material.emissive.set(0xffb260);node.material.emissiveIntensity=1.65;
+      node.material=node.material.clone();node.material.emissive.set(0xffb260);node.material.emissiveIntensity=1.65;pathPanels.push(node.material);
     }
   });
   for(const [x,z] of trail){
-    const post=new THREE.Mesh(postGeometry,postMaterial), arm=new THREE.Mesh(armGeometry,postMaterial), lamp=pathLamp.clone(true);
-    post.position.set(x,.64,z);arm.position.set(x+.14,1.3,z);lamp.position.set(x+.30,1.29,z);
+    const lamp=pathLamp.clone(true);
+    if (!desktop) {
+      const post=new THREE.Mesh(postGeometry,postMaterial), arm=new THREE.Mesh(armGeometry,postMaterial);
+      post.position.set(x,.64,z);arm.position.set(x+.14,1.3,z);
+      scene.add(post,arm);
+    }
+    lamp.position.set(x+.30,1.29,z);
     const halo=new THREE.Sprite(haloMaterial);halo.position.copy(lamp.position);halo.position.y-=.29;halo.scale.setScalar(1.1);
-    scene.add(post,arm,lamp,halo);
+    scene.add(lamp,halo);
   }
-  const bracketGeometry = new THREE.BoxGeometry(.042,.09,.80);
-  for (const x of [-6.29,-4.91]){
-    const bracket = new THREE.Mesh(bracketGeometry,postMaterial);
-    bracket.position.set(x,2.29,24.76);scene.add(bracket);
-  }
-  const rail = new THREE.Mesh(new THREE.CylinderGeometry(.027,.027,1.95,12),new THREE.MeshStandardMaterial({color:0x6a4a37}));
-  rail.rotation.z=Math.PI/2;rail.position.set(-5.6,2.29,24.389);scene.add(rail);
-  const lampLight=new THREE.PointLight(0xffb566,4,4);lampLight.position.set(-5.6,1.95,23.96);scene.add(lampLight);
   if (!desktop) {
+    const bracketGeometry = new THREE.BoxGeometry(.042,.09,.80);
+    for (const x of [-6.29,-4.91]){
+      const bracket = new THREE.Mesh(bracketGeometry,postMaterial);
+      bracket.position.set(x,2.29,24.76);scene.add(bracket);
+    }
+    const rail = new THREE.Mesh(new THREE.CylinderGeometry(.027,.027,1.95,12),new THREE.MeshStandardMaterial({color:0x6a4a37}));
+    rail.rotation.z=Math.PI/2;rail.position.set(-5.6,2.29,24.389);scene.add(rail);
+    const lampLight=new THREE.PointLight(0xffb566,4,4);lampLight.position.set(-5.6,1.95,23.96);scene.add(lampLight);
     let moss, stone;
     grounds.scene.traverse(node=>{
       if(node.material?.name==='hd_01_ground_blended_autumn') moss=node.material.map;
@@ -252,6 +287,30 @@ export async function createGarden(host) {
   water.rotation.x=-Math.PI/2;water.position.y=-.079;water.receiveShadow=true;scene.add(water);
 
   let dial, inscriptions=[], progress=0, target=0, previewLights=0, journey, frame=0, disposed=false;
+  const fades = lanterns.map(() => ({from:0, to:0, start:0}));
+  const weights = [0,0,0,0];
+  let lampFrame = 0, groundProbe = false;
+  const windows = new Set();
+  if (lighting) scene.traverse(node => {
+    if (!node.isMesh) return;
+    const material = node.material;
+    lighting.apply(material, node.geometry);
+    if (material.name.startsWith('M1_window')) windows.add(material);
+  });
+  function applyWeights() {
+    lighting.lamps.value.fromArray(weights);
+    lanterns.forEach(({panels,wick}, i) => {
+      wick.intensity = weights[i]*.82;
+      for (const m of panels) m.emissiveIntensity = weights[i]*2.35;
+    });
+  }
+  function setFixed(value) {
+    lighting.fixed.value = value;
+    haloMaterial.opacity = value;
+    pathPanels.forEach(m => { m.emissiveIntensity = value*1.65; });
+    windows.forEach(m => { m.emissiveIntensity = value*6.7; });
+  }
+  if (lighting) setFixed(1);
   let activeMotion, onArrival, drag, yaw=0, pitch=0;
   const pose = () => {
     const w=host.clientWidth,h=host.clientHeight;
@@ -264,6 +323,10 @@ export async function createGarden(host) {
     const approach = 1-THREE.MathUtils.smoothstep(progress,1,2);
     const eaves = THREE.MathUtils.smoothstep(progress,2,4)*(1-THREE.MathUtils.smoothstep(progress,5,6));
     camera.translateZ(narrow*(approach*11+eaves*3.8));
+    if (groundProbe) {
+      camera.position.set(-5.6,1.55,23.0);
+      camera.lookAt(-5.6,0,24.1);
+    }
     camera.aspect=w/h;
     const [offsetX, offsetY] = w>650 ? layout.desktopViewOffset : [0, .18];
     camera.setViewOffset(w,h,w*offsetX,h*offsetY,w,h);
@@ -276,9 +339,10 @@ export async function createGarden(host) {
     }
     for(const [i,{panels}] of lanterns.entries()){
       const lit = inscriptions[i] ? THREE.MathUtils.smoothstep(progress,4+i*.1,4.5+i*.1) : 0;
-      for(const m of panels)m.emissiveIntensity=.03+lit*1.7+(i<previewLights ? .48 : 0);
+      if (!desktop) for(const m of panels)m.emissiveIntensity=.03+lit*1.7+(i<previewLights ? .48 : 0);
       if(inscriptions[i]) inscriptions[i].visible=lit>.15;
     }
+    if (lighting) applyWeights();
     renderer.render(scene,camera);
   };
   function finish(){
@@ -305,10 +369,34 @@ export async function createGarden(host) {
     if(instant || Math.abs(progress-target)<.01){finish();return;}
     moving(true); frame=requestAnimationFrame(tick);
   }
-  function preview(count){previewLights=count;pose();}
+  function fadeAt(now) {
+    lampFrame = 0;
+    let pending = false;
+    fades.forEach(({from,to,start},i) => {
+      const t = THREE.MathUtils.smoothstep(now,start,start+360);
+      weights[i] = THREE.MathUtils.lerp(from,to,t);
+      pending ||= weights[i] !== to;
+    });
+    pose();
+    if (pending && !disposed) lampFrame = requestAnimationFrame(fadeAt);
+  }
+  function preview(pillars) {
+    previewLights = pillars.filter(Boolean).length;
+    if (!lighting) { pose(); return; }
+    const now = performance.now();
+    let delay = 0;
+    pillars.forEach((lit,i) => {
+      const to = Number(lit);
+      if (fades[i].to === to) return;
+      fades[i] = {from:weights[i], to, start:now+delay};
+      delay += 85;
+    });
+    if (!lampFrame) fadeAt(now);
+  }
   function setChart(model){
     if(dial){scene.remove(dial);release(dial);}
     inscriptions.forEach(text=>{text.removeFromParent();release(text);});
+    if (lighting) preview(lanterns.map((_,i) => i < model.pillars.length));
     inscriptions=model.pillars.map(({name},i)=>{
       const ink=new THREE.Mesh(new THREE.PlaneGeometry(.16,.16),new THREE.MeshBasicMaterial({map:inscription(name,'#352a25',67),transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1}));
       ink.rotation.y=Math.PI;ink.position.set(0,-.285,-.125);lanterns[i].mount.add(ink);return ink;
@@ -344,17 +432,43 @@ export async function createGarden(host) {
   },opts);
   host.append(canvas);resize.observe(host);pose();canvas.classList.add('ready');
   return {travel,finish,preview,setChart,
-    ...(import.meta.env.DEV && import.meta.env.MODE === 'scene-capture' ? {drawCaptureFrame:pose, captureMetrics() {
-      let sceneTriangles = 0;
-      scene.traverseVisible(node => {
-        if (node.isSprite) sceneTriangles += 2;
-        else if (node.isMesh) sceneTriangles += (node.geometry.index?.count ?? node.geometry.attributes.position.count)
-          / 3 * (node.isInstancedMesh ? node.count : 1);
-      });
-      return { tier: desktop ? 'desktop' : 'phone', triangles: renderer.info.render.triangles, sceneTriangles };
-    }} : {}),
+    ...(import.meta.env.DEV && import.meta.env.MODE === 'scene-capture' ? {
+      drawCaptureFrame:pose,
+      captureGround(on){groundProbe=on;pose();},
+      captureSunAudit(on, intensity=1.85) {
+        if (!lighting) return;
+        scene.traverse(n => {
+          if (n.isSprite || (n.isMesh && n.material.userData.m2Atlas === undefined)) {
+            if (on && n.userData.captureVisibility === undefined) n.userData.captureVisibility = n.visible;
+            if (on) n.visible=false;
+            else if (n.userData.captureVisibility !== undefined) {
+              n.visible=n.userData.captureVisibility;
+              delete n.userData.captureVisibility;
+            }
+          }
+        });
+        sun.intensity=on ? intensity : .63;
+        pose();
+      },
+      captureLights(value, fixed) {
+        if (!lighting) throw Error('Desktop lighting required');
+        cancelAnimationFrame(lampFrame); lampFrame = 0;
+        value.forEach((v,i) => { weights[i]=v; fades[i]={from:v,to:v,start:0}; });
+        setFixed(fixed); pose();
+      },
+      captureMetrics() {
+        let sceneTriangles = 0;
+        scene.traverseVisible(node => {
+          if (node.isSprite) sceneTriangles += 2;
+          else if (node.isMesh) sceneTriangles += (node.geometry.index?.count ?? node.geometry.attributes.position.count)
+            / 3 * (node.isInstancedMesh ? node.count : 1);
+        });
+        return { tier: desktop ? 'desktop' : 'phone', triangles: renderer.info.render.triangles, sceneTriangles,
+          ...(lighting ? { lights:[...weights] } : {}) };
+      },
+    } : {}),
     dispose(){
-    disposed=true;cancelAnimationFrame(frame);events.abort();resize.disconnect();canvas.remove();
-    release(scene);release(paper.scene);galaxy.dispose();sun.shadow.dispose();renderer.dispose();renderer.forceContextLoss();
+    disposed=true;cancelAnimationFrame(lampFrame);cancelAnimationFrame(frame);events.abort();resize.disconnect();canvas.remove();
+    lighting?.dispose();release(scene);release(paper.scene);galaxy.dispose();sun.shadow.dispose();renderer.dispose();renderer.forceContextLoss();
   }};
 }

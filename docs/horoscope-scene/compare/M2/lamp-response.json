@@ -1,0 +1,139 @@
+{
+  "regions": {
+    "fascia": {
+      "left": 825,
+      "top": 345,
+      "width": 800,
+      "height": 66
+    },
+    "boards": {
+      "left": 863,
+      "top": 856,
+      "width": 770,
+      "height": 100
+    }
+  },
+  "groundRegion": {
+    "left": 640,
+    "top": 470,
+    "width": 1024,
+    "height": 480
+  },
+  "results": [
+    {
+      "lamp": 1,
+      "fascia": {
+        "pixels": 52800,
+        "active": 33013,
+        "meanHalf": 5.745697109848665,
+        "meanFull": 9.690082352273208,
+        "peak": 217.49919999999997,
+        "monotonicFraction": 1
+      },
+      "boards": {
+        "pixels": 77000,
+        "active": 9243,
+        "meanHalf": 0.17126313246760147,
+        "meanFull": 0.35870202597402295,
+        "peak": 9.905400000000002,
+        "monotonicFraction": 1
+      },
+      "ground": {
+        "pixels": 491520,
+        "active": 289293,
+        "meanHalf": 0.8083989803099528,
+        "meanFull": 1.601078299959609,
+        "peak": 15.688799999999986,
+        "monotonicFraction": 1
+      }
+    },
+    {
+      "lamp": 2,
+      "fascia": {
+        "pixels": 52800,
+        "active": 39416,
+        "meanHalf": 6.9514299962123,
+        "meanFull": 11.681848166666805,
+        "peak": 217.49919999999997,
+        "monotonicFraction": 1
+      },
+      "boards": {
+        "pixels": 77000,
+        "active": 9406,
+        "meanHalf": 0.17201304415590943,
+        "meanFull": 0.3657307948052202,
+        "peak": 10.543199999999999,
+        "monotonicFraction": 1
+      },
+      "ground": {
+        "pixels": 491520,
+        "active": 336771,
+        "meanHalf": 1.1258202384428764,
+        "meanFull": 2.2219934102289236,
+        "peak": 18.9696,
+        "monotonicFraction": 1
+      }
+    },
+    {
+      "lamp": 3,
+      "fascia": {
+        "pixels": 52800,
+        "active": 38531,
+        "meanHalf": 7.368253318181657,
+        "meanFull": 12.272902071969337,
+        "peak": 217.57139999999998,
+        "monotonicFraction": 1
+      },
+      "boards": {
+        "pixels": 77000,
+        "active": 8466,
+        "meanHalf": 0.16185469090915539,
+        "meanFull": 0.344982657142857,
+        "peak": 9.118000000000002,
+        "monotonicFraction": 1
+      },
+      "ground": {
+        "pixels": 491520,
+        "active": 345265,
+        "meanHalf": 1.2061717248475188,
+        "meanFull": 2.377987562648374,
+        "peak": 19.32260000000001,
+        "monotonicFraction": 1
+      }
+    },
+    {
+      "lamp": 4,
+      "fascia": {
+        "pixels": 52800,
+        "active": 34093,
+        "meanHalf": 6.831083034090954,
+        "meanFull": 10.999119462120094,
+        "peak": 213.6436,
+        "monotonicFraction": 1
+      },
+      "boards": {
+        "pixels": 77000,
+        "active": 11070,
+        "meanHalf": 0.19139714805204866,
+        "meanFull": 0.3766585948051983,
+        "peak": 20.3082,
+        "monotonicFraction": 1
+      },
+      "ground": {
+        "pixels": 491520,
+        "active": 312720,
+        "meanHalf": 1.057862485761945,
+        "meanFull": 2.0858139396083764,
+        "peak": 21.612599999999986,
+        "monotonicFraction": 1
+      }
+    }
+  ],
+  "runtimeSun": {
+    "intensities": [
+      0,
+      8
+    ],
+    "changedPixels": 0
+  }
+}

@@ -43,7 +43,10 @@ import {
 import { validateShipManifest } from '../src/lib/validateShipManifest.js';
 import { validateGlobeData } from '../src/showcase/validateGlobeData.js';
 
+import { validateLightingRecipe } from '../src/horoscope/scene/lightingRecipe.js';
+
 const CHECKS = [
+  { path: 'public/horoscope-scene/lightmaps/lighting.json', validate: validateLightingRecipe },
   { path: 'public/data/sectors-observatory/2026-10-06.json', validate: validateObservatory },
   { path: 'public/data/sectors-observatory/2026-10-07.json', validate: validateObservatory },
   { path: 'public/data/sectors-observatory/2026-10-09.json', validate: validateObservatory },

@@ -13,6 +13,7 @@
   h2 { margin: 2rem 0 .45rem; font-size: 1.3rem; }
   select { font: inherit; padding: .35rem; margin-inline-start: .4rem; }
   .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(.35rem, 1vw, 1.3rem); }
+  .lamps { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: 1rem; }
   figure { margin: 0; }
   figcaption { font-size: .9rem; color: #d5cec3; margin-block-end: .25rem; }
   img { display: block; width: 100%; height: auto; }
@@ -21,7 +22,7 @@
   <h1>星见寺 · 画质对照</h1>
   <form>
     <label>网页阶段<select id="stage"></select></label>
-    <label>参考光照<select id="lighting"><option value="on">亮灯</option><option value="off">灭灯</option></select></label>
+    <label>灯光<select id="lighting"><option value="on">亮灯</option><option value="off">灭灯</option></select></label>
   </form>
 </header>
 <main></main>
@@ -57,10 +58,22 @@
       pair.className = 'pair';
       pair.append(figure(title, 'M0/' + name + '-' + lighting.value + '.png',
         'Cycles · ' + lighting.selectedOptions[0].text),
-        figure(title, stage.value + '/' + name + '-web.png', '网页 · ' + stage.value));
+        figure(title, stage.value + '/' + name + (stage.value === 'M2' && lighting.value === 'off' ? '-off' : '') + '-web.png',
+          '网页 · ' + stage.value + (stage.value === 'M2' ? ' · ' + lighting.selectedOptions[0].text : '')));
       section.append(heading, pair);
       return section;
     });
+    if (stage.value === 'M2') {
+      const singles = document.createElement('section');
+      const heading = document.createElement('h2');
+      heading.textContent = '檐下逐灯 · 其余灯全灭';
+      const grid = document.createElement('div');
+      grid.className = 'lamps';
+      ['年','月','日','时'].forEach((name,i) => grid.append(
+        figure('檐下灯笼','M2/eaves-lamp' + (i+1) + '-web.png',name + '柱灯')));
+      singles.append(heading,grid);
+      sections.push(singles);
+    }
     document.querySelector('main').replaceChildren(...sections);
   }
   document.querySelector('form').addEventListener('change', () => {

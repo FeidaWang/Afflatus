@@ -48,7 +48,8 @@ export function mountGardenJourney(readChart) {
   }
   function previewInput() {
     const date = $('bDate');
-    view?.preview(date.value && date.validity.valid ? ($('bHour').value ? 4 : 3) : 0);
+    const validDate = Boolean(date.value && date.validity.valid);
+    view?.preview([validDate, validDate, validDate, validDate && Boolean($('bHour').value)]);
   }
   form.addEventListener('input',()=>{if (dialog.open && shot==='form') previewInput();});
   function enterForm() { panel('form'); previewInput(); move('form'); }
@@ -78,13 +79,16 @@ export function mountGardenJourney(readChart) {
             $('bLon').value = '121.47';
             if (name === 'gate') {
               panel('opening', false);
-              view.preview(0);
+              view.preview([false,false,false,false]);
               move('opening');
             } else {
               enterForm();
               if (name === 'rise') form.requestSubmit();
             }
           },
+          lights: view.captureLights,
+          ground: view.captureGround,
+          sunAudit: view.captureSunAudit,
           draw: view.drawCaptureFrame,
           metrics: view.captureMetrics,
         };

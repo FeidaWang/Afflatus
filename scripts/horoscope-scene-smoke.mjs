@@ -1,0 +1,76 @@
+// Exercise the built, localized route in Playwright's isolated Chromium.
+import assert from 'node:assert/strict';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { chromium } from 'playwright';
+import { preview } from 'vite';
+
+const server = await preview({build:{outDir:resolve(process.argv[2] || 'dist')}, logLevel:'error',
+  preview:{host:'127.0.0.1',port:0}});
+const origin = 'http://127.0.0.1:' + server.httpServer.address().port;
+let browser;
+try {
+  browser = await chromium.launch({channel:'chromium',args:['--disable-background-networking']});
+  const names = ['garden','hall','lantern','cedar'];
+  for (const [name,width,memory,failure] of [
+    ['desktop',1440,8], ['boundary',650,8], ['phone',649,8], ['low-memory',1440,2],
+    ['failed mesh',1440,8,'/hall_desktop.glb'], ['failed lightmap',1440,8,'/0-sky.ktx2'],
+  ]) {
+    const context = await browser.newContext({viewport:{width,height:900}, reducedMotion:'reduce',
+      serviceWorkers:'block',locale:'zh-CN'});
+    await context.addInitScript(v=>Object.defineProperty(navigator,'deviceMemory',{get:()=>v}),memory);
+    const paths = new Set(), errors = [];
+    await context.route(/^https?:/,route=>{
+      const url = new URL(route.request().url());
+      if (url.origin!==origin) return route.abort();
+      paths.add(url.pathname);
+      if (failure && url.pathname.endsWith(failure)) return route.fulfill({status:503,body:'Unavailable'});
+      return route.continue();
+    });
+    const page = await context.newPage();
+    page.on('pageerror',e=>errors.push(e.message));
+    page.on('console',m=>{ if(m.text().includes('Shader Error'))errors.push(m.text()); });
+    await page.goto(origin+'/zh/horoscope.html?fx=scene',{waitUntil:'domcontentloaded'});
+    await page.locator('#starGarden[open] canvas.ready').waitFor({timeout:90_000});
+    assert.equal(await page.evaluate(()=>typeof window.hoshimiCapture),'undefined');
+    const desktop = width>=650 && memory>4;
+    for (const part of names) {
+      assert.equal(paths.has('/horoscope-scene/'+part+'_desktop.glb'),desktop,name);
+      assert.equal(paths.has('/horoscope-scene/'+part+'.glb'),!desktop || Boolean(failure),name);
+    }
+    const maps = [...paths].filter(p=>p.startsWith('/horoscope-scene/lightmaps/'));
+    if (!desktop || failure==='/hall_desktop.glb') assert.equal(maps.length,0,name);
+    else assert(maps.includes('/horoscope-scene/lightmaps/lighting.json') && maps.some(p=>p.endsWith('-eaves.ktx2')),name);
+    await page.locator('#gardenStart').click();
+    await page.locator('#bDate').fill('1995-01-01');
+    const known = name!=='low-memory';
+    if (known) {
+      await page.locator('#birthDetails summary').click();
+      await page.locator('#bHour').selectOption('11');
+    }
+    await page.locator('#birthForm [type=submit]').click();
+    const pills = page.locator('#starGarden[data-shot=sky] #gardenPillars dd');
+    await pills.first().waitFor();
+    assert.equal(await pills.count(),known ? 4 : 3,name);
+    assert.deepEqual(errors,[],name);
+    console.log(name, 'OK, lightmap requests',maps.length,'pillars',await pills.count());
+    await context.close();
+  }
+  const review = await browser.newPage();
+  await review.goto(pathToFileURL(resolve('docs/horoscope-scene/compare/index.html')).href);
+  for (const [stage,lighting] of [['M2','on'],['M2','off'],['M1','off'],['M0','on']]) {
+    await review.selectOption('#stage',stage); await review.selectOption('#lighting',lighting);
+    const paths = await review.locator('figure img').evaluateAll(async images=>{
+      await Promise.all(images.map(i=>i.decode()));
+      return images.map(i=>i.getAttribute('src'));
+    });
+    const expected = ['gate','eaves','rise'].flatMap(n=>['M0/'+n+'-'+lighting+'.png',
+      stage+'/'+n+(stage==='M2' && lighting==='off' ? '-off' : '')+'-web.png']);
+    if(stage==='M2')expected.push(...[1,2,3,4].map(i=>'M2/eaves-lamp'+i+'-web.png'));
+    assert.deepEqual(paths,expected);
+  }
+  console.log('Offline comparison, history and four lamp originals OK');
+} finally {
+  await browser?.close();
+  await new Promise(r=>server.httpServer.close(r));
+}

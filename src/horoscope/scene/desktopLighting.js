@@ -1,0 +1,76 @@
+import { FileLoader, Vector3, Vector4 } from 'three';
+
+import { lightmapChannels as channels, validateLightingRecipe } from './lightingRecipe.js';
+
+export async function loadDesktopLighting(loader, url, models) {
+  const recipe = await new FileLoader().setResponseType('json').loadAsync(url + 'lighting.json');
+  const { ok, errors } = validateLightingRecipe(recipe);
+  if (!ok) throw Error(errors.join(', '));
+  for (const model of models) model.scene.traverse(node => {
+    if (!node.isMesh) return;
+    const page = node.material.userData.m2Atlas;
+    if (page === undefined ? !node.geometry.hasAttribute('_m2ao')
+        : !node.geometry.hasAttribute('uv1') || !recipe.pages[page]) {
+      throw Error('Incomplete desktop lighting on ' + node.name);
+    }
+  });
+  const requests = recipe.pages.flatMap((_, i) => channels.map(name => loader.loadAsync(url + i + '-' + name + '.ktx2')));
+  const results = await Promise.allSettled(requests);
+  const textures = results.filter(r => r.status === 'fulfilled').map(r => r.value);
+  const dispose = () => textures.forEach(t => t.dispose());
+  const failed = results.find(r => r.status === 'rejected');
+  if (failed) { dispose(); throw failed.reason; }
+
+  const lamps = { value: new Vector4(0, 0, 0, 0) };
+  const fixed = { value: 1 };
+  const tint = { value: new Vector3().fromArray(recipe.eavesColor) };
+  function apply(material, geometry) {
+    const page = material.userData.m2Atlas;
+    if (page === undefined) {
+      if (!geometry.hasAttribute('_m2ao')) return;
+      material.customProgramCacheKey = () => 'hoshimi-vertex-ao';
+      material.onBeforeCompile = shader => {
+        shader.vertexShader = 'attribute float _m2ao; varying float gardenAO;\n' + shader.vertexShader
+          .replace('#include <begin_vertex>', '#include <begin_vertex>\n gardenAO = _m2ao;');
+        shader.fragmentShader = 'varying float gardenAO;\n' + shader.fragmentShader
+          .replace('#include <aomap_fragment>', '#include <aomap_fragment>\n reflectedLight.indirectDiffuse *= mix(0.26, 1.0, gardenAO);');
+      };
+      return;
+    }
+
+    const [skyMap, fixedMap, eavesMap] = textures.slice(page * 3, page * 3 + 3);
+    skyMap.channel = 1;
+    material.lightMap = skyMap;
+    const scale = new Vector3(...channels.map(name => recipe.pages[page][name].scale));
+    material.customProgramCacheKey = () => 'hoshimi-baked-diffuse';
+    material.onBeforeCompile = shader => {
+      Object.assign(shader.uniforms, {
+        gardenFixedMap: { value: fixedMap }, gardenEavesMap: { value: eavesMap },
+        gardenScale: { value: scale }, gardenGain: { value: recipe.gain }, gardenTint: tint,
+        gardenLamps: lamps, gardenFixed: fixed,
+        // Match the exposed rock and shaded joinery swatches to the M0 camera.
+        surfaceExposure: { value: material.name.startsWith('M1_granite~') ? 2.1 : 5.06 },
+        warmResponse: { value: /M1_(timber|roof|trim|endgrain)/.test(material.name) ? 5.4 : 1.55 },
+      });
+      shader.fragmentShader = `
+        uniform sampler2D gardenFixedMap, gardenEavesMap;
+        uniform vec3 gardenScale, gardenTint;
+        uniform vec4 gardenLamps;
+        uniform float gardenFixed, gardenGain, warmResponse, surfaceExposure;
+      ` + shader.fragmentShader
+        .replace('#include <lights_fragment_begin>', '')
+        .replace('#include <lights_fragment_maps>', '')
+        .replace('#include <lights_fragment_end>', `
+          vec3 sky = (exp2(texture2D(lightMap, vLightMapUv).rgb * gardenScale.x) - 1.0) / gardenGain;
+          vec3 fixtures = (exp2(texture2D(gardenFixedMap, vLightMapUv).rgb * gardenScale.y) - 1.0) / gardenGain;
+          vec4 eaves = (exp2(texture2D(gardenEavesMap, vLightMapUv) * gardenScale.z) - 1.0) / gardenGain;
+          // Rotate the sky's broad diffuse lobe by the tile normal around the baked mesh normal.
+          vec3 up = viewMatrix[1].xyz;
+          sky *= clamp((1.3 + 0.45 * dot(normal, up)) / (1.3 + 0.45 * dot(nonPerturbedNormal, up)), 0.7, 1.4);
+          vec3 transport = sky + warmResponse * vec3(0.95, 1.12, 1.08) * (fixtures * gardenFixed + gardenTint * dot(eaves, gardenLamps));
+          reflectedLight.indirectDiffuse = material.diffuseColor * transport * surfaceExposure;
+        `);
+    };
+  }
+  return { apply, lamps, fixed, dispose };
+}

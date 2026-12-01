@@ -1,40 +1,76 @@
+import { constants as zlib, zstdCompressSync, zstdDecompressSync } from 'node:zlib';
 import { createRequire } from 'node:module';
 import { readFile, writeFile, mkdir, rename } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 const desktop=resolve(process.argv[2]);
 const work=join(desktop,'m1-work');
+const lighting=process.argv.includes('--lightmaps');
+const geometry=lighting ? (process.env.HOSHIMI_M2_WORK || join(desktop,'m2-work')) : work;
 const require=createRequire(join(desktop,'export-tools/package.json'));
 const { NodeIO }=require('@gltf-transform/core');
 const { ALL_EXTENSIONS,KHRTextureBasisu,KHRTextureTransform }=require('@gltf-transform/extensions');
-const { weld,flatten,join:joinMeshes,dedup,prune,meshopt,instance }=require('@gltf-transform/functions');
+const { draco,weld,flatten,join:joinMeshes,dedup,prune,meshopt,instance }=require('@gltf-transform/functions');
 const { MeshoptEncoder }=require('meshoptimizer');
 await MeshoptEncoder.ready;
 const io=new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({'meshopt.encoder':MeshoptEncoder});
+if (lighting) {
+  const module=await require('draco3dgltf').createEncoderModule();
+  // glTF Transform 4.5 exposes mesh/scene bounds. Supply the fixed receiver
+  // grid through Draco's native ExpertEncoder at this one export boundary.
+  class LightmapEncoder extends module.ExpertEncoder {
+    SetAttributeQuantization(id,bits) {
+      if (bits===19) return this.SetAttributeExplicitQuantization(id,19,3,[-256,-256,-256],524287/1024);
+      return super.SetAttributeQuantization(id,bits);
+    }
+  }
+  io.registerDependencies({'draco3d.encoder': {...module,ExpertEncoder:LightmapEncoder}});
+}
+const normalImages = new Map();
+function repackNormal(name, image) {
+  if (!normalImages.has(name)) {
+    const ktx = require('ktx-parse');
+    const file = ktx.read(image);
+    if (file.supercompressionScheme !== 2) throw Error('Expected Zstandard UASTC');
+    for (const level of file.levels) {
+      const original = zstdDecompressSync(level.levelData);
+      const encoded = zstdCompressSync(original,{params:{[zlib.ZSTD_c_compressionLevel]:20}});
+      if (encoded.length < level.levelData.length) {
+        if (!zstdDecompressSync(encoded).equals(original)) throw Error('Changed normal blocks');
+        level.levelData = encoded;
+      }
+    }
+    normalImages.set(name,ktx.write(file));
+  }
+  return normalImages.get(name);
+}
 const result=[];
 const parts=['garden','hall','lantern','cedar'];
-const stage=join(work,'packed');
+const stage=join(geometry,'packed');
 await mkdir(stage,{recursive:true});
 for(const part of parts){
-  const doc=await io.read(join(work,part+'.raw.glb'));
+  const doc=await io.read(join(geometry,part+'.raw.glb'));
   const textures=new Map();
-  const untextured={window:[.67,.54,.38],iron:[.036,.03,.026],pale:[.8,.78,.66],
+  const untextured={fittings:[1,1,1],window:[.67,.54,.38],iron:[.036,.03,.026],pale:[.8,.78,.66],
     hemp:[.23,.15,.075],rim:[.046,.032,.024],thread:[.42,.05,.02]};
   const sourceMaterials=doc.getRoot().listMaterials();
   if(!sourceMaterials.length)throw Error('Missing native material assignments: '+part);
   async function texture(name){
     if(!textures.has(name)){
-      const image=await readFile(join(work,'maps',name+'.ktx2'));
+      let image=await readFile(join(work,'maps',name+'.ktx2'));
+      if(lighting && name.endsWith('-normal'))image=repackNormal(name,image);
       const t=doc.createTexture(name).setMimeType('image/ktx2').setImage(image);
       textures.set(name,t);
     }
     return textures.get(name);
   }
   for(const m of sourceMaterials){
-    const kind=m.getName().replace(/^M1_/,'');
+    const [kind,page]=m.getName().replace(/^M1_/,'').split('~');
+    if(page!==undefined)m.setExtras({m2Atlas:Number(page)});
     m.setMetallicFactor(0).setRoughnessFactor(1).setBaseColorFactor([1,1,1,1]);
     for(const ext of m.listExtensions()) m.setExtension(ext.extensionName,null);
     if(untextured[kind]){
       m.setBaseColorFactor([...untextured[kind],1]);
+      if(kind==='fittings')m.setRoughnessFactor(.52);
       if(kind==='window')m.setEmissiveFactor([.21,.13,.065]);
       continue;
     }
@@ -46,7 +82,7 @@ for(const part of parts){
     if(['maple','sakura','pine','cedar','shrub'].includes(kind)){
       m.setAlphaMode('MASK').setAlphaCutoff(.38).setDoubleSided(true);
     } else {
-      m.setExtras({heightChannel:'metallicRoughnessTexture.r'});
+      m.setExtras({...m.getExtras(),heightChannel:'metallicRoughnessTexture.r'});
     }
     for(const info of [m.getBaseColorTextureInfo(),m.getNormalTextureInfo(),m.getMetallicRoughnessTextureInfo()]){
       info.setMinFilter(9987).setMagFilter(9729);
@@ -54,7 +90,14 @@ for(const part of parts){
   }
   if(part==='cedar')doc.getRoot().getDefaultScene().setExtras({forest:JSON.parse(await readFile(join(work,'forest.json'),'utf8'))});
   // Join compatible primitives before quantizing so each pack uses a small number of draws.
-  await doc.transform(flatten(),weld(),dedup(),instance({min:2}),joinMeshes(),prune());
+  if(lighting){
+    for(const mesh of doc.getRoot().listMeshes())for(const prim of mesh.listPrimitives()){
+      // M1 rendered the autumn colour in COLOR_0. Keep it independent of the new AO.
+      prim.setAttribute('COLOR_1',null);
+      if(prim.getMaterial().getExtras().m2Atlas===undefined)prim.setAttribute('TEXCOORD_1',null);
+    }
+  }
+  await doc.transform(flatten(),weld(),dedup(),instance({min:2}),joinMeshes(),prune({keepAttributes:lighting}));
   // Fit tiled coordinates into a common 16-bit grid per material. Restore the
   // native physical tile scale in KHR_texture_transform on every sampled map.
   const transforms=doc.createExtension(KHRTextureTransform).setRequired(true);
@@ -78,7 +121,9 @@ for(const part of parts){
       info.setExtension('KHR_texture_transform',transforms.createTransform().setOffset(offset).setScale(scale));
     }
   }
-  await doc.transform(meshopt({encoder:MeshoptEncoder,level:'high',quantizeTexcoord:16,quantizePosition:14}));
+  await doc.transform(lighting
+    ? draco({encodeSpeed:0,decodeSpeed:0,quantizeTexcoord:16,quantizePosition:19,quantizeNormal:10})
+    : meshopt({encoder:MeshoptEncoder,level:'high',quantizeTexcoord:16,quantizePosition:14}));
   doc.createExtension(KHRTextureBasisu).setRequired(true);
   const bytes=await io.writeBinary(doc);
   const name=part+'_desktop.glb';
@@ -88,5 +133,5 @@ for(const part of parts){
 console.table(result);
 const total=result.reduce((sum,row)=>sum+row[1],0);
 console.log('Four GLBs:',total);
-if(total>25_000_000)throw Error('Desktop assets exceed 25 MB. Inspect staged outputs before publication.');
-for(const [name] of result)await rename(join(stage,name),join(desktop,name));
+if(!lighting && total>25_000_000)throw Error('Desktop assets exceed 25 MB. Inspect staged outputs before publication.');
+if (!lighting) for(const [name] of result)await rename(join(stage,name),join(desktop,name));

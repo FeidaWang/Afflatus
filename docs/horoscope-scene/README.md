@@ -1,6 +1,45 @@
 # 星见寺画质对照
 
-打开 [静态对照页](compare/index.html)。左栏可切换亮灯和灭灯，右栏保留真实网页的面板、渐变遮罩和星盘。点图查看原始分辨率。默认展示 M1，也可切换到 M0 网页基线。
+打开 [静态对照页](compare/index.html)。左栏可切换亮灯和灭灯，右栏保留真实网页的面板、渐变遮罩和星盘。点图查看原始分辨率。默认展示 M2。切换亮灯和灭灯会同时更新两侧原图。下方四张檐下单灯图可点开检查木构和灯纸。
+
+## M2 桌面烘焙光照
+
+鸟居、地面、寺务所、石组和围栏使用独立 UV1。以镜头路线水平五米内的三角面为近景，从最终 Draco 文件解码位置和 UV，按每个三角面最受压缩的切线方向实测。171,898 个近景三角面覆盖 1,047.41 平方米，最低 **65.00 纹素/米**，中位 86.23。十张 2048² 图集的 UV 三角形两两无面积重叠，每个岛保留五像素边距。[几何、顶点 AO 和文件哈希](compare/M2/lighting-audit.json)
+
+Cycles 使用 M0 的蓝调世界、四盏檐灯、八盏路灯与室内面光源。每页分别烘天光、固定灯组、四盏独立檐灯的漫射直接光与间接光，各 256 采样，线性半浮点 EXR 经 Open Image Denoise RT 降噪。网页以对数编码的 KTX2 存储，天空和固定灯组各保留 RGB，四盏同色檐灯各占一个独立通道。按统一暖光色还原檐灯相对完整 RGB 烘焙的累计绝对误差为 3.5%–4.2%。顶点 AO 单独存入 `_M2AO`，苔地保留原有秋色。四盏短程点光只补照附近的灯纸、横梁等小件，静态接收面直接读取烘焙值。
+
+四个桌面 GLB 为 **20,589,256 字节**，30 张光照图及清单共 **3,274,743 字节**。加海报与银河图的桌面场景合计 **23,957,886 字节**。再计正式构建中 Basis 与 Draco 的两对 JS/WASM 解码文件，共 **24,793,624 字节**。手机四个 GLB 保持 5,847,756 字节。
+
+| 机位 | 1440×900 帧间隔 P50 / P95 | 与 M0 同机位的差距 |
+| --- | ---: | --- |
+| [鸟居入口](compare/M2/gate-200.png) | 8.3 / 8.4 ms | 亮灯苔地亮度 38.30，参考 40.95。朱漆局部接近，石组仍略亮，苔毯缺少参考中的大片起伏。 |
+| [檐下灯笼](compare/M2/eaves-200.png) | 8.3 / 8.4 ms | 额板和灯纸肋纹可辨。亮灯侧墙木板 23.04，参考 22.26。窗台下方 13.50，参考 22.89。 |
+| [升空星盘](compare/M2/rise-200.png) | 8.3 / 8.5 ms | 参考保留蓝调天幕，网页显示夜空和星盘。天空取样 43.46，参考 96.71，叶缘仍有阶梯。 |
+
+亮度为同一矩形内 8 位 sRGB 的平均 Y′，量程 0–255。平台为 Apple M4 Pro、隔离 Chromium 149、ANGLE Metal，DPR 1。每个机位预热 30 帧后记录 120 个间隔。两轮 1920×1080 全亮截图逐像素比较，入口、檐下、升空分别有 97、7、30 个像素不同，最大通道差为 11、13、5。当前天空、叶片轮廓和苔面材质仍是后续阶段的画质差距。[亮灭取样](compare/M2/reference-luma.json) · [帧时间](compare/M2/frame-times.json)
+
+### 四盏檐灯
+
+其余光源全灭时，每盏灯分别取 0、0.5、1。下表为全亮相对熄灭的平均 Y′ 增量。所有区域均测到中间亮度，增量达到一个亮度单位的像素在三个测点上全部单调。另将运行时平行光强度从 0 调至 8，只绘制已烘焙接收面，两帧之间发生变化的像素为零。[逐灯测量与区域坐标](compare/M2/lamp-response.json)
+
+| 单独点亮 | 檐口与横梁 | 窗下木板 | 灯下地面 |
+| --- | ---: | ---: | ---: |
+| [年](compare/M2/eaves-lamp1-web.png) | 9.69 | 0.36 | 1.60 |
+| [月](compare/M2/eaves-lamp2-web.png) | 11.68 | 0.37 | 2.22 |
+| [日](compare/M2/eaves-lamp3-web.png) | 12.27 | 0.34 | 2.38 |
+| [时](compare/M2/eaves-lamp4-web.png) | 11.00 | 0.38 | 2.09 |
+
+实际生辰表单确认完整日期后，年月日三灯错峰渐亮。选择和清空时辰分别渐入和渐出第四盏灯，前三盏保持稳定。额板后的窄缝曾露出后方树冠，桌面在原板面后 17 毫米补了仅对相机可见的暗木衬面，窗洞保持开放。射线与同机位放大图均复查了这处漏景。木构暖光和花岗岩亮度按 M0 同位局部校准。[生辰输入记录](compare/M2/birth-input.json) · [板缝放大，左为修正前、右为修正后](compare/M2/board-seam.png)
+
+### 重建与本地试玩
+
+```sh
+scripts/horoscope-desktop/export-desktop.sh /Users/feida/Developer/hoshimi-shakkei-v005-recovery/astra-out --from-m1
+```
+
+本机 `astra-out/derived/desktop/hoshimi_m2_lightmaps_v003.blend` 是最终烘焙场景。线性 EXR、降噪 EXR 和交付资源保存在同目录的 `m2-final/`，其中 `packed/` 可直接对应网页资源目录。上面的命令复用 M1 秋季原始网格与贴图，从独立新目录完整重烘。省略 `--from-m1` 会先从只读母场景执行季节脚本并重建这批输入。几何封装使用本机已有的 Draco 1.5.7；M1 的 KTX2 法线只重新压缩 Zstandard 存储，每级解压后的 UASTC 块逐字节一致。
+
+正式构建可用 `npm run build` 和 `npm run preview` 打开 `/zh/horoscope.html?fx=scene`。运行 `node scripts/horoscope-scene-smoke.mjs dist` 可重测 649 和 650 像素分界、低内存、桌面 GLB 失败、单张光照图失败及离线对照页。六种场景均已在正式构建完成排盘，手机档未请求光照图。
 
 ## M1 桌面档
 
@@ -21,7 +60,7 @@
 本机的入口为 `astra-out/derived/desktop/export-desktop.sh`。从网页仓库也可用同一份源脚本运行。
 
 ```sh
-scripts/horoscope-desktop/export-desktop.sh /Users/feida/Developer/hoshimi-shakkei-v005-recovery/astra-out
+scripts/horoscope-desktop/export-desktop.sh /Users/feida/Developer/hoshimi-shakkei-v005-recovery/astra-out --m1
 ```
 
 脚本使用本机 Blender 5.2.1 及其 OpenImageIO、NumPy，Basis Universal 2.50，glTF Transform 4.5.1 和 meshoptimizer 1.3.0。Node 工具位于 `derived/desktop/export-tools/node_modules`。导出依次执行秋季材质烘焙、分对象网格求值、KTX2 编码、meshopt 封装及最终文件检查。临时数据和输出均位于 `derived/desktop/`。本轮从该入口独立重跑后，四个 GLB 均与网页目录的文件逐字节一致。
@@ -43,14 +82,14 @@ scripts/horoscope-desktop/export-desktop.sh /Users/feida/Developer/hoshimi-shakk
 在仓库根目录使用项目已有的 Playwright、Vite 和 Playwright 专用 Chromium。脚本启动仅监听回环地址的中文页面预览，为每次运行创建临时浏览器上下文，拦截外部 HTTP 请求。退出时关闭浏览器和预览服务。
 
 ```sh
-baseline=$(mktemp -d) && node scripts/horoscope-scene-capture.mjs --stage M1 --output "$baseline" && node scripts/horoscope-scene-capture.mjs --stage M1 --compare-to "$baseline" --details --benchmark
+baseline=$(mktemp -d) && node scripts/horoscope-scene-capture.mjs --stage M2 --output "$baseline" && node scripts/horoscope-scene-capture.mjs --stage M2 --compare-to "$baseline" --details --benchmark
 ```
 
 截图为 1920×1080、DPR 1。调试接口仅在 Vite 的 `scene-capture` 开发模式且主机为回环地址时启用。测试生辰为 1995 年 1 月 1 日午时，北纬 31.23°、东经 121.47°。升空使用页面表单的实际提交和排盘结果。截图等候场景、机位、字体与浏览器绘制就绪。
 
 `--compare-to` 按解码后的 RGB 像素统计差异，通道误差取值 0–255。`--benchmark` 另在 1440×900、DPR 1 下逐帧重画当前机位，预热 30 帧后记录 120 个相邻动画帧的间隔，写入该阶段的 `frame-times.json`。这项测量包含桌面刷新调度和 WebGL 绘制，范围限于三个固定机位。
 
-复现历史 M0 网页可使用提交 `9f0add0c`。后续阶段可用 `--stage M2` 等参数，截图与三张 3840×1080 左右并排的审阅 JPG 落在独立的阶段目录。脚本把已有三张网页图的阶段登记到对照页。左栏始终读取 M0 的 Cycles 参考图。
+复现历史 M0 网页使用提交 `9f0add0c`，M1 使用 `f7912925`。后续阶段可用 `--stage M2` 等参数，截图与三张 3840×1080 左右并排的审阅 JPG 落在独立的阶段目录。脚本把已有三张网页图的阶段登记到对照页。左栏始终读取 M0 的 Cycles 参考图。
 
 ## 复现 Cycles 参考图
 

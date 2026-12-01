@@ -1,0 +1,133 @@
+{
+  "files": {
+    "garden_desktop.glb": {
+      "bytes": 13107168,
+      "sha256": "21cc632bf44a9351b0502feb408be68f6a20d7507456b1b654f2a294fda88131"
+    },
+    "hall_desktop.glb": {
+      "bytes": 6119132,
+      "sha256": "5da351d13c82a5afb12c3ff2b378a7214d14627e0c78383e06b42afe8d5c2190"
+    },
+    "cedar_desktop.glb": {
+      "bytes": 942596,
+      "sha256": "a6e454bd25fe4833fd9037881a6884a0d7303ded4b0857965d39f724b0f5dc4f"
+    },
+    "lantern_desktop.glb": {
+      "bytes": 420360,
+      "sha256": "62ca6b1d66c00e120b71e7acc3431c0d272e1ea86d64073bcc35887fefec5228"
+    }
+  },
+  "AO": {
+    "garden/M1_bark": [
+      0,
+      18,
+      252
+    ],
+    "garden/M1_pine": [
+      0,
+      96,
+      249
+    ],
+    "garden/M1_shrub": [
+      0,
+      30,
+      230
+    ],
+    "garden/M1_trim": [
+      0,
+      3,
+      244
+    ],
+    "garden/M1_maple": [
+      0,
+      100,
+      255
+    ],
+    "garden/M1_sakura": [
+      0,
+      96,
+      255
+    ],
+    "garden/M1_granite": [
+      0,
+      22,
+      203
+    ],
+    "garden/M1_hemp": [
+      0,
+      0,
+      205
+    ],
+    "garden/M1_cedar": [
+      0,
+      31,
+      247
+    ],
+    "garden/M1_pale": [
+      0,
+      5,
+      17
+    ],
+    "garden/M1_fittings": [
+      0,
+      18,
+      218
+    ],
+    "hall/M1_timber": [
+      0,
+      12,
+      105
+    ],
+    "cedar/M1_cedar-trunk": [
+      0,
+      17,
+      250
+    ],
+    "cedar/M1_cedar": [
+      0,
+      48,
+      243
+    ],
+    "lantern/M1_paper": [
+      0,
+      130,
+      255
+    ],
+    "lantern/M1_rim": [
+      0,
+      0,
+      245
+    ],
+    "lantern/M1_iron": [
+      1,
+      82,
+      184
+    ],
+    "lantern/M1_hemp": [
+      35,
+      137,
+      212
+    ],
+    "lantern/M1_thread": [
+      0,
+      46,
+      255
+    ]
+  },
+  "samples": 256,
+  "denoiser": "Open Image Denoise RT",
+  "nearFaces": 171898,
+  "nearAreaM2": 1047.4107009946397,
+  "minimumNearTexelsPerMetre": 65.00126535952006,
+  "medianNearTexelsPerMetre": 86.2347321472895,
+  "overlappingFacePairs": 0,
+  "atlasPages": 10,
+  "eavesChromaRelativeL1": [
+    0.03539537407872591,
+    0.0410671478420948,
+    0.04187869052262971,
+    0.0357960895697357
+  ],
+  "lightmapBytes": 3274743,
+  "desktopGlbBytes": 20589256
+}
