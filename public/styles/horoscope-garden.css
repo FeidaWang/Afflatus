@@ -1,0 +1,52 @@
+.observatory-page .garden-entry {
+  display: flex; align-items: end; justify-content: space-between; width: 100%; min-height: 112px;
+  padding: 18px 24px; margin: 0 0 20px; text-align: start; border: 1px solid #77735b; border-radius: 6px;
+  color: #fff6dc; background: linear-gradient(0deg,#161b23cf,transparent), url('/horoscope-scene/garden-poster.avif') center 52% / cover;
+  font: 400 25px/1.3 var(--serif);
+}
+.star-garden {
+  --gold: #efd4a4; --text:#faf0db; --dim:#d8cdb9; --line:#807767; --card2:#22292e; --sage-deep:#f8d69e;
+  position: fixed; inset: 0; width: 100%; height: 100%; height: 100dvh; max-width: none; max-height: none;
+  padding: 0; margin: 0; border: 0; overflow: hidden; background: #131b26; color: var(--text); color-scheme: dark;
+}
+.star-garden::backdrop {background:#131b26}
+html:has(.star-garden[open]) {overflow:hidden}
+.garden-world,.garden-vignette {position:absolute; inset:0}
+.garden-world {background: #20293a url('/horoscope-scene/garden-poster.avif') center / cover}
+.garden-world canvas {width:100%;height:100%;display:block; opacity:0;touch-action:none}
+.garden-world canvas.ready {opacity:1}
+.garden-vignette {pointer-events:none;background:linear-gradient(0deg,#080e18e3,transparent 50%),linear-gradient(90deg,#090d172f,transparent 58%)}
+.garden-tools {position:absolute;top:max(18px,env(safe-area-inset-top));left:max(22px,env(safe-area-inset-left));right:max(22px,env(safe-area-inset-right));display:flex;justify-content:space-between;z-index:2}
+.star-garden button {min-height:44px; line-height:1.3; font:500 14px/1.3 var(--af-font-sans,system-ui); letter-spacing:.015em}
+.garden-tools button,#gardenEdit {color:#f9f0df;background:#111a23c9;border:1px solid #bfb09b70;border-radius:3px;padding:0 16px}
+.garden-panel {position:absolute; bottom:max(7vh,env(safe-area-inset-bottom)); left:clamp(24px,6.5vw,120px); width:min(530px,84vw);max-height:calc(100% - 115px); overflow:auto; overscroll-behavior:contain; scrollbar-width:thin; padding:4px 6px}
+.garden-panel h2 {font:400 clamp(40px,6.2vw,94px)/1.1 var(--serif);letter-spacing:-.045em;margin:0;color:#fff5df;text-shadow:0 2px 22px #10131a80}
+.garden-panel h2:focus {outline:none}
+#gardenLine {margin:14px 0 22px;color:var(--dim);line-height:1.6;font-size:15px;max-width:40ch}
+.star-garden :is(.garden-action,#birthForm .btn) {background:var(--gold);color:#232124;border:1px solid #eedbb6;border-radius:3px;padding:0 22px;min-height:46px;box-shadow:none}
+.star-garden button:hover {filter:brightness(1.12)}
+.star-garden[data-shot=form] .garden-panel {width:min(380px,calc(100vw - 40px));padding:clamp(18px,2vw,32px);background:#121a22ed;border:1px solid #b4a38166;border-radius:5px;bottom:max(5vh,env(safe-area-inset-bottom))}
+.star-garden[data-shot=form] h2,.star-garden[data-shot=sky] h2 {font-size:clamp(32px,4vw,58px)}
+.star-garden #birthForm {gap:10px}
+.star-garden #birthForm .fld input,.star-garden #birthForm .fld select {color:var(--text);background:#252e34;border:1px solid #6d716c;border-radius:3px}
+.star-garden #birthForm .fld label,.star-garden #birthForm small {color:var(--dim)}
+.star-garden #birthForm .btn {margin:0}
+.star-garden .chart-details,.star-garden .assumption-details {color:var(--text)}
+.star-garden #bError:empty {display:none}
+#gardenPillars {display:flex;gap:clamp(15px,3vw,34px);margin:16px 0 22px;border-inline-start:2px solid #d5b577;padding-inline-start:16px}
+#gardenPillars dt {font-size:12px;color:var(--dim)}
+#gardenPillars dd {font:400 22px/1.5 var(--serif);margin:2px 0 0;color:#ffe8bc}
+.garden-actions {display:flex;gap:10px;flex-wrap:wrap}
+.star-garden[data-shot=sky] .garden-world canvas {cursor:grab}
+.star-garden[data-shot=sky] .garden-world canvas:active {cursor:grabbing}
+@media (max-width:650px) {
+  .garden-panel,.star-garden[data-shot=form] .garden-panel {left:max(14px,env(safe-area-inset-left));bottom:max(18px,env(safe-area-inset-bottom));width:calc(100% - 28px)}
+  .star-garden[data-shot=form] .garden-panel {max-height:65%;padding:16px 18px}
+  .garden-tools {left:14px;right:14px}
+}
+@media (max-height:500px) {.star-garden[data-shot=form] .garden-panel {max-height:calc(100% - 80px);bottom:8px}}
+@media (prefers-reduced-motion:no-preference) {
+  .garden-world canvas {transition:opacity .65s}
+  .garden-panel {animation:garden-arrive .38s ease-out both}
+  @keyframes garden-arrive {from{opacity:0;translate:0 6px}}
+}

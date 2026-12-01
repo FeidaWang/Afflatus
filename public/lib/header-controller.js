@@ -121,7 +121,10 @@ if (header && !header.dataset.enhanced) {
     closeGroups();
     setOpen(menu, next);
     // The rest of the compact menu loads on first use; /serial.html's script budget has no room for it here.
-    if (next) import(/* @vite-ignore */ '/lib/compact-menu.js');
+    if (next) {
+      const menuModule = '/lib/compact-menu.js';
+      import(/* @vite-ignore */ menuModule);
+    }
   });
   header.addEventListener('click', event => { if (event.target.closest('a')) closeAll(); });
   document.addEventListener('keydown', event => {

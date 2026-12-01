@@ -43,7 +43,6 @@ export function mountDailyExperience() {
   window.addEventListener('popstate',()=>switchView(location.hash.slice(1),false));
   window.addEventListener('hashchange',()=>switchView(location.hash.slice(1),false));
   $('chartSkip').addEventListener('click',()=>switchView('self'));
-  $('obsChartLink').addEventListener('click',()=>switchView('self'));
 
   function renderDay() {
     const strip = $('obsDates'); strip.replaceChildren();
@@ -142,7 +141,7 @@ export function mountDailyExperience() {
   window.addEventListener('pagehide',()=>{clearInterval(clock);clock=0;});
   window.addEventListener('pageshow',()=>{refreshDate();if(!clock)clock=setInterval(refreshDate,60000);});
   window.addEventListener('afflatus-lang',()=>{renderDay();if(!$('obsAreas').hidden)renderAreas();renderJournal();applyTheme();});
-  document.addEventListener('afflatus-chart-updated',()=>{$('obsChartLink').textContent=T('查看我的星图','View my chart');});
-  document.addEventListener('afflatus-chart-created',()=>switchView('self'));
+
+  document.addEventListener('afflatus-chart-created',()=>{if (!$('starGarden').open) switchView('self');});
   applyTheme();renderDay();switchView(location.hash.slice(1)||'today',false);
 }

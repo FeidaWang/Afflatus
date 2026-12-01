@@ -5,6 +5,7 @@
    daily check-in streak), data-free page links and DOM rendering.
    ENTERTAINMENT ONLY — the page says so, loudly.
    ============================================================ */
+import { mountGardenJourney } from '../horoscope/scene/journey.js';
 import { parseBirthDetails, birthAssumptions, clearHoroscopeStorage } from '../horoscope/formDetails.js';
 import { createLatestWorkerTask } from '../lib/latestWorkerTask.js';
 import synthesisWorkerUrl from '../workers/horoscopeSynthesis.worker.js?worker&url';
@@ -1793,6 +1794,8 @@ import synthesisWorkerUrl from '../workers/horoscopeSynthesis.worker.js?worker&u
     if (prefix === 'b' && $('bGender')) $('bGender').value = b.gender || '';
     if (prefix === 'b' && $('bLat')) { $('bLat').value = b.lat == null ? '' : String(b.lat); $('bLon').value = b.lon == null ? '' : String(b.lon); }
   };
+
+  mountGardenJourney(() => ({ profile: state.me, chart: state.mineChart }));
 
   // Restore local data only. Birth profiles never enter or come from URLs.
   renderBook();

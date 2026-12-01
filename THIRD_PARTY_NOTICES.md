@@ -189,3 +189,7 @@ tiles is subject to Esri's terms of use; nothing is copied into this repository.
 The map is drawn with three.js (MIT licence, © three.js authors), bundled from
 the `three` npm package.
 
+
+## Hoshimi-dera star garden
+
+The entrance, hall, paper lantern and garden poster derive from the project's own Hoshimi-dera autumn garden and Pack 08 models. Surface textures include CC0 materials from [Poly Haven](https://polyhaven.com/license), [ambientCG](https://docs.ambientcg.com/license/) and [cgbookcase](https://www.cgbookcase.com/textures/). The Milky Way texture combines Ernie Wright's [NASA/GSFC Deep Star Maps 2020](https://svs.gsfc.nasa.gov/4851/) using ESA/Gaia/DPAC data with recoloured [NASA/JPL-Caltech/UCLA WISE imagery](https://www.jpl.nasa.gov/images/pia15482-mapping-the-infrared-universe-the-entire-wise-sky-rectangular-format/). Additional sky grading and chart geometry are original.

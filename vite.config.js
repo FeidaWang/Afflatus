@@ -116,11 +116,13 @@ export default defineConfig({
         // every time main.js/horoscope.js changes; and astronomy-engine's
         // chunk becomes shared/cacheable across every page that imports
         // it (currently duplicated per-page-bundle).
-        manualChunks(id) {
-          if (id.includes('node_modules/astronomy-engine')) return 'vendor-astronomy';
-          // three.js is only fetched with the elections 3D map (seatMap3d/scene.js, a dynamic import).
-          if (id.includes('node_modules/three')) return 'vendor-three';
-        }
+        codeSplitting: {
+          groups: [
+            { name: 'vendor-three', test: /node_modules\/three\/(?:src|build)\//, priority: 2 },
+            { name: 'garden-loaders', test: /node_modules\/three\/examples\/jsm\//, includeDependenciesRecursively: false },
+            { name: 'vendor-astronomy', test: /node_modules\/astronomy-engine\// },
+          ],
+        },
       }
     }
   }
