@@ -747,7 +747,7 @@ test('where the seats went: the 3D map counts every changed seat, and a column p
   await expect(page.locator(`.el-v2-atlas [data-seat="${seat}"]`).first()).toHaveClass(/is-linked/);
 });
 
-test('where the seats went in Chinese at 390 px: the toolbar sits under the map, no sideways scroll', async ({ page }) => {
+test('where the seats went in Chinese at 390 px: labels stay steady and the toolbar sits under the map', async ({ page }) => {
   await serveVicFeed(page, { stage: 'counting', timeline });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.setViewportSize({ width: 390, height: 844 });
@@ -760,6 +760,29 @@ test('where the seats went in Chinese at 390 px: the toolbar sits under the map,
   const [canvas, tools] = await Promise.all(['.el-v3d-stage canvas', '.el-v3d .tools'].map((selector) => card.locator(selector).evaluate((el) => el.getBoundingClientRect().toJSON())));
   expect(tools.top).toBeGreaterThanOrEqual(canvas.bottom - 1);
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  const stage = card.locator('.el-v3d-stage');
+  await stage.scrollIntoViewIfNeeded();
+  await expect(card.locator('[data-chart="fall"] [data-seat-col]').first()).toBeAttached();
+  await expect(stage.locator('.place:not([hidden])').first()).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  const { frames, culledWidths } = await stage.evaluate(async (element) => {
+    const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+    const labels = [...element.querySelectorAll('.place')];
+    const positions = () => labels.filter((label) => !label.hidden)
+      .map((label) => [label.textContent, label.style.transform]);
+    for (let i = 0; i < 4; i++) await nextFrame();
+    const sampled = [];
+    for (let i = 0; i < 12; i++) {
+      await nextFrame();
+      sampled.push(positions());
+    }
+    return { frames: sampled, culledWidths: labels.filter((label) => label.hidden).map((label) => label.offsetWidth) };
+  });
+  // Collision checks still need the full text width for names that are currently out of view.
+  expect(culledWidths.length).toBeGreaterThan(0);
+  expect(Math.min(...culledWidths)).toBeGreaterThan(0);
+  expect(frames[0].length).toBeGreaterThan(0);
+  expect(new Set(frames.map((frame) => JSON.stringify(frame))).size).toBe(1);
 });
 
 test('where the seats went without the 3D map: the arrow maps, one arrow per changed seat, and an arrow selects its seat', async ({ page }) => {
