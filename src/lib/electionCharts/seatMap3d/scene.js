@@ -73,6 +73,7 @@ export function mountSeatMap(host, data, { onSelect } = {}) {
   const areaName = (id) => data.areaName(id);
   const changed = () => S.filter((s) => s.changed);
   const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+  const touchLayout = window.matchMedia('(max-width: 560px), (hover: none) and (pointer: coarse)');
   const $ = (selector) => host.querySelector(selector);
   host.innerHTML = skeleton(T);
   // Like the page's own charts: a click that chooses a seat here must not reach the page's click-away handlers.
@@ -256,9 +257,11 @@ export function mountSeatMap(host, data, { onSelect } = {}) {
     const n = document.createElement('span');
     n.className = 'place';
     n.textContent = s.n;
+    n.hidden = true;
     el.appendChild(n);
-    return { n, id: s.id, p: new THREE.Vector3(s.c[0] - cx, 0, s.c[1] - cz) };
+    return { n, id: s.id, width: 0, transform: '', p: new THREE.Vector3(s.c[0] - cx, 0, s.c[1] - cz) };
   });
+  const placeByElement = new Map(places.map((place) => [place.n, place]));
 
   /* ---------- camera: a map view is {x, z, w, polar, az}; w = visible ground width ---------- */
   const tanV = () => Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
@@ -471,14 +474,19 @@ export function mountSeatMap(host, data, { onSelect } = {}) {
     }
     for (const c of callouts) if (c.n.hidden === up.has(c)) c.n.hidden = !up.has(c);
     for (const pl of places) {
+      if (!pl.width) continue;
       v3.copy(pl.p).project(camera);
       const [sx, sy] = [(v3.x * 0.5 + 0.5) * W, (-v3.y * 0.5 + 0.5) * H + 13];   // just under the foot of the column
-      const half = pl.n.offsetWidth / 2 || 30, box = [sx - half - 3, sy - 7, sx + half + 3, sy + 7];
+      const half = pl.width / 2, box = [sx - half - 3, sy - 7, sx + half + 3, sy + 7];
       const show = seats[pl.id].dim < 0.5 && v3.z < 1 && sx > half && sx < W - half && sy > 0 && sy < H && !overlap(box, placed);
-      pl.n.hidden = !show;
+      if (pl.n.hidden === show) pl.n.hidden = !show;
       if (!show) continue;
       placed.push(box);
-      pl.n.style.transform = `translate(${sx.toFixed(1)}px, ${sy.toFixed(1)}px) translate(-50%, -50%)`;
+      const transform = `translate(${sx.toFixed(1)}px, ${sy.toFixed(1)}px) translate(-50%, -50%)`;
+      if (transform !== pl.transform) {
+        pl.transform = transform;
+        pl.n.style.transform = transform;
+      }
     }
   }
   const ruler = $('.el-v3d-ruler');
@@ -541,7 +549,7 @@ export function mountSeatMap(host, data, { onSelect } = {}) {
     // 4 · fly into Greater Melbourne.
     camItem(8.2, 'metro', 2.6);
     tl.at(10.9, () => {
-      free = true; controls.enabled = true; controls.autoRotate = !skipping;
+      free = true; controls.enabled = true; controls.autoRotate = !skipping && !touchLayout.matches;
       played = true;
       if (stale) settle();
       setSelected(wanted);
@@ -580,14 +588,28 @@ export function mountSeatMap(host, data, { onSelect } = {}) {
   }
   // The charts are redrawn for a new width only: their panel also changes height when a seat is named in it,
   // and redrawing then would replace the column under the pointer.
+  const summary = $('.summary');
   let chartWidth = 0;
-  const resizer = new ResizeObserver(() => {
-    resize();
-    const width = $('.summary').clientWidth;
-    if (width !== chartWidth) { chartWidth = width; renderCharts(); }
+  const resizer = new ResizeObserver((entries) => {
+    for (const { target, contentRect } of entries) {
+      if (target === view) {
+        resize();
+        if (touchLayout.matches) controls.autoRotate = false;
+      } else if (target === summary) {
+        const width = summary.clientWidth;
+        if (width !== chartWidth) {
+          chartWidth = width;
+          renderCharts();
+        }
+      } else {
+        // A culled name keeps its real width, so it cannot toggle on the next frame.
+        placeByElement.get(target).width = contentRect.width;
+      }
+    }
   });
-  resizer.observe(el);
-  resizer.observe($('.summary'));
+  resizer.observe(view);
+  resizer.observe(summary);
+  places.forEach(({ n }) => resizer.observe(n));
   resize();
   let lastNow = performance.now();
   const frame = (now) => {
@@ -626,6 +648,7 @@ export function mountSeatMap(host, data, { onSelect } = {}) {
       pulse.material.opacity = (1 - ph) * 0.7;
     }
     compass.style.transform = `rotate(${THREE.MathUtils.radToDeg(current().az)}deg)`;
+    camera.updateMatrixWorld(); // Project the overlays with the same camera as this frame's canvas.
     layoutOverlays();
     layoutRuler();
     renderer.render(scene, camera);

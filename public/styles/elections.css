@@ -897,6 +897,7 @@ a.el-btn:not(.el-btn-o){color:var(--el-bg)}
 
 /* map labels, callouts, ruler, HUD */
 .el-v3d .place{position:absolute;left:0;top:0;pointer-events:none;font-family:var(--mono);font-size:9px;letter-spacing:.1em;text-transform:uppercase;color:var(--ink);opacity:.72;white-space:nowrap;text-shadow:0 0 3px var(--halo),0 0 6px var(--halo)}
+.el-v3d .place[hidden]{display:block;visibility:hidden}
 .el-v3d-cos{position:absolute;inset:0;pointer-events:none;z-index:2}
 .el-v3d .co[hidden]{display:none}
 .el-v3d .co{position:absolute;left:0;top:0;display:flex;flex-direction:column;align-items:center;font-family:var(--mono);white-space:nowrap}
