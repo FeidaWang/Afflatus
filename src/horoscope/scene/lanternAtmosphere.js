@@ -33,7 +33,7 @@ export function createLanternAtmosphere(scene, anchors, trail) {
       varying float thickness;
       void main() {
         float size = dot(cell,cell);
-        float haze = pow(max(0.,1.-size),2.)*.30;
+        float haze = pow(max(0.,1.-size),2.)*.42;
         float halo = pow(max(0.,1.-size*4.4),3.)*1.75;
         // Air scattering starts outside the paper. A smooth inner boundary
         // keeps a depth slice from drawing a circular patch on the shade.

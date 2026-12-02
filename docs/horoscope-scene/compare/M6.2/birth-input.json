@@ -1,0 +1,26 @@
+{
+  "validDateUnknownHour": [
+    1,
+    1,
+    1,
+    0
+  ],
+  "knownHour": [
+    1,
+    1,
+    1,
+    1
+  ],
+  "clearedHour": [
+    1,
+    1,
+    1,
+    0
+  ],
+  "dateHalfBrightnessDelayMs": [
+    0,
+    84,
+    167
+  ],
+  "hourIntermediateFrames": 44
+}

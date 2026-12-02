@@ -40,7 +40,7 @@ report['additionalCode']={'scope':'Uncompressed emitted scene implementation JS,
 (out/'resource-audit.json').write_text(json.dumps(report,indent=2)+'\n')
 print({k:v for k,v in report.items() if k!='files'})
 
-previous=(scene/'garden_desktop.glb').read_bytes()
+previous=(Path(__file__).parent/'m2-source/garden_desktop.glb').read_bytes()
 length=struct.unpack_from('<I',previous,12)[0]
 doc=json.loads(previous[20:20+length])
 cov=json.loads((work/'coverage.json').read_text())

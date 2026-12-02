@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { windVertex } from './vegetation.js';
+import { leafFamily, windVertex } from './vegetation.js';
 
 const skySize = 768, skyExtent = 9;
 const keySize = 512, keyAngle = T.MathUtils.degToRad(72);
@@ -33,6 +33,20 @@ function shadowPass(size, camera) {
       renderer.setRenderTarget(previous);
       updates++;
       triangles = renderer.info.render.triangles;
+    },
+    async prepare(renderer) {
+      const previous=renderer.getRenderTarget();
+      renderer.setRenderTarget(target);
+      try {
+        await renderer.compileAsync(scene,camera);
+        // The frustum moves. Bind every caster variant once so the first
+        // newly visible branch doesn't query GL program state mid-flight.
+        for (const proxy of scene.children) proxy.frustumCulled=false;
+        renderer.render(scene,camera);
+      } finally {
+        for (const proxy of scene.children) proxy.frustumCulled=true;
+        renderer.setRenderTarget(previous);
+      }
     },
     stats:() => ({updates,triangles,position:camera.position.toArray()}),
     dispose() { target.dispose(); materials.forEach(material => material.dispose()); },
@@ -111,8 +125,9 @@ export function createDesktopShadows(renderer, scene, sun, foliage, eaves) {
   }
   function apply(material, baked) {
     if (!material.isMeshStandardMaterial) return;
+    const canopy = Boolean(leafFamily(material.name) || /bark|cedar-trunk|Native fallen leaves/.test(material.name));
     const before = material.onBeforeCompile, cache = material.customProgramCacheKey;
-    material.customProgramCacheKey = () => cache.call(material)+'-hoshimi-shadows';
+    material.customProgramCacheKey = () => cache.call(material)+'-hoshimi-shadows-'+canopy;
     material.onBeforeCompile = (shader,renderer) => {
       before.call(material,shader,renderer);
       Object.assign(shader.uniforms,uniforms);
@@ -131,7 +146,7 @@ export function createDesktopShadows(renderer, scene, sun, foliage, eaves) {
             .replace('getSpotLightInfo( spotLight, geometryPosition, directLight );',
               'getSpotLightInfo( spotLight, geometryPosition, directLight ); if(directLight.visible) directLight.color *= m6KeyShade();')
             .replace('getDirectionalLightInfo( directionalLight, directLight );',
-              'getDirectionalLightInfo( directionalLight, directLight ); directLight.color *= m6SkyShade();'));
+              'getDirectionalLightInfo( directionalLight, directLight );'+(canopy?' directLight.color *= m6SkyShade();':'')));
       }
     };
   }
@@ -174,7 +189,7 @@ export function createDesktopShadows(renderer, scene, sun, foliage, eaves) {
       priorWind = time; priorStrength = strength;
     }
   }
-  return {apply,update,addSkyCaster, addKeyCaster:node => key.add(node,solid),
+  return {apply,update,addSkyCaster, async prepare(renderer){await sky.prepare(renderer);await key.prepare(renderer);}, addKeyCaster:node => key.add(node,solid),
     capture(value) { mode=value; softness.value = Number(!value.endsWith('hard')); },
     metrics:() => ({sky:sky.stats(),key:key.stats(),center:center.toArray()}),
     dispose() { sky.dispose(); key.dispose(); solid.dispose(); }};

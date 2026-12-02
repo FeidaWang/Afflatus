@@ -1,0 +1,11 @@
+{
+  "shot": "eaves",
+  "viewport": [
+    1920,
+    1080
+  ],
+  "method": "Production birth form, reduced motion, four lamps lit; preserved WebGL framebuffer read directly and compared against development canvas RGB.",
+  "pixels": 2073600,
+  "changed": 36,
+  "meanAbsoluteRGB": 0.00001768261316872428
+}

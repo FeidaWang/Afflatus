@@ -50,7 +50,7 @@
     return element;
   }
   function render() {
-    const baked = ['M2','M3','M4','M5','M6','M6.1'].includes(stage.value);
+    const baked = ['M2','M3','M4','M5','M6','M6.1','M6.2'].includes(stage.value);
     const sections = Object.entries({gate: '鸟居入口', eaves: '檐下灯笼', rise: '升空'}).map(([name, title]) => {
       const section = document.createElement('section');
       const heading = document.createElement('h2');
@@ -60,7 +60,7 @@
       pair.append(figure(title, 'M0/' + name + '-' + lighting.value + '.png',
         'Cycles · ' + lighting.selectedOptions[0].text),
         figure(title, stage.value + '/' + name + (baked && lighting.value === 'off' ? '-off' : '') + '-web.png',
-          '网页 · ' + stage.value + (baked ? ' · ' + lighting.selectedOptions[0].text : '')));
+          (stage.value==='M6.2'?'纯画布 · ':'网页 · ') + stage.value + (baked ? ' · ' + lighting.selectedOptions[0].text : '')));
       section.append(heading, pair);
       return section;
     });
@@ -108,6 +108,15 @@
         frame.append(label,video);clips.append(frame);
       }
       section.append(heading,clips,details);sections.push(section);
+    }
+    if (stage.value === 'M6.2' && lighting.value==='on') {
+      const section=document.createElement('section'), heading=document.createElement('h2');
+      heading.textContent='验收复测';
+      const grid=document.createElement('div');grid.className='lamps';
+      for(const [file,label] of [['gate-surfaces','入口取样面'],['eaves-surfaces','檐下取样面'],['crown-200','针叶局部 200%'],
+        ['gate-wind','入口全风强'],['eaves-wind','檐下全风强'],['rise-wind','升空全风强'],['pond-web','池岸近景']])
+        grid.append(figure(label,'M6.2/'+file+'.png',label));
+      section.append(heading,grid);sections.push(section);
     }
     if (stage.value === 'M6.1') {
       const section=document.createElement('section'), heading=document.createElement('h2');

@@ -10,10 +10,13 @@ const { NodeIO, VertexLayout } = require('@gltf-transform/core');
 const { ALL_EXTENSIONS } = require('@gltf-transform/extensions');
 const io = new NodeIO().setVertexLayout(VertexLayout.SEPARATE).registerExtensions(ALL_EXTENSIONS)
   .registerDependencies({'draco3d.decoder': await require('draco3dgltf').createDecoderModule()});
+const live=process.argv.includes('--live');
 const decoded = join(work,'decoded');
 await mkdir(decoded, {recursive:true});
 for (const part of ['garden','hall','lantern','cedar']) {
-  const doc = await io.read(join(work,'packed',part+'_desktop.glb'));
+  const file=live ? resolve('public/horoscope-scene',['garden','cedar'].includes(part)?'m5/'+part+'.glb':part+'_desktop.glb')
+    : join(work,'packed',part+'_desktop.glb');
+  const doc = await io.read(file);
   const extension = doc.getRoot().listExtensionsUsed().find(e => e.extensionName==='KHR_draco_mesh_compression');
   if (!extension) throw Error('Missing compressed geometry in ' + part);
   extension.dispose();

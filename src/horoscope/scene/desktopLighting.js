@@ -52,8 +52,8 @@ export async function loadDesktopLighting(loader, url, models) {
         gardenLamps: lamps, gardenFixed: fixed,
         groundSpill: { value: /^M1_(moss|granite)~/.test(material.name) },
         // Match the exposed rock and shaded joinery swatches to the M0 camera.
-        surfaceExposure: { value: material.name.startsWith('M1_granite~') ? 2.1 : 5.06 },
-        warmResponse: { value: /M1_(timber|roof|trim|endgrain)/.test(material.name) ? 5.4 : 1.55 },
+        surfaceExposure: { value: material.name.startsWith('M1_moss~') ? 1.60 : material.name.startsWith('M1_granite~') ? 1.03 : 3.1 },
+        warmResponse: { value: /M1_(timber|roof|trim|endgrain)/.test(material.name) ? 4.32 : 1.55 },
       });
       shader.fragmentShader = `
         uniform sampler2D gardenFixedMap, gardenEavesMap;
@@ -76,14 +76,16 @@ export async function loadDesktopLighting(loader, url, models) {
           // Rotate the sky's broad diffuse lobe by the tile normal around the baked mesh normal.
           vec3 up = viewMatrix[1].xyz;
           sky *= clamp((1.3 + 0.45 * dot(normal, up)) / (1.3 + 0.45 * dot(nonPerturbedNormal, up)), 0.7, 1.4);
-          sky *= mix(1., m6SkyShade(), .30);
+          // Static canopy occlusion is present in the Cycles sky layer.
           float warm = dot(eaves, gardenLamps);
           float keyShade = warm > 0. || groundSpill ? m6KeyShade() : 1.;
           if (warm > 0.) {
             // The M2 map contains both bounced and direct light. Only the
             // direct fraction follows the shadow of the shared eaves source.
             warm *= mix(1., keyShade, .64);
-            warm *= mix(1., .73, smoothstep(2.17,2.72,m6Position.y));
+            float underRail=1.-smoothstep(.85,1.62,distance(m6Position,m6KeyPosition));
+            warm *= mix(1., .73, smoothstep(2.17,2.72,m6Position.y)) *
+              (1.+2.8*underRail*smoothstep(2.22,2.52,m6Position.y));
           }
           vec3 transport = sky + warmResponse * vec3(0.95, 1.12, 1.08) * (fixtures * gardenFixed + gardenTint * warm);
           reflectedLight.indirectDiffuse = material.diffuseColor * transport * surfaceExposure;
@@ -103,6 +105,11 @@ export async function loadDesktopLighting(loader, url, models) {
             vec3 radiance = getIBLRadiance(viewDir, normal, material.roughness);
             reflectedLight.indirectSpecular = radiance *
               EnvironmentBRDF(normal, viewDir, material.specularColor, material.specularF90, material.roughness);
+            // Rough overhead beams and roof undersides share the baked sky
+            // visibility. A closed soffit cannot reflect the open panorama.
+            float openSky = smoothstep(.0004,.014,dot(sky,vec3(.2126,.7152,.0722)));
+            float specularShelter = smoothstep(2.22,2.56,m6Position.y)*smoothstep(.22,.72,material.roughness);
+            reflectedLight.indirectSpecular *= mix(1.,openSky,specularShelter);
             #ifdef USE_CLEARCOAT
               clearcoatSpecularIndirect += getIBLRadiance(viewDir,clearcoatNormal,material.clearcoatRoughness) *
                 EnvironmentBRDF(clearcoatNormal,viewDir,material.clearcoatF0,material.clearcoatF90,material.clearcoatRoughness);
@@ -117,5 +124,5 @@ export async function loadDesktopLighting(loader, url, models) {
       }
     };
   }
-  return { apply, lamps, reflectionWeights, fixed, captureDiffuse, dispose };
+  return { apply, lamps, reflectionWeights, fixed, captureDiffuse, prepare:renderer=>textures.forEach(t=>renderer.initTexture(t)), dispose };
 }

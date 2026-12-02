@@ -24,7 +24,7 @@ if(Math.abs(bounds.max.x-bounds.min.x-1)>.001 || Math.abs(bounds.max.z-bounds.mi
 const uvBounds=JSON.parse(await readFile(join(astra,'quality/hd_scatter_uv_bounds.json'),'utf8')).autumn;
 const cells=Buffer.alloc(6*4*4);
 uvBounds.forEach(([u0,v0,u1,v1],i)=>[u0,2*(1-v1),u1,2*(1-v0)].forEach((v,j)=>cells.writeFloatLE(v,(4*i+j)*4)));
-const garden=await io.read(join(root,'garden_desktop.glb'));
+const garden=await io.read(join(import.meta.dirname,'m2-source','garden_desktop.glb'));
 const {data:field,info}=await sharp(join(root,'moss-field.avif')).toColourspace('srgb').removeAlpha().raw().toBuffer({resolveWithObject:true});
 const {clamp,lerp,smoothstep}=T.MathUtils;
 const axis=(v,a,b,c,d,mid)=>.12*clamp((v-a)/(b-a),0,1)+mid*clamp((v-b)/(c-b),0,1)+(.88-mid)*clamp((v-c)/(d-c),0,1);

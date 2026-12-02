@@ -16,6 +16,7 @@ html:has(.star-garden[open]) {overflow:hidden}
 .garden-world canvas {width:100%;height:100%;display:block; opacity:0;touch-action:none}
 .garden-world canvas.ready {opacity:1}
 .garden-vignette {pointer-events:none;background:linear-gradient(0deg,#080e18e3,transparent 50%),linear-gradient(90deg,#090d172f,transparent 58%)}
+.garden-world:has(canvas[data-tier="desktop"]) + .garden-vignette {background:none}
 .garden-tools {position:absolute;top:max(18px,env(safe-area-inset-top));left:max(22px,env(safe-area-inset-left));right:max(22px,env(safe-area-inset-right));display:flex;justify-content:space-between;z-index:2}
 .star-garden button {min-height:44px; line-height:1.3; font:500 14px/1.3 var(--af-font-sans,system-ui); letter-spacing:.015em}
 .garden-tools button,#gardenEdit {color:#f9f0df;background:#111a23c9;border:1px solid #bfb09b70;border-radius:3px;padding:0 16px}

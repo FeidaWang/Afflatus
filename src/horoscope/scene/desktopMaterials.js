@@ -35,7 +35,7 @@ function moss(shader, field) {
   shader.fragmentShader = lookup + shader.fragmentShader
     .replace('#include <map_fragment>', `
       vec3 eye=normalize(cameraPosition-patchPosition);
-      vec2 ray=eye.xz/max(.16,eye.y);
+      vec2 ray=eye.xz/max(.22,eye.y);
       float lowland=1.-smoothstep(.14,.18,abs(patchPosition.y));
       vec2 surface=patchPosition.xz;
       for(int i=0;i<2;i++) {
@@ -44,18 +44,22 @@ function moss(shader, field) {
       }
       vec3 field=fieldAt(surface);
       float height=texture2D(roughnessMap,vRoughnessMapUv).r;
-      vec2 shift=(surface-patchPosition.xz)/1.6+ray*(height-.32)*.014*finishStrength;
+      vec2 shift=(surface-patchPosition.xz)/1.6+ray*(height-.32)*.007*finishStrength;
       vec2 tuftUv=vMapUv+shift;
       vec3 fibre=texture2D(map,tuftUv).rgb;
       float tuft=texture2D(roughnessMap,vRoughnessMapUv*.47+shift).r;
       vec2 rg=field.rg*.22;
       // Reconstruct blue from the native wet moss, autumn crowns and bare soil pigments.
       float blue=max(.006,dot(rg,vec2(.324,.072))-.004+.282*max(0.,rg.x-.8*rg.y));
-      vec3 autumn=vec3(rg,blue)*vec3(2.04,1.70,1.83);
+      vec3 autumn=vec3(rg,blue)*vec3(2.04,1.52,1.83);
+      // Bright, straw-coloured ground in the source field is bare soil.
+      // Reserve the moss fibre lift for the greener, darker pigment.
+      float paleSoil=smoothstep(.40,.70,field.g)*smoothstep(.60,.82,rg.x/max(.002,rg.y));
+      autumn*=mix(vec3(1.),vec3(.35,.57,.90),paleSoil);
       float earth=smoothstep(.80,1.27,rg.x/max(.002,rg.y));
       float shelter=(1.-smoothstep(.03,.26,eye.y))*(1.-smoothstep(.14,.60,tuft));
-      autumn*=1.-.30*shelter*finishStrength;
-      float relief=mix(.85,1.19,smoothstep(.12,.65,tuft));
+      autumn*=1.-.19*shelter*finishStrength;
+      float relief=mix(.94,1.08,smoothstep(.12,.65,tuft));
       diffuseColor.rgb*=autumn*mix(1.,relief,finishStrength*(1.-earth))*clamp(.84+1.45*dot(fibre,vec3(.21,.72,.07)),.85,1.24);
     `)
     // Broad autumn colour supersedes the coarse per-vertex sample of the same field.
@@ -93,14 +97,38 @@ function lacquer(shader) {
   shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', `
     #include <map_fragment>
     // Pigment beneath the worn varnish is still vermilion.
-    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.34,.085,.065),.43);
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.23,.044,.032),.43);
   `).replace('#include <lights_physical_fragment>', `
     #include <lights_physical_fragment>
     float wear=smoothstep(.19,.55,texture2D(roughnessMap,vRoughnessMapUv).r);
-    material.clearcoat*=finishStrength*(1.-wear);
+    material.clearcoat*=.65*finishStrength*(1.-wear);
     material.clearcoatRoughness=mix(material.clearcoatRoughness,.67,wear);
     material.roughness=mix(.42,.84,wear);
   `);
+}
+
+// Reduce the broad pine silhouette while keeping twig tips and UV seams
+// connected. Vertices split by UV or normals get the same displacement.
+export function refineTrunk(geometry) {
+  const pos=geometry.getAttribute('position'),normal=geometry.getAttribute('normal');
+  const index=geometry.index.array, groups=new Map(), vertices=[];
+  for(let i=0;i<pos.count;i++){
+    const x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i),key=[x,y,z].join('/');
+    let entry=groups.get(key);
+    if(!entry){entry={x,y,z,nx:0,ny:0,nz:0,edge:Infinity};groups.set(key,entry);}
+    entry.nx+=normal.getX(i);entry.ny+=normal.getY(i);entry.nz+=normal.getZ(i);
+    vertices.push(entry);
+  }
+  for(let i=0;i<index.length;i+=3)for(let j=0;j<3;j++){
+    const a=vertices[index[i+j]],b=vertices[index[i+(j+1)%3]];
+    const d=Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);
+    if(d>0){a.edge=Math.min(a.edge,d);b.edge=Math.min(b.edge,d);}
+  }
+  for(let i=0;i<pos.count;i++){
+    const p=vertices[i],k=Math.min(.022,.16*p.edge)/Math.max(1,Math.hypot(p.nx,p.ny,p.nz));
+    pos.setXYZ(i,p.x-k*p.nx,p.y-k*p.ny,p.z-k*p.nz);
+  }
+  pos.needsUpdate=true;geometry.computeBoundingSphere();
 }
 
 // The exported shade devotes most angular samples to the inscription panel.
@@ -183,6 +211,13 @@ function worldHeight(shader) {
   shader.fragmentShader='varying float heightInGarden;\n'+shader.fragmentShader;
 }
 
+function bamboo(shader) {
+  shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
+    vec3 fibre=texture2D(map,vMapUv).rgb;
+    diffuseColor.rgb*=vec3(.24,.135,.061)*(.75+1.5*fibre);
+  `);
+}
+
 function timber(shader) {
   worldHeight(shader);
   shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', `
@@ -197,7 +232,11 @@ function timber(shader) {
       #ifdef USE_LIGHTMAP
         float lowerBoard=(1.-smoothstep(.80,1.55,heightInGarden))*
           (1.-smoothstep(.35,.7,abs(dot(nonPerturbedNormal,viewMatrix[1].xyz))));
-        reflectedLight.indirectDiffuse+=lowerBoard*3.15*material.diffuseColor*(transport-sky)*surfaceExposure;
+        // Rough sheltered joinery sees only a small part of the environment.
+        float sheltered=smoothstep(2.40,2.86,heightInGarden);
+        reflectedLight.indirectDiffuse*=mix(1.,.82,smoothstep(2.73,3.05,heightInGarden));
+        reflectedLight.indirectDiffuse+=.48*sheltered*material.diffuseColor*(transport-sky)*surfaceExposure;
+        reflectedLight.indirectDiffuse+=lowerBoard*material.diffuseColor*(.72*(transport-sky)+1.48*sky)*surfaceExposure;
       #endif
     `);
 }
@@ -217,7 +256,7 @@ function roof(shader) {
     vec3 roofUp=viewMatrix[1].xyz;
     vec3 pitch=roofUp-nonPerturbedNormal*dot(roofUp,nonPerturbedNormal);
     normal=normalize(normal+.23*lip*pitch);
-    diffuseColor.rgb*=mix(vec3(1.),vec3(4.45,6.2,10.4),smoothstep(.25,.85,dot(roofUp,nonPerturbedNormal)));
+    diffuseColor.rgb*=mix(vec3(1.),vec3(2.7,3.4,4.1),smoothstep(.25,.85,dot(roofUp,nonPerturbedNormal)));
   `);
 }
 
@@ -226,14 +265,21 @@ const finishes = {moss, granite, lacquer, paper, timber, trim:timber, roof};
 // Run after the UV1/vertex-AO hook, including on each independent cloned paper.
 export function applyFinish(material, field, probes) {
   const family = material.name.split('~')[0].replace(/^M1_/,'');
-  const finish = finishes[family];
+  const finish = material.userData.bambooFence ? bamboo : finishes[family];
   if (!finish) return;
   const baked = material.onBeforeCompile;
   const baseKey = material.customProgramCacheKey();
-  material.customProgramCacheKey = () => baseKey + '-M4-' + family;
+  material.customProgramCacheKey = () => baseKey + '-M4-' + (material.userData.bambooFence ? 'bamboo' : family);
   material.onBeforeCompile = (shader, renderer) => {
     baked.call(material,shader,renderer);
     finish(shader,field);
+    // Keep the near field clear; local lantern haze is integrated separately.
+    shader.vertexShader=shader.vertexShader.replace('#include <fog_vertex>',`
+      #include <fog_vertex>
+      #ifdef USE_FOG
+        vFogDepth=max(0.,vFogDepth-8.);
+      #endif
+    `);
     if (import.meta.env.DEV && import.meta.env.MODE === 'scene-capture') {
       const settings = probes[family] ??= {strength:{value:1}, mask:{value:0}};
       shader.uniforms.finishStrength=settings.strength;

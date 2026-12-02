@@ -15,7 +15,7 @@ const server = await preview({build:{outDir:dist}, logLevel:'error',
 const origin = 'http://127.0.0.1:' + server.httpServer.address().port;
 const cold = new Map();
 async function auditResources() {
-  const baseline = JSON.parse(await readFile(new URL('../docs/horoscope-scene/compare/M6/resource-audit.json',import.meta.url),'utf8'));
+  const baseline = JSON.parse(await readFile(new URL('../docs/horoscope-scene/compare/M6.1/resource-audit.json',import.meta.url),'utf8'));
   const paths = cold.get('desktop'), phone = cold.get('phone');
   const stats = async file => {
     const buffer = await readFile(resolve(dist,file));
@@ -37,9 +37,14 @@ async function auditResources() {
   const code = await Promise.all([...paths].filter(f=>names.test(f.split('/').at(-1))).sort().map(stats));
   const codeBytes = code.reduce((n,f)=>n+f.bytes,0);
   const previousCode = baseline.implementationCode.bytes;
+  const runtime=await Promise.all([...paths].filter(f=>/^assets\/(vendor-three|garden-loaders)-.*\.js$/.test(f)).map(stats));
+  const runtimeBytes=runtime.reduce((n,f)=>n+f.bytes,0);
+  const coldFiles=await Promise.all([...paths].map(stats));
+  const allColdBytes=coldFiles.reduce((n,f)=>n+f.bytes,0);
   const phoneFiles = await Promise.all([...phone].filter(f=>f.startsWith('horoscope-scene/')).sort().map(stats));
   await writeFile(report,JSON.stringify({scope:'Unique cold-start production scene and decoder files. Uncompressed file sizes, with scene implementation JS counted separately as in M5.',
-    files,groupBytes,M6:baseline.M6,refined:total,increment:total-baseline.M6,headroom:25_000_000-total,
+    files,groupBytes,previous:baseline.refined,current:total,increment:total-baseline.refined,headroom:25_000_000-total,
+    engineAndLoaders:{files:runtime,bytes:runtimeBytes},sceneIncludingRuntime:total+runtimeBytes+codeBytes,allColdBytes,
     implementationCode:{files:code,bytes:codeBytes,previousBytes:previousCode,increment:codeBytes-previousCode},
     phone:{files:phoneFiles,bytes:phoneFiles.reduce((n,f)=>n+f.bytes,0)}},null,2)+'\n');
 }
@@ -48,7 +53,8 @@ try {
   browser = await chromium.launch({channel:'chromium',args:['--disable-background-networking']});
   const names = ['garden','hall','lantern','cedar'];
   for (const [name,width,memory,failure] of [
-    ['desktop',1440,8], ['boundary',650,8], ['phone',649,8], ['low-memory',1440,2],
+    ['desktop',1440,8], ['boundary',650,8], ['phone',649,8], ['low-memory',1440,2],['low-core',1440,8],['save-data',1440,8],
+    ['software',1440,8],['touch-unknown-memory',1024,null],['desktop-unknown-memory',1440,null],
     ['failed mesh',1440,8,'/hall_desktop.glb'], ['failed lightmap',1440,8,'/0-sky.ktx2'],
     ['failed panorama',1440,8,'/shakkei-dusk.avif'], ['failed sky mask',1440,8,'/shakkei-sky.png'],
     ['failed moss field',1440,8,'/moss-field.avif'],
@@ -57,7 +63,16 @@ try {
   ]) {
     const context = await browser.newContext({viewport:{width,height:900}, reducedMotion:'reduce',
       serviceWorkers:'block',locale:'zh-CN'});
-    await context.addInitScript(v=>Object.defineProperty(navigator,'deviceMemory',{get:()=>v}),memory);
+    await context.addInitScript(([profile,mem])=>{
+      Object.defineProperty(navigator,'deviceMemory',{get:()=>mem??undefined});
+      if(profile==='low-core')Object.defineProperty(navigator,'hardwareConcurrency',{get:()=>2});
+      if(profile==='save-data')Object.defineProperty(navigator,'connection',{get:()=>({saveData:true})});
+      if(profile==='touch-unknown-memory')Object.defineProperty(navigator,'maxTouchPoints',{get:()=>5});
+      if(profile==='software'){
+        const get=WebGL2RenderingContext.prototype.getParameter;
+        WebGL2RenderingContext.prototype.getParameter=function(key){return key===0x9246?'SwiftShader':get.call(this,key);};
+      }
+    },[name,memory]);
     const paths = new Set(), errors = [];
     await context.route(/^https?:/,route=>{
       const url = new URL(route.request().url());
@@ -72,11 +87,16 @@ try {
     await page.goto(origin+'/zh/horoscope.html?fx=scene',{waitUntil:'domcontentloaded'});
     await page.locator('#starGarden[open] canvas.ready').waitFor({timeout:90_000});
     assert.equal(await page.evaluate(()=>typeof window.hoshimiCapture),'undefined');
-    const desktop = width>=650 && memory>4;
+    const desktop = width>=650 && (memory==null || memory>4) &&
+      !['low-core','save-data','software','touch-unknown-memory'].includes(name);
     for (const part of names) {
       const asset=['garden','cedar'].includes(part)?'m5/'+part+'.glb':part+'_desktop.glb';
       assert.equal(paths.has('/horoscope-scene/'+asset),desktop,name);
       assert.equal(paths.has('/horoscope-scene/'+part+'.glb'),!desktop || Boolean(failure),name);
+    }
+    if (!failure) {
+      const vignette=await page.locator('.garden-vignette').evaluate(n=>getComputedStyle(n).backgroundImage);
+      assert.equal(vignette==='none',desktop,name+' desktop canvas treatment');
     }
     const maps = [...paths].filter(p=>p.startsWith('/horoscope-scene/lightmaps/'));
     if (!desktop || ['/hall_desktop.glb','/m5/cedar-color.ktx2'].includes(failure)) assert.equal(maps.length,0,name);
@@ -119,22 +139,28 @@ try {
     const pills = page.locator('#starGarden[data-shot=sky] #gardenPillars dd');
     await pills.first().waitFor();
     assert.equal(await pills.count(),known ? 4 : 3,name);
+    if(name==='desktop'){
+      await page.locator('#gardenRead').click();
+      await page.waitForFunction(()=>!document.querySelector('#starGarden').open &&
+        document.querySelector('#bzWrap').textContent.trim().length>0 &&
+        document.querySelector('#pillarRow').children.length>0);
+    }
     assert.deepEqual(errors,[],name);
-    console.log(name, 'OK, lightmap requests',maps.length,'pillars',await pills.count());
+    console.log(name, 'OK, lightmap requests',maps.length,'pillars',known?4:3);
     await context.close();
   }
   if (report) await auditResources();
   const review = await browser.newPage();
   await review.goto(pathToFileURL(resolve('docs/horoscope-scene/compare/index.html')).href);
-  for (const [stage,lighting] of [['M6.1','on'],['M6.1','off'],['M6','on'],['M6','off'],['M5','on'],['M5','off'],['M4','on'],['M4','off'],['M3','on'],['M3','off'],['M2','on'],['M2','off'],['M1','off'],['M0','on']]) {
+  for (const [stage,lighting] of [['M6.2','on'],['M6.2','off'],['M6.1','on'],['M6.1','off'],['M6','on'],['M6','off'],['M5','on'],['M5','off'],['M4','on'],['M4','off'],['M3','on'],['M3','off'],['M2','on'],['M2','off'],['M1','off'],['M0','on']]) {
     await review.selectOption('#stage',stage); await review.selectOption('#lighting',lighting);
     const paths = await review.locator('figure img').evaluateAll(async images=>{
       await Promise.all(images.map(i=>i.decode()));
       return images.map(i=>i.getAttribute('src'));
     });
     const expected = ['gate','eaves','rise'].flatMap(n=>['M0/'+n+'-'+lighting+'.png',
-      stage+'/'+n+(['M2','M3','M4','M5','M6','M6.1'].includes(stage) && lighting==='off' ? '-off' : '')+'-web.png']);
-    if(['M2','M3','M4','M5','M6','M6.1'].includes(stage))expected.push(...[1,2,3,4].map(i=>stage+'/eaves-lamp'+i+'-web.png'));
+      stage+'/'+n+(['M2','M3','M4','M5','M6','M6.1','M6.2'].includes(stage) && lighting==='off' ? '-off' : '')+'-web.png']);
+    if(['M2','M3','M4','M5','M6','M6.1','M6.2'].includes(stage))expected.push(...[1,2,3,4].map(i=>stage+'/eaves-lamp'+i+'-web.png'));
     if(stage==='M4' && lighting==='on')expected.push(...['moss-detail','moss-close-detail','stones-detail','granite-detail',
       'lacquer-detail','timber-detail','roof-detail','paper-detail','water-detail'].map(f=>'M4/'+f+'.png'),'M4/pond-pair.jpg');
     if(stage==='M5' && lighting==='on'){
@@ -145,6 +171,7 @@ try {
       })));
       assert.deepEqual(clips,[10,10]);
     }
+    if(stage==='M6.2' && lighting==='on')expected.push(...['gate-surfaces','eaves-surfaces','crown-200','gate-wind','eaves-wind','rise-wind','pond-web'].map(f=>'M6.2/'+f+'.png'));
     if(stage==='M6.1')expected.push('M6.1/washi-detail.png','M6.1/washi-close.png','M6.1/washi-ink.png');
     if(stage==='M6' && lighting==='on'){
       expected.push(...['lamp-ramp','eaves-penumbra','ground-penumbra','sky-wind'].map(f=>'M6/'+f+'.png'));

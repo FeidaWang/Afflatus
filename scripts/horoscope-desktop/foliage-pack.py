@@ -10,7 +10,7 @@ out=root/'m5'
 out.mkdir(exist_ok=True)
 families={'maple','sakura','pine','shrub','cedar'}
 for part in ('garden','cedar'):
-    src=(root/(part+'_desktop.glb')).read_bytes()
+    src=(Path(__file__).parent/'m2-source'/(part+'_desktop.glb')).read_bytes()
     length=struct.unpack_from('<I',src,12)[0]
     doc=json.loads(src[20:20+length])
     binary=src[28+length:]

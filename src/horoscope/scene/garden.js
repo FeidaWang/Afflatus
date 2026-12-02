@@ -4,7 +4,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import layout from './layout.json';
 import { createFoliage, leafFamily } from './vegetation.js';
 import pondOutline from './pond.json';
-import { inscription, makeAstrolabe } from './astrolabe.js';
+import { inscription, makeAstrolabe, makeMarkers } from './astrolabe.js';
 
 const ROOT = '/horoscope-scene/';
 const v = (x,y,z) => new THREE.Vector3(x,y,z);
@@ -52,9 +52,7 @@ function makeSky(texture, environment) {
           float visibility=texture2D(skyMask,panoUv).r;
           float sky=visibility * smoothstep(0., .04, h);
           vec3 col=radiance * exposure * mix(vec3(1.),vec3(.66,.80,1.),night);
-          #ifdef TONE_MAPPING
-            col=AgXToneMapping(col);
-          #endif
+
           float aerial=(1.-exp(-pow(min(depth,70.)*.014,2.))) * (1.-visibility);
           col=mix(col,mix(vec3(.085,.12,.16),vec3(.015,.025,.046),night),aerial);
           col+=sky*stars*mix(.015,.72,night);
@@ -67,6 +65,9 @@ function makeSky(texture, environment) {
           col=mix(mix(vec3(.13,.16,.19),vec3(.018,.026,.043),night),col,smoothstep(-.02,.04,h));
         #endif
         gl_FragColor=vec4(col,1.);
+        #ifdef GARDEN_PANORAMA
+          #include <tonemapping_fragment>
+        #endif
         #include <colorspace_fragment>
         #include <dithering_fragment>
       }`
@@ -94,6 +95,7 @@ function release(root) {
 
 function useDesktopAssets(renderer) {
   if (innerWidth < 650 || navigator.connection?.saveData) return false;
+  if (navigator.deviceMemory == null && navigator.maxTouchPoints > 1) return false;
   if (navigator.deviceMemory <= 4 || navigator.hardwareConcurrency <= 4) return false;
   const gl = renderer.getContext();
   const info = gl.getExtension('WEBGL_debug_renderer_info');
@@ -103,8 +105,12 @@ function useDesktopAssets(renderer) {
 }
 
 export async function createGarden(host,{windStrength=1}={}) {
-  const renderer = new THREE.WebGLRenderer({antialias:true,powerPreference:'low-power'});
-  const canvas = renderer.domElement;
+  // Coverage AA uses fragment alpha for the sample mask. The garden is
+  // opaque; never composite the poster through those partially covered samples.
+  const canvas=document.createElement('canvas');
+  const context=canvas.getContext('webgl2',{alpha:false,antialias:true,powerPreference:'low-power'});
+  if (!context) throw Error('WebGL 2 unavailable');
+  const renderer=new THREE.WebGLRenderer({canvas,context});
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(layout.verticalFov,1,.045,105);
   let lighting, environment, desktopEnvironment, litter, shadowModule, atmosphereModule;
   const foliage=createFoliage(renderer,windStrength);
@@ -190,6 +196,13 @@ export async function createGarden(host,{windStrength=1}={}) {
       if (node.material.name.startsWith('M1_lacquer~')) {
         node.material = desktopEnvironment.lacquerMaterial(node.material);
       }
+      if (node.name==='desktop_hd_01_goyomatsu_LOD0' && node.material.name==='M1_bark') {
+        desktopEnvironment.refineTrunk(node.geometry);
+      }
+      if (/koetsu|kenninji/i.test(node.name+' '+node.parent?.name) && node.material.name.startsWith('M1_trim')) {
+        node.material=node.material.clone();
+        node.material.userData.bambooFence=true;
+      }
       if (isPathStone(node) && node.material.roughnessMap) {
         node.material = node.material.clone();
         node.material.roughness *= .56;
@@ -207,7 +220,7 @@ export async function createGarden(host,{windStrength=1}={}) {
   if(litter)scene.add(litter);
   scene.fog = new THREE.FogExp2(desktop ? 0x566575 : 0xa79aa2,.022);
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, innerWidth<650 ? 1.25 : 1.5));
-  renderer.toneMapping=THREE.ACESFilmicToneMapping; renderer.toneMappingExposure=1.24;
+  renderer.toneMapping=desktop ? THREE.AgXToneMapping : THREE.ACESFilmicToneMapping; renderer.toneMappingExposure=1.24;
   const fill = new THREE.HemisphereLight(0xbfcce8,0x6e6758,1.38);
   const sun = new THREE.DirectionalLight(0xffca92,1.85); sun.position.set(12,16,3);
   if (desktop) {
@@ -252,10 +265,21 @@ export async function createGarden(host,{windStrength=1}={}) {
   cedar.scene.updateMatrixWorld(true);
   const treeForms=desktop ? cedar.scene.userData.forestForms.map(v=>v==='B'?'B':'A') :
     forestTransforms.map((m,i)=>i%3===0?'B':'A');
+  // Group nearby instances for frustum culling at the gate and under the eaves.
+  const sectors = new Map();
+  forestTransforms.forEach((matrix,i)=>{
+    const pos=matrix.elements;
+    const cell=desktop ? [Math.floor(pos[12]/9),Math.floor(pos[14]/9)].join('/') : '';
+    const key=treeForms[i]+cell;
+    if (!sectors.has(key)) sectors.set(key,[]);
+    sectors.get(key).push(i);
+  });
   const forestCounts=Object.fromEntries(['A','B'].map(f=>[f,treeForms.filter(v=>v===f).length]));
+  const distantMaterials=new Map();
   cedar.scene.traverse(node=>{
     if(!node.isMesh)return;
-    for(const form of ['A','B']){
+    for(const ids of sectors.values()){
+      const form=treeForms[ids[0]];
       if(desktop && (node.userData.cedarForm||'A')!==form)continue;
       let geometry=node.geometry;
       if(!desktop && form==='B'){
@@ -269,15 +293,25 @@ export async function createGarden(host,{windStrength=1}={}) {
         }
         geometry.computeVertexNormals();geometry.computeBoundingSphere();
       }
-      const trees=new THREE.InstancedMesh(geometry,node.material,forestCounts[form]);
+      let material=node.material;
+      if (desktop && leafFamily(material.name)) {
+        if (!distantMaterials.has(material)) {
+          const crown=material.clone();
+          crown.userData.distantCrown=true;
+          distantMaterials.set(material,crown);
+        }
+        material=distantMaterials.get(material);
+      }
+      const trees=new THREE.InstancedMesh(geometry,material,ids.length);
       trees.name='Cedar '+form+' '+node.name;
       let j=0;
-      forestTransforms.forEach((m,i)=>{
-        if(treeForms[i]!==form)return;
+      ids.forEach(i=>{
+        const m=forestTransforms[i];
         // Deterministic variation shared by the wood and crown of this instance.
         const seed=(i*.61803398875+.27)%1, tone=(i*.41421356237+.13)%1;
+        const spread=desktop ? (leafFamily(material.name) ? 1.14 : .90) : .94;
         const adjustment=new THREE.Matrix4().makeRotationY((seed-.5)*.38)
-          .scale(v(.94+.12*tone,.94+.14*seed,.94+.12*tone));
+          .scale(v(spread+.12*tone,.94+.14*seed,spread+.12*tone));
         trees.setMatrixAt(j,m.clone().multiply(adjustment).multiply(node.matrixWorld));
         trees.setColorAt(j++,new THREE.Color(.84+.15*tone,.90+.10*seed,.82+.16*(1-tone)));
       });
@@ -296,8 +330,8 @@ export async function createGarden(host,{windStrength=1}={}) {
         node.material=node.material.clone(); node.material.emissive.set(0xffa447);
         if (desktop) {
           node.material.emissiveMap = node.material.map;
-          node.material.emissive.setRGB(1.82,.52,.31);
-          node.material.color.multiply(new THREE.Color(.229,.229,.245));
+          node.material.emissive.setRGB(2.05,.83,.49);
+          node.material.color.multiply(new THREE.Color(.125,.125,.139));
         }
         panels.push(node.material);
       }
@@ -392,7 +426,20 @@ export async function createGarden(host,{windStrength=1}={}) {
   water.rotation.x=-Math.PI/2;water.position.y=-.079;water.receiveShadow=true;scene.add(water);
 
   const atmosphere = desktop ? atmosphereModule.createLanternAtmosphere(scene,layout.eavesAnchors,trail) : null;
-  let dial, inscriptions=[], progress=0, target=0, previewLights=0, journey, frame=0, disposed=false;
+  const dial=makeAstrolabe();
+  dial.visible=false;dial.position.copy(aim.getPoint(1));scene.add(dial);
+  dial.traverse(n=>{if(n.material?.map)renderer.initTexture(n.material.map);});
+  const inscriptions=lanterns.map(({mount})=>{
+    const patch = desktopShell ? desktopEnvironment.washiInscription(desktopShell) : new THREE.PlaneGeometry(.16,.16);
+    const map=inscription('','#352a25',67);
+    const options={map,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1};
+    const pigment=desktopShell ? new THREE.MeshLambertMaterial({...options,emissive:0xffffff,emissiveMap:map}) :
+      new THREE.MeshBasicMaterial(options);
+    const ink=new THREE.Mesh(patch,pigment);
+    if (!desktopShell) { ink.rotation.y=Math.PI;ink.position.set(0,-.285,-.125); }
+    ink.visible=false;mount.add(ink);return ink;
+  });
+  let markers, progress=0, target=0, previewLights=0, journey, frame=0, disposed=false;
   const fades = lanterns.map(() => ({from:0, to:0, start:0}));
   const weights = [0,0,0,0], liveWeights = weights.slice();
   let fixedLights = 1;
@@ -424,7 +471,7 @@ export async function createGarden(host,{windStrength=1}={}) {
       if(woody && !branch)node.layers.enable(3);
       if(!family && node!==dome && node!==water && material.depthWrite)node.layers.enable(4);
     }
-    if(desktop && foliage.samples>1 && material.userData.coverageTail && leafFamily(material.name)!=='litter'){
+    if(desktop && foliage.samples>1 && !material.userData.distantCrown && material.userData.coverageTail && leafFamily(material.name)!=='litter'){
       let fringe=fringeMaterials.get(material);
       if(!fringe){
         fringe=material.clone();lighting.apply(fringe,node.geometry);foliage.apply(fringe,false,true);
@@ -442,12 +489,24 @@ export async function createGarden(host,{windStrength=1}={}) {
     if(desktop)desktopEnvironment.applyFinish(material,environment.mossField,finishProbes);
     foliage.apply(material,branch);
     shadows?.apply(material,material.userData.m2Atlas !== undefined);
+    if (desktop && material.name==='M1_fittings') material.color.setRGB(.22,.12,.065);
+    if (desktop && woody) material.emissive.setRGB(.0028,.0017,.0011);
     if (material.name.startsWith('M1_window')) {
-      material.emissive.multiply(new THREE.Color(1.45,.95,.78));
+      material.color.multiply(new THREE.Color(.85,.65,.49));
+      material.emissive.multiply(new THREE.Color(1.20,.78,.74));
       windows.add(material);
     }
   });
   for(const [parent,edge] of fringes)parent.add(edge);
+  // Reflect nearby opaque scenery and the core canopy; tiny debris and
+  // distant tree instances already have silhouettes in the panorama.
+  if (desktop) {
+    water.camera.layers.set(7);
+    scene.traverse(obj=>{
+      if (!obj.userData.foliageFringe && !obj.name.startsWith('Autumn fallen ') &&
+          !obj.name.startsWith('Cedar ')) obj.layers.enable(7);
+    });
+  }
   function applyWeights(time, reduced) {
     for (const [i, {panels}] of lanterns.entries()) {
       const flicker = reduced ? 1 : 1+.020*Math.sin(time*(2.1+i*.37)+i*2.2)
@@ -463,7 +522,7 @@ export async function createGarden(host,{windStrength=1}={}) {
   function setFixed(value) {
     lighting.fixed.value = fixedLights = value;
     pathPanels.forEach(m => { m.emissiveIntensity = value*1.65; });
-    windows.forEach(m => { m.emissiveIntensity = value*7.4; });
+    windows.forEach(m => { m.emissiveIntensity = value*5.3; });
   }
   if (lighting) setFixed(1);
   let activeMotion, onArrival, drag, yaw=0, pitch=0;
@@ -492,33 +551,38 @@ export async function createGarden(host,{windStrength=1}={}) {
       camera.position.fromArray(materialView.eye);
       camera.lookAt(...materialView.aim);
     }
+    camera.fov=materialView?.fov??layout.verticalFov;
     camera.aspect=w/h;
-    const [offsetX, offsetY] = w>650 ? layout.desktopViewOffset : [0, .18];
+    const [offsetX, offsetY] = w>=650 ? layout.desktopViewOffset : [0, .18];
     camera.setViewOffset(w,h,w*offsetX,h*offsetY,w,h);
     dome.position.copy(camera.position); dome.material.uniforms.night.value=ascent;
     if (environment) {
       const exposure = desktopEnvironment.duskExposure * THREE.MathUtils.lerp(1, desktopEnvironment.nightExposure, ascent);
-      // Match the unobstructed M0 sky through the page's existing overlay.
+      // Calibrate the background in scene-linear space before desktop AgX.
       dome.material.uniforms.exposure.value = exposure * THREE.MathUtils.lerp(1.85,1.25,ascent);
       scene.environmentIntensity = exposure * environmentGain;
     }
-    scene.fog.density=desktop ? .014 + ascent*.012 : .024+ascent*.025;
-    if(dial){
+    scene.fog.density=desktop ? .009 + ascent*.017 : .024+ascent*.025;
+    if(markers){
       dial.visible=progress>5.1 && !captureDusk;
       dial.scale.setScalar((w/h<1 ? Math.min(4.05*w/h,2.85) : 3.65)*Math.max(.005,ascent));
       dial.lookAt(eye.getPoint(1));dial.rotateY(yaw);dial.rotateX(pitch);
     }
     for(const [i,{panels}] of lanterns.entries()){
-      const lit = inscriptions[i] ? THREE.MathUtils.smoothstep(progress,4+i*.1,4.5+i*.1) : 0;
+      const lit = inscriptions[i].userData.inscribed ? THREE.MathUtils.smoothstep(progress,4+i*.1,4.5+i*.1) : 0;
       if (!desktop) for(const m of panels)m.emissiveIntensity=.03+lit*1.7+(i<previewLights ? .48 : 0);
-      if(inscriptions[i]) inscriptions[i].visible=lit>.15;
+      inscriptions[i].visible=lit>.15;
     }
     if (water.material.uniforms?.waveTime) {
       water.material.uniforms.waveTime.value=captureMode ? captureWave : reducedWaves.matches ? 0 : performance.now()*.001;
     }
     const windTime=captureMode?captureWind:performance.now()*.001;
     foliage.update(windTime,reducedWaves.matches);
-    if (lighting) applyWeights(captureMode ? captureLampTime : windTime,reducedWaves.matches);
+    litter?.userData.updateDetail(camera.position);
+    if (lighting) {
+      applyWeights(captureMode ? captureLampTime : windTime,reducedWaves.matches);
+      inscriptions.forEach((ink,i)=>{ink.material.emissiveIntensity=.6*liveWeights[i];});
+    }
     if(desktop && foliage.wind.value && Math.abs(windTime-lastBreezeReflection)>.10){
       water.invalidateReflection();lastBreezeReflection=windTime;
     }
@@ -578,16 +642,16 @@ export async function createGarden(host,{windStrength=1}={}) {
     if (!lampFrame) fadeAt(now);
   }
   function setChart(model){
-    if(dial){scene.remove(dial);release(dial);}
-    inscriptions.forEach(text=>{text.removeFromParent();release(text);});
+    if(markers){dial.remove(markers);release(markers);}
     if (lighting) preview(lanterns.map((_,i) => i < model.pillars.length));
-    inscriptions=model.pillars.map(({name},i)=>{
-      const patch = desktopShell ? desktopEnvironment.washiInscription(desktopShell) : new THREE.PlaneGeometry(.16,.16);
-      const ink=new THREE.Mesh(patch,new THREE.MeshBasicMaterial({map:inscription(name,'#352a25',67),transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1}));
-      if (!desktopShell) { ink.rotation.y=Math.PI;ink.position.set(0,-.285,-.125); }
-      lanterns[i].mount.add(ink);return ink;
+    inscriptions.forEach((ink,i)=>{
+      const name=model.pillars[i]?.name;
+      ink.userData.inscribed=Boolean(name);
+      if (name) renderer.initTexture(inscription(name,'#352a25',67,ink.material.map));
     });
-    dial=makeAstrolabe(model.markers);dial.position.copy(aim.getPoint(1));scene.add(dial);yaw=pitch=0;pose();
+    markers=makeMarkers(model.markers);dial.add(markers);
+    markers.traverse(n=>{if(n.material?.map)renderer.initTexture(n.material.map);});
+    yaw=pitch=0;pose();
   }
   const resize=new ResizeObserver(pose), events=new AbortController(), opts={signal:events.signal};
   host.addEventListener('keydown',e=>{
@@ -618,6 +682,22 @@ export async function createGarden(host,{windStrength=1}={}) {
     else pose();
   },opts);
   reducedWaves.addEventListener('change',pose,opts);
+  if (desktop) {
+    // Entering the gate reveals new materials in both cameras. Upload their
+    // maps and compile each output variant before the first interactive flight.
+    const textures=new Set();
+    scene.traverse(n=>{
+      if(n.material)for(const value of Object.values(n.material))if(value?.isTexture)textures.add(value);
+    });
+    for(const texture of textures)renderer.initTexture(texture);
+    lighting.prepare(renderer);
+    await shadows.prepare(renderer);
+    await renderer.compileAsync(scene,camera);
+    renderer.setRenderTarget(water.getRenderTarget());
+    try { await renderer.compileAsync(scene,water.camera); }
+    finally { renderer.setRenderTarget(null); }
+  }
+  canvas.dataset.tier=desktop?"desktop":"phone";
   host.append(canvas);resize.observe(host);pose();canvas.classList.add('ready');
   return {travel,finish,preview,setChart,
     setWindStrength(value){foliage.setStrength(value);pose();},
@@ -723,12 +803,35 @@ export async function createGarden(host,{windStrength=1}={}) {
         value.forEach((v,i) => { weights[i]=v; fades[i]={from:v,to:v,start:0}; });
         setFixed(fixed); pose();
       },
+      captureSurface(x,y) {
+        const ray=new THREE.Raycaster();
+        ray.setFromCamera(new THREE.Vector2(2*x/host.clientWidth-1,1-2*y/host.clientHeight),camera);
+        const hit=ray.intersectObjects([grounds.scene,hall.scene],true)[0];
+        return hit && {name:hit.object.name,material:hit.object.material.name,position:hit.point.toArray(),
+          normal:hit.face.normal.clone().transformDirection(hit.object.matrixWorld).toArray()};
+      },
+      capturePasses() {
+        const info=renderer.info;
+        const measure=fresh=>{
+          if(fresh)water.invalidateReflection();
+          info.reset();pose();return info.render.triangles;
+        };
+        info.autoReset=false;
+        try {
+          measure(true);
+          const main=measure(false);
+          return {main,mirror:measure(true)-main,shadows:shadows.metrics()};
+        } finally {info.autoReset=true;}
+      },
       captureMetrics() {
         let sceneTriangles = 0;
         scene.traverseVisible(node => {
           if (node.isSprite) sceneTriangles += 2;
-          else if (node.isMesh) sceneTriangles += (node.geometry.index?.count ?? node.geometry.attributes.position.count)
-            / 3 * (node.isInstancedMesh ? node.count : 1);
+          else if (node.isMesh) {
+            const g=node.geometry, n=g.index?.count??g.attributes.position.count;
+            const indices=Math.min(n-g.drawRange.start,g.drawRange.count);
+            sceneTriangles+=indices/3*(node.isInstancedMesh?node.count:g.isInstancedBufferGeometry?g.instanceCount:1);
+          }
         });
         return { tier: desktop ? 'desktop' : 'phone', triangles: renderer.info.render.triangles, sceneTriangles,
           ...(lighting ? { lights:[...weights],liveLights:[...liveWeights],shadows:shadows.metrics() } : {}), foliage:{samples:foliage.samples,wind:foliage.wind.value,

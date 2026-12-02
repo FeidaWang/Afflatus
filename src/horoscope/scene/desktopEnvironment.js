@@ -5,7 +5,7 @@ import {
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 export { loadLitter } from './desktopLitter.js';
 export { makePond } from './desktopPond.js';
-export { applyFinish, lacquerMaterial, washiShell, washiInscription } from './desktopMaterials.js';
+export { applyFinish, lacquerMaterial, refineTrunk, washiShell, washiInscription } from './desktopMaterials.js';
 
 // The M0 camera uses +2.65 stops, while the web renderer already applies 1.24.
 export const duskExposure = 2 ** 2.65 / 1.24;

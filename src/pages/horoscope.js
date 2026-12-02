@@ -1732,6 +1732,16 @@ import synthesisWorkerUrl from '../workers/horoscopeSynthesis.worker.js?worker&u
     resultInputs[prefix] = assumptionInput(prefix);
     $(prefix + 'ResultAssumptions').textContent = birthAssumptions(resultInputs[prefix], state.lang);
   }
+  // The modal only needs the four pillars. Lay out the long reading once
+  // the garden closes, when that document is visible again.
+  let pendingGardenReading;
+  $('starGarden').addEventListener('close',async ()=>{
+    const profile=pendingGardenReading;
+    pendingGardenReading=undefined;
+    if (!profile || profile!==state.me) return;
+    try { await renderMine(); await renderSyn(); }
+    catch { formError('b', T('The chart could not load. Reload to retry.', '星盘未能加载，请刷新后重试。')); }
+  });
   $('birthForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     const b = readBirth('b');
@@ -1746,7 +1756,19 @@ import synthesisWorkerUrl from '../workers/horoscopeSynthesis.worker.js?worker&u
     const saved = saveProfile(b);
     $('bSaveStatus').textContent = saved ? T('Saved in this browser.', '已保存在此浏览器。') : T('Calculated for this visit only; browser storage is unavailable.', '仅供本次使用；浏览器存储不可用，未保存。');
     resultAssumptions('b');
-    try { await renderMine(); await renderSyn(); document.dispatchEvent(new CustomEvent('afflatus-chart-created')); }
+    try {
+      if ($('starGarden').open) {
+        const {computeBazi}=await import('../lib/bazi.js');
+        if (state.me!==b) return;
+        if ($('starGarden').open) {
+          mineRenderEpoch++;
+          state.mineChart=computeBazi(b);
+          pendingGardenReading=b;
+          $('mineSec').hidden=false;
+        } else { await renderMine(); await renderSyn(); }
+      } else { await renderMine(); await renderSyn(); }
+      document.dispatchEvent(new CustomEvent('afflatus-chart-created'));
+    }
     catch { formError('b', T('The chart could not load. Reload the page and try again; your details stay local.', '星盘未能加载，请刷新页面后重试；资料仍仅保留在本机。')); }
     finally { button.disabled = false; $('birthForm').removeAttribute('aria-busy'); }
   });

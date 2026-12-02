@@ -53,7 +53,10 @@ for part in PARTS:
         assert v.min()<v.max(),(part,family)
         stats['AO'][part+'/'+family] = [int(v.min()),int(np.median(v)),int(v.max())]
     f = work/'packed'/(part+'_desktop.glb')
-    stats['files'][f.name] = {'bytes':f.stat().st_size,'sha256':hashlib.sha256(f.read_bytes()).hexdigest()}
+    if '--live' in sys.argv:
+        root = Path('public/horoscope-scene')
+        f = root/'m5'/(part+'.glb') if part in ('garden','cedar') else root/f.name
+    stats['files'][str(f.relative_to(root)) if '--live' in sys.argv else f.name] = {'bytes':f.stat().st_size,'sha256':hashlib.sha256(f.read_bytes()).hexdigest()}
 
 for page,rows in sorted(pages.items()):
     tri = np.concatenate(rows).astype('d')
@@ -96,4 +99,8 @@ if '--geometry-only' not in sys.argv:
     assert stats['lightmapBytes']<=8_000_000
     assert stats['desktopGlbBytes']+stats['lightmapBytes']<=25_000_000
     (work/'lighting-audit.json').write_text(json.dumps(stats,indent=2)+'\n')
+if '--geometry-only' in sys.argv:
+    stats.pop('samples')
+    stats.pop('denoiser')
+    (work/'geometry-audit.json').write_text(json.dumps(stats,indent=2)+'\n')
 print('Near-area m² and minimum texels/m:',stats['nearAreaM2'],stats['minimumNearTexelsPerMetre'])

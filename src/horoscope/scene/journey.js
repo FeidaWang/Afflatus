@@ -102,6 +102,8 @@ export function mountGardenJourney(readChart) {
           sunAudit: view.captureSunAudit,
           m6: view.captureM6,
           draw: view.drawCaptureFrame,
+          surface: view.captureSurface,
+          passes: view.capturePasses,
           metrics: view.captureMetrics,
         };
       }

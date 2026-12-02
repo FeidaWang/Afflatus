@@ -11,7 +11,7 @@ import { findRouteByPath } from '../src/config/siteManifest.js';
 const root = resolve(import.meta.dirname, '..');
 const { values } = parseArgs({ options: {
   output: { type: 'string' },
-  stage: { type: 'string', default: 'M6.1' },
+  stage: { type: 'string', default: 'M6.2' },
   'compare-to': { type: 'string' },
   benchmark: { type: 'boolean', default: false },
   details: { type: 'boolean', default: false },
@@ -96,19 +96,25 @@ try {
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     });
   }
-  if (!values.output && ['M0','M1','M2','M3','M4','M5','M6'].includes(values.stage)) {
+  if (!values.output && ['M0','M1','M2','M3','M4','M5','M6','M6.1'].includes(values.stage)) {
     throw Error('Use the original stage commit to replace a historical capture');
   }
-  const baking = ['M2','M3','M4','M5','M6','M6.1'].includes(values.stage);
+  const baking = ['M2','M3','M4','M5','M6','M6.1','M6.2'].includes(values.stage);
   async function lights(weights, fixed) {
     await page.evaluate(async ([w,f]) => {
       window.hoshimiCapture.lights(w,f);
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     }, [weights,fixed]);
   }
-  const screenshot = (file) => page.screenshot({
-    ...(file ? {path:join(output,file)} : {}), animations:'disabled', caret:'hide',
-  });
+  async function screenshot(file) {
+    const png=await page.evaluate(()=>{
+      window.hoshimiCapture.draw();
+      return document.querySelector('.garden-world canvas').toDataURL('image/png').split(',')[1];
+    });
+    const bytes=Buffer.from(png,'base64');
+    if(file) await writeFile(join(output,file),bytes);
+    return bytes;
+  }
   const sceneStats = {};
   for (const name of Object.keys(shots)) {
     await jump(name);
@@ -120,7 +126,14 @@ try {
     sceneStats[name] = await page.evaluate(() => window.hoshimiCapture.metrics());
     if (values.stage === 'M0' && !values.output && sceneStats[name].tier === 'desktop') throw Error('M0 baseline belongs to the original web assets');
     if (values.stage !== 'M0' && sceneStats[name].tier !== 'desktop') throw Error('Expected desktop assets');
-    await page.screenshot({ path: join(output, name + '-web.png'), animations: 'disabled', caret: 'hide' });
+    await screenshot(name+'-web.png');
+    if (values.stage==='M6.2') {
+      sceneStats[name].passes=await page.evaluate(()=>window.hoshimiCapture.passes());
+      await page.emulateMedia({reducedMotion:'no-preference'});
+      await page.evaluate(()=>window.hoshimiCapture.foliage({time:1.3}));
+      await screenshot(name+'-wind.png');
+      await page.emulateMedia({reducedMotion:'reduce'});
+    }
     console.log('Captured', name);
     if (previous) console.log(await comparePixels(name + '-web.png'));
   }
@@ -156,7 +169,7 @@ try {
     }
     const targetRegions = {
       gate:{moss:[1095,818,200,110],torii:[1577,550,45,82],boulders:[1104,679,36,21],stones:[1028,677,160,80]},
-      eaves:{wood:[809,564,140,100],lowerBoards:[1000,870,340,90],roof:[736,103,200,110]},
+      eaves:{paper:[978,452,61,77],window:[1068,595,176,145],ground:[1734,926,176,145],crown3:[960,0,320,270],crown4:[1280,0,320,270],crown5:[1600,0,320,270],wood:[809,564,140,100],lowerBoards:[1000,870,340,90],roof:[736,103,200,110]},
       rise:{sky:[680,90,180,100]},
     };
     const targetMeans = {};
@@ -177,6 +190,16 @@ try {
       }
     }
     await writeFile(join(output,'reference-luma.json'),JSON.stringify(targetMeans,null,2)+'\n');
+    if (values.stage==='M6.2') {
+      for (const [name,patch] of Object.entries(targetMeans)) {
+        if(name==='rise_sky') continue; // The chart's night sky and the Cycles dusk sky have different targets.
+        const tolerance=name.startsWith('eaves_crown')?.15:.10;
+        for(const state of ['on','off']){
+          const reference=patch['M0_'+state], measured=patch[values.stage+'_'+state];
+          assert(Math.abs(measured-reference)<=reference*tolerance,name+' '+state+' outside Cycles tolerance');
+        }
+      }
+    }
     const results = [];
     for (let i=0;i<4;i++) {
       const entry={lamp:i+1};
@@ -255,6 +278,10 @@ try {
       hourIntermediateFrames:hourFrames.filter(row=>row[4]>0 && row[4]<1).length,
     },null,2)+'\n');
     await details.locator('summary').click();
+  }
+  if (values.stage === 'M6.2') {
+    const {auditReview} = await import('./horoscope-desktop/review-audit.mjs');
+    await auditReview({page,output,compare,jump,lights,screenshot});
   }
   if (values.stage === 'M6.1') {
     const { auditLantern } = await import('./horoscope-desktop/lantern-audit.mjs');
@@ -346,7 +373,7 @@ try {
       await page.evaluate(()=>window.hoshimiCapture.materialView('pond'));
       stats.pond = {cached:await frameTimes(), refreshedEveryFrame:await frameTimes(true)};
     }
-    if(['M5','M6','M6.1'].includes(values.stage)){
+    if(['M5','M6','M6.1','M6.2'].includes(values.stage)){
       await page.emulateMedia({reducedMotion:'no-preference'});
       stats.animated={};
       for(const name of Object.keys(shots)){
@@ -367,6 +394,9 @@ try {
     }
     console.log(stats);
     await writeFile(join(output, 'frame-times.json'), JSON.stringify(stats, null, 2) + '\n');
+    if(values.stage==='M6.2')for(const [name,shot] of Object.entries(sceneStats)) {
+      assert(shot.passes.main<=1_200_000,name+' main pass exceeds 1.2M triangles');
+    }
   }
   assert.deepEqual(pageErrors,[]);
 } finally {

@@ -1,0 +1,123 @@
+{
+  "files": {
+    "m5/garden.glb": {
+      "bytes": 12540168,
+      "sha256": "78c7cf21e921fd7b829688aac3f4db80ae3c1a312a2ef044f3c381acd52ed94e"
+    },
+    "hall_desktop.glb": {
+      "bytes": 6119132,
+      "sha256": "5da351d13c82a5afb12c3ff2b378a7214d14627e0c78383e06b42afe8d5c2190"
+    },
+    "m5/cedar.glb": {
+      "bytes": 860536,
+      "sha256": "cad1cae5ca579b4766788e39b957e20c9f24c54391fe14a1c15409c7c1491ab5"
+    },
+    "lantern_desktop.glb": {
+      "bytes": 420360,
+      "sha256": "62ca6b1d66c00e120b71e7acc3431c0d272e1ea86d64073bcc35887fefec5228"
+    }
+  },
+  "AO": {
+    "garden/M1_bark": [
+      0,
+      18,
+      252
+    ],
+    "garden/M1_pine": [
+      0,
+      96,
+      249
+    ],
+    "garden/M1_shrub": [
+      0,
+      30,
+      230
+    ],
+    "garden/M1_trim": [
+      0,
+      3,
+      244
+    ],
+    "garden/M1_maple": [
+      0,
+      100,
+      255
+    ],
+    "garden/M1_sakura": [
+      0,
+      96,
+      255
+    ],
+    "garden/M1_granite": [
+      0,
+      22,
+      203
+    ],
+    "garden/M1_hemp": [
+      0,
+      0,
+      205
+    ],
+    "garden/M1_cedar": [
+      0,
+      31,
+      247
+    ],
+    "garden/M1_pale": [
+      0,
+      5,
+      17
+    ],
+    "garden/M1_fittings": [
+      0,
+      18,
+      218
+    ],
+    "hall/M1_timber": [
+      0,
+      12,
+      105
+    ],
+    "cedar/M1_cedar-trunk": [
+      0,
+      32,
+      255
+    ],
+    "cedar/M1_cedar": [
+      0,
+      64,
+      255
+    ],
+    "lantern/M1_paper": [
+      0,
+      130,
+      255
+    ],
+    "lantern/M1_rim": [
+      0,
+      0,
+      245
+    ],
+    "lantern/M1_iron": [
+      1,
+      82,
+      184
+    ],
+    "lantern/M1_hemp": [
+      35,
+      137,
+      212
+    ],
+    "lantern/M1_thread": [
+      0,
+      46,
+      255
+    ]
+  },
+  "nearFaces": 171898,
+  "nearAreaM2": 1047.4107009946397,
+  "minimumNearTexelsPerMetre": 65.00126535952006,
+  "medianNearTexelsPerMetre": 86.2347321472895,
+  "overlappingFacePairs": 0,
+  "atlasPages": 10
+}

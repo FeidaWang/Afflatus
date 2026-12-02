@@ -26,7 +26,7 @@ function bathymetry() {
 }
 
 export function makePond(geometry, lighting, granite) {
-  const water = new Reflector(geometry,{textureWidth:640,textureHeight:360,multisample:4,clipBias:.002,
+  const water = new Reflector(geometry,{textureWidth:640,textureHeight:360,multisample:0,clipBias:.002,
     shader:{
       name:'Shakkei reflected pond',
       uniforms:{...Reflector.ReflectorShader.uniforms, waveTime:{value:0}, shore:{value:null},
@@ -72,9 +72,9 @@ export function makePond(geometry, lighting, granite) {
           float path=depth/sqrt(1.-(1.-mu*mu)/(1.333*1.333));
           vec2 floorUv=p-eye.xz*path*.45+slope*depth;
           vec3 mineral=texture2D(stone,floorUv*1.7).rgb;
-          vec3 bed=vec3(.085,.108,.118)*(.74+2.3*mineral)*gravel(floorUv*vec2(10.,13.));
-          vec3 transmittance=exp(-vec3(1.0,.82,.71)*path);
-          vec3 body=mix(vec3(.034,.051,.072),bed,transmittance);
+          vec3 bed=vec3(.021,.032,.039)*(.74+2.3*mineral)*gravel(floorUv*vec2(10.,13.));
+          vec3 transmittance=exp(-vec3(2.1,1.5,1.1)*path);
+          vec3 body=mix(vec3(.003,.006,.012),bed,transmittance);
           gl_FragColor=vec4(body*(1.-fresnel)+mirror*fresnel*mirrorGain,1.);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>

@@ -57,7 +57,7 @@ export function createFoliage(renderer,strength) {
       if(!tails.has(material.map))tails.set(material.map,tailTexture(bytes,...size));
       tail=tails.get(material.map);
     }
-    const split=Boolean(tail && !litter && samples>1);
+    const split=Boolean(tail && !material.userData.distantCrown && !litter && samples>1);
     if(family) {
       material.side=T.DoubleSide;
       material.alphaToCoverage=samples>1 && !fringe;
@@ -70,7 +70,7 @@ export function createFoliage(renderer,strength) {
       if(material.normalScale)material.normalScale.setScalar(.63);
     }
     const before=material.onBeforeCompile,key=material.customProgramCacheKey();
-    material.customProgramCacheKey=()=>key+'-M5-'+(family||'limb')+'-'+Boolean(tail)+'-'+fringe;
+    material.customProgramCacheKey=()=>key+'-M5-'+(family||'limb')+'-'+Boolean(tail)+'-'+split+'-'+fringe;
     material.onBeforeCompile=(s,renderer)=>{
       before.call(material,s,renderer);
       Object.assign(s.uniforms,{windTime:clock,windStrength:wind,leafTransmission:transmission,leafCoverage:coverage});
@@ -99,8 +99,8 @@ export function createFoliage(renderer,strength) {
       const needles=family==='cedar'||family==='pine';
       if(needles)s.fragmentShader=s.fragmentShader.replace('#include <lights_physical_fragment>',`
         #include <lights_physical_fragment>
-        material.diffuseColor*=vec3(.74,.70,.77);
-        material.specularColor*=.70;
+        material.diffuseColor*=${family==='cedar'?'vec3(.26,.26,.295)':'vec3(.49,.50,.53)'};
+        material.specularColor*=.24;
         material.roughness=max(.78,material.roughness);
       `);
       const legacyCut=material.alphaTest.toFixed(3);
@@ -155,6 +155,8 @@ export function createFoliage(renderer,strength) {
         #include <lights_fragment_end>
         vec3 through=vec3(0.);
         #if NUM_HEMI_LIGHTS > 0
+          ${needles?`reflectedLight.indirectDiffuse += hemisphereLights[0].skyColor *
+            .205*max(material.diffuseColor,vec3(.024));`:''}
           float openSky=.26+.74*(.5+.5*dot(-normal,hemisphereLights[0].direction));
           through+=hemisphereLights[0].skyColor*openSky*.36;
         #endif
@@ -165,7 +167,7 @@ export function createFoliage(renderer,strength) {
           through+=directionalLights[0].color*back*(.35+.85*forward);
         #endif
         reflectedLight.indirectDiffuse+=leafTransmission*through*material.diffuseColor*
-          ${family==='maple'?'vec3(1.10,.83,.13)':needles?'vec3(.31,.39,.26)':'vec3(.85,1.15,.70)'};
+          ${family==='maple'?'vec3(1.10,.67,.13)':needles?'vec3(.13,.16,.12)':'vec3(.85,1.15,.70)'};
       `);
     };
   }
