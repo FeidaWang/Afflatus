@@ -1,0 +1,98 @@
+{
+  "surface": {
+    "left": 978,
+    "top": 452,
+    "width": 61,
+    "height": 77
+  },
+  "scale": "8-bit sRGB",
+  "states": {
+    "on": {
+      "Cycles": {
+        "meanRGB": [
+          253.844,
+          236.633,
+          222.022
+        ],
+        "meanAbsoluteRGBError": 0
+      },
+      "M6": {
+        "meanRGB": [
+          250.728,
+          242.744,
+          227.528
+        ],
+        "meanAbsoluteRGBError": 7.118
+      },
+      "refined": {
+        "meanRGB": [
+          250.729,
+          235.343,
+          221.572
+        ],
+        "meanAbsoluteRGBError": 5.788
+      }
+    },
+    "off": {
+      "Cycles": {
+        "meanRGB": [
+          38.179,
+          41.953,
+          45.188
+        ],
+        "meanAbsoluteRGBError": 0
+      },
+      "M6": {
+        "meanRGB": [
+          63.038,
+          68.109,
+          68.845
+        ],
+        "meanAbsoluteRGBError": 29.42
+      },
+      "refined": {
+        "meanRGB": [
+          38.737,
+          42.703,
+          45.935
+        ],
+        "meanAbsoluteRGBError": 14.343
+      }
+    }
+  },
+  "silhouette": {
+    "side": "left",
+    "rows": [
+      440,
+      554
+    ],
+    "greenThreshold": 160,
+    "M6MeanErrorPx": 0.745,
+    "refinedMeanErrorPx": 0.705
+  },
+  "close": {
+    "view": {
+      "eye": [
+        -5.99,
+        1.94,
+        23.68
+      ],
+      "aim": [
+        -6.275,
+        1.99,
+        24.389
+      ]
+    },
+    "levels": [
+      0,
+      0.5,
+      1
+    ],
+    "region": {
+      "left": 1040,
+      "top": 200,
+      "width": 480,
+      "height": 650
+    }
+  }
+}

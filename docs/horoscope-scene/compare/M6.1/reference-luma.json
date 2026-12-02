@@ -1,0 +1,98 @@
+{
+  "gate_moss": {
+    "patch": {
+      "left": 1095,
+      "top": 818,
+      "width": 200,
+      "height": 110
+    },
+    "M0_on": 40.95,
+    "M6.1_on": 40.29,
+    "M0_off": 40.37,
+    "M6.1_off": 40.07
+  },
+  "gate_torii": {
+    "patch": {
+      "left": 1577,
+      "top": 550,
+      "width": 45,
+      "height": 82
+    },
+    "M0_on": 38.84,
+    "M6.1_on": 38.88,
+    "M0_off": 38.74,
+    "M6.1_off": 38.88
+  },
+  "gate_boulders": {
+    "patch": {
+      "left": 1104,
+      "top": 679,
+      "width": 36,
+      "height": 21
+    },
+    "M0_on": 51.38,
+    "M6.1_on": 48.14,
+    "M0_off": 50.39,
+    "M6.1_off": 47.35
+  },
+  "gate_stones": {
+    "patch": {
+      "left": 1028,
+      "top": 677,
+      "width": 160,
+      "height": 80
+    },
+    "M0_on": 44.57,
+    "M6.1_on": 47.78,
+    "M0_off": 43.42,
+    "M6.1_off": 46.41
+  },
+  "eaves_wood": {
+    "patch": {
+      "left": 809,
+      "top": 564,
+      "width": 140,
+      "height": 100
+    },
+    "M0_on": 22.26,
+    "M6.1_on": 20.66,
+    "M0_off": 1.81,
+    "M6.1_off": 3.2
+  },
+  "eaves_lowerBoards": {
+    "patch": {
+      "left": 1000,
+      "top": 870,
+      "width": 340,
+      "height": 90
+    },
+    "M0_on": 22.89,
+    "M6.1_on": 22.2,
+    "M0_off": 8.01,
+    "M6.1_off": 9.23
+  },
+  "eaves_roof": {
+    "patch": {
+      "left": 736,
+      "top": 103,
+      "width": 200,
+      "height": 110
+    },
+    "M0_on": 3.93,
+    "M6.1_on": 6.07,
+    "M0_off": 0,
+    "M6.1_off": 1.14
+  },
+  "rise_sky": {
+    "patch": {
+      "left": 680,
+      "top": 90,
+      "width": 180,
+      "height": 100
+    },
+    "M0_on": 96.71,
+    "M6.1_on": 53.13,
+    "M0_off": 96.63,
+    "M6.1_off": 53.13
+  }
+}

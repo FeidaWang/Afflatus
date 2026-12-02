@@ -28,14 +28,17 @@ export function createLanternAtmosphere(scene, anchors, trail) {
         gl_Position = projectionMatrix * vec4(center+radius*vec3(cell.xy,-z),1.);
       }`,
     fragmentShader:`
-      uniform float energy;
+      uniform float energy,radius;
       varying vec3 cell;
       varying float thickness;
       void main() {
         float size = dot(cell,cell);
         float haze = pow(max(0.,1.-size),2.)*.30;
         float halo = pow(max(0.,1.-size*4.4),3.)*1.75;
-        gl_FragColor = vec4(1.,.48,.16,(haze+halo)*thickness*energy);
+        // Air scattering starts outside the paper. A smooth inner boundary
+        // keeps a depth slice from drawing a circular patch on the shade.
+        float air = smoothstep(.145,.26,sqrt(size)*radius);
+        gl_FragColor = vec4(1.,.48,.16,(haze+halo)*air*thickness*energy);
         #include <colorspace_fragment>
       }`,
     toneMapped:false,

@@ -50,7 +50,7 @@
     return element;
   }
   function render() {
-    const baked = ['M2','M3','M4','M5','M6'].includes(stage.value);
+    const baked = ['M2','M3','M4','M5','M6','M6.1'].includes(stage.value);
     const sections = Object.entries({gate: '鸟居入口', eaves: '檐下灯笼', rise: '升空'}).map(([name, title]) => {
       const section = document.createElement('section');
       const heading = document.createElement('h2');
@@ -108,6 +108,16 @@
         frame.append(label,video);clips.append(frame);
       }
       section.append(heading,clips,details);sections.push(section);
+    }
+    if (stage.value === 'M6.1') {
+      const section=document.createElement('section'), heading=document.createElement('h2');
+      heading.textContent='和纸灯罩';
+      const grid=document.createElement('div');
+      grid.className='pair';
+      grid.append(figure('首盏檐灯','M6.1/washi-detail.png','Cycles、M6、精修 · 上亮下灭'),
+        figure('檐下近景','M6.1/washi-close.png','近看灯罩 · 熄灭、半亮、全亮'),
+        figure('灯笼题字','M6.1/washi-ink.png','输入生辰后的题字 · 两个视角'));
+      section.append(heading,grid);sections.push(section);
     }
     if (stage.value === 'M6' && lighting.value === 'on') {
       const section=document.createElement('section'), heading=document.createElement('h2');

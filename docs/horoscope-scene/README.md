@@ -1,6 +1,27 @@
 # 星见寺画质对照
 
-打开 [静态对照页](compare/index.html)。左栏可切换亮灯和灭灯，右栏保留真实网页的面板、渐变遮罩和星盘。点图查看原始分辨率。默认展示 M6。切换亮灯和灭灯会同时更新两侧原图。下方四张檐下单灯图可点开检查木构和灯纸。
+打开 [静态对照页](compare/index.html)。左栏可切换亮灯和灭灯，右栏保留真实网页的面板、渐变遮罩和星盘。点图查看原始分辨率。默认展示 M6.1。切换亮灯和灭灯会同时更新两侧原图。下方四张檐下单灯图可点开检查木构和灯纸。
+
+## M6.1 和纸灯罩与题字
+
+[亮灭局部对照](compare/M6.1/washi-detail.png) 从左到右为 M0 Cycles、M6、精修。上排亮灯，下排灭灯。原桌面纸壳在题字一侧细分较密，其余圆周的折面在熄灯时尤其明显。现在按原网格的高度和半径重建 44 段圆周，沿十五道竹骨保留浅褶，按纸圈平均原有顶点遮蔽。十二盏灯共享一份纸壳。每盏纸壳由 998 增至 3,696 个三角面。题字沿同一组曲面顶点排布，镜头从侧面升起时，远侧笔画随灯罩轮廓转过去。[近景三档亮度](compare/M6.1/washi-close.png) · [实际排盘题字的两个视角](compare/M6.1/washi-ink.png)
+
+降低纸面反光和法线起伏，分别调节外侧反射与灯芯透过竹骨的光。灯雾从纸壳外逐渐增强，避免近侧雾切片在亮纸上画出圆斑。固定檐下机位的首盏灯取相同的 61×77 像素，逐像素比较三通道与 Cycles 的绝对差，再取平均，量程 0–255。[测点与结果](compare/M6.1/washi.json)
+
+| 首盏檐灯 | M6 平均误差 | 精修后平均误差 |
+| --- | ---: | ---: |
+| 亮灯纸面 | 7.12 | 5.79 |
+| 熄灯纸面 | 29.42 | 14.34 |
+
+纸壳左缘 115 条扫描线的平均偏差由 0.75 降至 0.71 像素。熄灯后纸面平均 RGB 已接近参考，左右明暗分布仍有差异，灯帽和吊丝的暖反光也比参考弱。[檐下全图](compare/M6.1/eaves-pair.jpg) 中变化最明显。[入口](compare/M6.1/gate-pair.jpg) 主要改变远处的路灯和檐灯，踏石仍偏亮。[升空终点](compare/M6.1/rise-pair.jpg) 与 M6 截图逐像素相同，程序夜空仍比参考暗。
+
+正式构建按 M6 口径，桌面冷启动场景媒资与解码器为 **24,968,470 字节**，距 25 MB 余 31,530 字节。场景实现 JS 另计 53,381 字节，增加 1,847 字节。两项合计 25,021,851 字节。手机冷启动场景媒资为 5,941,643 字节。在同一台 M4 Pro 的隔离 Chromium 上，1440×900、DPR 1，预热 30 帧后记录 120 个间隔。入口、檐下、升空的 P95 在全风强下为 **8.4／8.4／8.5 ms**，减少动态效果时为 **8.8／8.4／8.4 ms**。[帧时间](compare/M6.1/frame-times.json) · [正式构建字节](compare/M6.1/resource-audit.json)
+
+```sh
+node scripts/horoscope-scene-capture.mjs --stage M6.1 --benchmark
+npm run build
+node scripts/horoscope-scene-smoke.mjs dist docs/horoscope-scene/compare/M6.1/resource-audit.json
+```
 
 ## M6 灯光与阴影
 
@@ -39,6 +60,8 @@ Apple M4 Pro、Playwright 专用 Chromium 149、ANGLE Metal，1440×900、DPR 1�
 ### 冷启动与复现
 
 沿用 M5 口径，正式构建的场景媒资及 Basis、Draco 解码器为 **24,968,470 字节**，距十进制 25 MB 上限余 **31,530 字节**。场景实现 JS 另计，合计 51,534 字节，比 M5 多 3,605 字节。若将这些 JS 计入，合计为 25,020,004 字节。手机冷启动场景媒资为 5,941,643 字节，四个原手机 GLB 仍为 5,847,756 字节。正式构建通过 649/650 像素分界、低内存与九种资源失败情况下的回退和排盘。[正式构建请求、字节与哈希](compare/M6/resource-audit.json)
+
+在 M6 提交 `81c20f05` 上复现原始测量。
 
 ```sh
 node scripts/horoscope-scene-capture.mjs --stage M6 --videos --benchmark
@@ -280,14 +303,14 @@ scripts/horoscope-desktop/export-desktop.sh /Users/feida/Developer/hoshimi-shakk
 在仓库根目录使用项目已有的 Playwright、Vite 和 Playwright 专用 Chromium。脚本启动仅监听回环地址的中文页面预览，为每次运行创建临时浏览器上下文，拦截外部 HTTP 请求。退出时关闭浏览器和预览服务。
 
 ```sh
-baseline=$(mktemp -d) && node scripts/horoscope-scene-capture.mjs --stage M6 --output "$baseline" && node scripts/horoscope-scene-capture.mjs --stage M6 --compare-to "$baseline" --videos --benchmark
+baseline=$(mktemp -d) && node scripts/horoscope-scene-capture.mjs --stage M6.1 --output "$baseline" && node scripts/horoscope-scene-capture.mjs --stage M6.1 --compare-to "$baseline" --benchmark
 ```
 
 截图为 1920×1080、DPR 1。调试接口仅在 Vite 的 `scene-capture` 开发模式且主机为回环地址时启用。测试生辰为 1995 年 1 月 1 日午时，北纬 31.23°、东经 121.47°。升空使用页面表单的实际提交和排盘结果。截图等候场景、机位、字体与浏览器绘制就绪。
 
 `--compare-to` 按解码后的 RGB 像素统计差异，通道误差取值 0–255。`--benchmark` 另在 1440×900、DPR 1 下逐帧重画当前机位，预热 30 帧后记录 120 个相邻动画帧的间隔，写入该阶段的 `frame-times.json`。这项测量包含桌面刷新调度和 WebGL 绘制，范围限于三个固定机位。
 
-复现历史 M0 网页使用提交 `9f0add0c`，M1 使用 `f7912925`，M2 使用 `101bb9bb`，M3 使用 `6b7e20e8`，M4 使用 `32e7b217`。M5 使用 `71d8d4b9`。当前阶段可用 `--stage M6`，截图与三张 3840×1080 左右并排的审阅 JPG 落在独立的阶段目录。脚本把已有三张网页图的阶段登记到对照页。左栏始终读取 M0 的 Cycles 参考图。
+复现历史 M0 网页使用提交 `9f0add0c`，M1 使用 `f7912925`，M2 使用 `101bb9bb`，M3 使用 `6b7e20e8`，M4 使用 `32e7b217`。M5 使用 `71d8d4b9`，M6 使用 `81c20f05`。当前阶段可用 `--stage M6.1`，截图与三张 3840×1080 左右并排的审阅 JPG 落在独立的阶段目录。脚本把已有三张网页图的阶段登记到对照页。左栏始终读取 M0 的 Cycles 参考图。
 
 ## 复现 Cycles 参考图
 

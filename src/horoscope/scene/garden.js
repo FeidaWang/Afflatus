@@ -174,7 +174,16 @@ export async function createGarden(host,{windStrength=1}={}) {
     throw error;
   }
   const [grounds,hall,paper,cedar] = models;
+  let desktopShell;
   if (desktop) {
+    paper.scene.traverse(node=>{
+      if (node.material?.name !== 'M1_paper') return;
+      const original = node.geometry;
+      desktopShell = desktopEnvironment.washiShell(original);
+      node.geometry = desktopShell;
+      original.dispose();
+      node.material.normalScale.setScalar(.16);
+    });
     const anisotropy = Math.min(8,renderer.capabilities.getMaxAnisotropy());
     for (const model of models) model.scene.traverse(node => {
       if (!node.isMesh) return;
@@ -287,8 +296,8 @@ export async function createGarden(host,{windStrength=1}={}) {
         node.material=node.material.clone(); node.material.emissive.set(0xffa447);
         if (desktop) {
           node.material.emissiveMap = node.material.map;
-          node.material.emissive.setRGB(1.58,.65,.36);
-          node.material.color.multiplyScalar(.45);
+          node.material.emissive.setRGB(1.82,.52,.31);
+          node.material.color.multiply(new THREE.Color(.229,.229,.245));
         }
         panels.push(node.material);
       }
@@ -573,8 +582,10 @@ export async function createGarden(host,{windStrength=1}={}) {
     inscriptions.forEach(text=>{text.removeFromParent();release(text);});
     if (lighting) preview(lanterns.map((_,i) => i < model.pillars.length));
     inscriptions=model.pillars.map(({name},i)=>{
-      const ink=new THREE.Mesh(new THREE.PlaneGeometry(.16,.16),new THREE.MeshBasicMaterial({map:inscription(name,'#352a25',67),transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1}));
-      ink.rotation.y=Math.PI;ink.position.set(0,-.285,-.125);lanterns[i].mount.add(ink);return ink;
+      const patch = desktopShell ? desktopEnvironment.washiInscription(desktopShell) : new THREE.PlaneGeometry(.16,.16);
+      const ink=new THREE.Mesh(patch,new THREE.MeshBasicMaterial({map:inscription(name,'#352a25',67),transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1}));
+      if (!desktopShell) { ink.rotation.y=Math.PI;ink.position.set(0,-.285,-.125); }
+      lanterns[i].mount.add(ink);return ink;
     });
     dial=makeAstrolabe(model.markers);dial.position.copy(aim.getPoint(1));scene.add(dial);yaw=pitch=0;pose();
   }

@@ -1,4 +1,4 @@
-import { MeshPhysicalMaterial, MeshStandardMaterial, ShaderChunk } from 'three';
+import { LatheGeometry, MeshPhysicalMaterial, MeshStandardMaterial, ShaderChunk, Uint8BufferAttribute, Vector2 } from 'three';
 
 // Preserve the GLB's texture transforms, normals, UV1 and bake-page metadata.
 export function lacquerMaterial(source) {
@@ -103,19 +103,76 @@ function lacquer(shader) {
   `);
 }
 
+// The exported shade devotes most angular samples to the inscription panel.
+// Revolve its vertical stations before cloning it for the twelve lanterns.
+export function washiShell(source) {
+  const stations = new Map();
+  const position = source.getAttribute('position'), ao = source.getAttribute('_m2ao');
+  for (let i=0; i<position.count; i++) {
+    const mm = Math.round(position.getY(i)*1000);
+    const row = stations.get(mm) ?? {samples:0, occlusion:0, radius:0};
+    row.radius = Math.max(row.radius,Math.hypot(position.getX(i),position.getZ(i)));
+    row.occlusion += ao.getX(i);
+    row.samples++;
+    stations.set(mm,row);
+  }
+  const heights = [...stations.keys()].sort((a,b)=>a-b);
+  const bottom = heights[0], height = heights.at(-1)-bottom;
+  const profile = heights.map(mm=>{
+    // Follow the exported meridian between the collars and the fifteen M0 hoops.
+    const ribDistance = Math.abs((mm+416)-18*Math.round((mm+416)/18));
+    const fold = mm>=-419 && mm<=-161 ? .00035*Math.exp(-.5*(ribDistance/1.6)**2) : 0;
+    return new Vector2(stations.get(mm).radius+fold,mm/1000);
+  });
+  const shell = new LatheGeometry(profile,44);
+  const uv = shell.getAttribute('uv'), ambient = new Uint8Array(uv.count);
+  for (let i=0; i<uv.count; i++) {
+    const mm = heights[i%heights.length], row = stations.get(mm);
+    uv.setY(i,1-(mm-bottom)/height);
+    ambient[i] = Math.round(255*row.occlusion/row.samples);
+  }
+  shell.setAttribute('_m2ao',new Uint8BufferAttribute(ambient,1,true));
+  return shell;
+}
+
+// Use the paper's actual meridian and angular vertices so the ink stays
+// coincident with the folds when seen from the side during the ascent.
+export function washiInscription(shell) {
+  const {points,segments} = shell.parameters;
+  const centerY = -.285, size = .16;
+  const step = 2*Math.PI/segments;
+  const belly = Math.max(...points.map(p=>p.x));
+  const sectors = Math.ceil(size/(2*belly*step));
+  const start = points.findIndex(p=>p.y>=centerY-size/2)-1;
+  const end = points.findIndex(p=>p.y>=centerY+size/2);
+  const rows = points.slice(start,end+1);
+  const patch = new LatheGeometry(rows,sectors*2,Math.PI-sectors*step,2*sectors*step);
+  const uv = patch.getAttribute('uv');
+  for(let i=0; i<uv.count; i++) {
+    const sector = Math.floor(i/rows.length)-sectors;
+    uv.setXY(i,.5+sector*step*belly/size,.5+(rows[i%rows.length].y-centerY)/size);
+  }
+  return patch;
+}
+
 function paper(shader) {
   shader.vertexShader = 'varying vec3 wickOffset, shellNormal;\n' + shader.vertexShader
     .replace('#include <begin_vertex>', `#include <begin_vertex>
       wickOffset=position-vec3(0.,-.29,0.);
       shellNormal=normal;`);
   shader.fragmentShader = 'varying vec3 wickOffset, shellNormal;\n' + shader.fragmentShader
+    .replace('#include <map_fragment>', `
+      #include <map_fragment>
+      float rib=texture2D(roughnessMap,vRoughnessMapUv).r;
+      // The hoop blocks the wick more strongly than light reflected off the paper.
+      diffuseColor.rgb *= 1.+.20*smoothstep(.06,.88,rib);
+    `)
     .replace('#include <emissivemap_fragment>', `
       vec3 sheet=texture2D(map,vMapUv).rgb;
-      float rib=texture2D(roughnessMap,vRoughnessMapUv).r;
       float incident=abs(dot(normalize(wickOffset),normalize(shellNormal)));
       float flux=.020/max(.007,dot(wickOffset,wickOffset))*(.50+.50*incident);
       float mu=abs(dot(nonPerturbedNormal,normalize(vViewPosition)));
-      float transmission=exp(-.21/max(.14,mu))*(1.-.48*smoothstep(.06,.88,rib));
+      float transmission=exp(-.14/max(.20,mu))*(1.-.53*smoothstep(.06,.88,rib));
       totalEmissiveRadiance=emissive*mix(vec3(1.),sheet,.27)*flux*transmission;
     `);
 }

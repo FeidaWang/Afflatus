@@ -15,7 +15,7 @@ const server = await preview({build:{outDir:dist}, logLevel:'error',
 const origin = 'http://127.0.0.1:' + server.httpServer.address().port;
 const cold = new Map();
 async function auditResources() {
-  const baseline = JSON.parse(await readFile(new URL('../docs/horoscope-scene/compare/M5/resource-audit.json',import.meta.url),'utf8'));
+  const baseline = JSON.parse(await readFile(new URL('../docs/horoscope-scene/compare/M6/resource-audit.json',import.meta.url),'utf8'));
   const paths = cold.get('desktop'), phone = cold.get('phone');
   const stats = async file => {
     const buffer = await readFile(resolve(dist,file));
@@ -36,10 +36,10 @@ async function auditResources() {
   const names = /^(garden-(?!loaders-)|(?:desktopLighting|desktopEnvironment|desktopShadows|lanternAtmosphere)-).+\.js$/;
   const code = await Promise.all([...paths].filter(f=>names.test(f.split('/').at(-1))).sort().map(stats));
   const codeBytes = code.reduce((n,f)=>n+f.bytes,0);
-  const previousCode = baseline.additionalCode.M5.reduce((n,f)=>n+f.bytes,0);
+  const previousCode = baseline.implementationCode.bytes;
   const phoneFiles = await Promise.all([...phone].filter(f=>f.startsWith('horoscope-scene/')).sort().map(stats));
   await writeFile(report,JSON.stringify({scope:'Unique cold-start production scene and decoder files. Uncompressed file sizes, with scene implementation JS counted separately as in M5.',
-    files,groupBytes,M5:baseline.M5,M6:total,increment:total-baseline.M5,headroom:25_000_000-total,
+    files,groupBytes,M6:baseline.M6,refined:total,increment:total-baseline.M6,headroom:25_000_000-total,
     implementationCode:{files:code,bytes:codeBytes,previousBytes:previousCode,increment:codeBytes-previousCode},
     phone:{files:phoneFiles,bytes:phoneFiles.reduce((n,f)=>n+f.bytes,0)}},null,2)+'\n');
 }
@@ -126,15 +126,15 @@ try {
   if (report) await auditResources();
   const review = await browser.newPage();
   await review.goto(pathToFileURL(resolve('docs/horoscope-scene/compare/index.html')).href);
-  for (const [stage,lighting] of [['M6','on'],['M6','off'],['M5','on'],['M5','off'],['M4','on'],['M4','off'],['M3','on'],['M3','off'],['M2','on'],['M2','off'],['M1','off'],['M0','on']]) {
+  for (const [stage,lighting] of [['M6.1','on'],['M6.1','off'],['M6','on'],['M6','off'],['M5','on'],['M5','off'],['M4','on'],['M4','off'],['M3','on'],['M3','off'],['M2','on'],['M2','off'],['M1','off'],['M0','on']]) {
     await review.selectOption('#stage',stage); await review.selectOption('#lighting',lighting);
     const paths = await review.locator('figure img').evaluateAll(async images=>{
       await Promise.all(images.map(i=>i.decode()));
       return images.map(i=>i.getAttribute('src'));
     });
     const expected = ['gate','eaves','rise'].flatMap(n=>['M0/'+n+'-'+lighting+'.png',
-      stage+'/'+n+(['M2','M3','M4','M5','M6'].includes(stage) && lighting==='off' ? '-off' : '')+'-web.png']);
-    if(['M2','M3','M4','M5','M6'].includes(stage))expected.push(...[1,2,3,4].map(i=>stage+'/eaves-lamp'+i+'-web.png'));
+      stage+'/'+n+(['M2','M3','M4','M5','M6','M6.1'].includes(stage) && lighting==='off' ? '-off' : '')+'-web.png']);
+    if(['M2','M3','M4','M5','M6','M6.1'].includes(stage))expected.push(...[1,2,3,4].map(i=>stage+'/eaves-lamp'+i+'-web.png'));
     if(stage==='M4' && lighting==='on')expected.push(...['moss-detail','moss-close-detail','stones-detail','granite-detail',
       'lacquer-detail','timber-detail','roof-detail','paper-detail','water-detail'].map(f=>'M4/'+f+'.png'),'M4/pond-pair.jpg');
     if(stage==='M5' && lighting==='on'){
@@ -145,6 +145,7 @@ try {
       })));
       assert.deepEqual(clips,[10,10]);
     }
+    if(stage==='M6.1')expected.push('M6.1/washi-detail.png','M6.1/washi-close.png','M6.1/washi-ink.png');
     if(stage==='M6' && lighting==='on'){
       expected.push(...['lamp-ramp','eaves-penumbra','ground-penumbra','sky-wind'].map(f=>'M6/'+f+'.png'));
       const durations=await review.locator('video').evaluateAll(videos=>Promise.all(videos.map(async video=>{

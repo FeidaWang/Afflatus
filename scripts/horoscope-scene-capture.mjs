@@ -11,13 +11,13 @@ import { findRouteByPath } from '../src/config/siteManifest.js';
 const root = resolve(import.meta.dirname, '..');
 const { values } = parseArgs({ options: {
   output: { type: 'string' },
-  stage: { type: 'string', default: 'M6' },
+  stage: { type: 'string', default: 'M6.1' },
   'compare-to': { type: 'string' },
   benchmark: { type: 'boolean', default: false },
   details: { type: 'boolean', default: false },
   videos: { type: 'boolean', default: false },
 } });
-if (!/^M\d+$/.test(values.stage)) throw Error('Use a stage such as M0 or M1');
+if (!/^M\d+(?:\.\d+)?$/.test(values.stage)) throw Error('Use a stage such as M0 or M1');
 const compare = join(root, 'docs/horoscope-scene/compare');
 const output = values.output ? resolve(values.output) : join(compare, values.stage);
 const previous = values['compare-to'] && resolve(values['compare-to']);
@@ -96,10 +96,10 @@ try {
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     });
   }
-  if (!values.output && ['M0','M1','M2','M3','M4','M5'].includes(values.stage)) {
+  if (!values.output && ['M0','M1','M2','M3','M4','M5','M6'].includes(values.stage)) {
     throw Error('Use the original stage commit to replace a historical capture');
   }
-  const baking = ['M2','M3','M4','M5','M6'].includes(values.stage);
+  const baking = ['M2','M3','M4','M5','M6','M6.1'].includes(values.stage);
   async function lights(weights, fixed) {
     await page.evaluate(async ([w,f]) => {
       window.hoshimiCapture.lights(w,f);
@@ -256,6 +256,10 @@ try {
     },null,2)+'\n');
     await details.locator('summary').click();
   }
+  if (values.stage === 'M6.1') {
+    const { auditLantern } = await import('./horoscope-desktop/lantern-audit.mjs');
+    await auditLantern({output,compare,page,jump,lights,screenshot});
+  }
   if (values.stage === 'M6') {
     const { auditLighting } = await import('./horoscope-desktop/lighting-audit.mjs');
     await auditLighting({page,output,compare,jump,lights,screenshot,videos:values.videos});
@@ -285,7 +289,7 @@ try {
     }
     const stages = [];
     for (const entry of await readdir(compare, { withFileTypes: true })) {
-      if (!entry.isDirectory() || !/^M\d+$/.test(entry.name)) continue;
+      if (!entry.isDirectory() || !/^M\d+(?:\.\d+)?$/.test(entry.name)) continue;
       const images = Object.keys(shots).map(name => access(join(compare, entry.name, name + '-web.png')));
       if ((await Promise.allSettled(images)).every(result => result.status === 'fulfilled')) stages.push(entry.name);
     }
@@ -342,13 +346,13 @@ try {
       await page.evaluate(()=>window.hoshimiCapture.materialView('pond'));
       stats.pond = {cached:await frameTimes(), refreshedEveryFrame:await frameTimes(true)};
     }
-    if(['M5','M6'].includes(values.stage)){
+    if(['M5','M6','M6.1'].includes(values.stage)){
       await page.emulateMedia({reducedMotion:'no-preference'});
       stats.animated={};
       for(const name of Object.keys(shots)){
         await jump(name);await lights([1,1,1,1],1);
         const counters = () => page.evaluate(()=>window.hoshimiCapture.metrics().shadows);
-        const start=values.stage==='M6' ? await counters() : null;
+        const start=values.stage!=='M5' ? await counters() : null;
         stats.animated[name]=await frameTimes(false,true);
         if (start) {
           const end = await counters();
