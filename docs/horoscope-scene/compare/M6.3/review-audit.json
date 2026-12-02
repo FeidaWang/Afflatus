@@ -1,0 +1,241 @@
+{
+  "receivers": {
+    "gate/moss": {
+      "name": "hd_01_ground_collars_mesh003_1",
+      "material": "M1_moss~1",
+      "position": [
+        0.7181030471032168,
+        0.00009491240610959295,
+        -0.008874309971265149
+      ],
+      "normal": [
+        0,
+        0.999942811391924,
+        0.010694575522908277
+      ]
+    },
+    "gate/stones": {
+      "name": "hd_01_ground_collars_mesh003",
+      "material": "M1_moss~0",
+      "position": [
+        2.4242062941066767,
+        -0.03791568954803459,
+        7.951941644813102
+      ],
+      "normal": [
+        -0.108156495399016,
+        0.993775590841608,
+        0.02668796639715979
+      ]
+    },
+    "gate/torii": {
+      "name": "hd_01_torii_LOD0_mesh005",
+      "material": "M1_lacquer~3",
+      "position": [
+        -1.9615893010614527,
+        1.8844636418265865,
+        -0.20160832575472387
+      ],
+      "normal": [
+        0.4335583629490676,
+        -0.003898127139402206,
+        -0.9011170570584766
+      ]
+    },
+    "eaves/upper": {
+      "name": "desktop_hd_01_sugi_A_LOD0_P1_foliage",
+      "material": "M1_cedar",
+      "position": [
+        -6.417295640253793,
+        3.4879673877446216,
+        25.295739387945055
+      ],
+      "normal": [
+        -0.06700506687999035,
+        0.8177684016064817,
+        0.5716337659256915
+      ]
+    },
+    "eaves/wood": {
+      "name": "hd_03_hokora_body_mesh004_1",
+      "material": "M1_timber~5",
+      "position": [
+        -4.559603772647702,
+        1.7366887465993996,
+        25.23046875
+      ],
+      "normal": [
+        0,
+        0,
+        -1
+      ]
+    },
+    "eaves/lowerBoards": {
+      "name": "hd_03_hokora_body_mesh004_1",
+      "material": "M1_timber~5",
+      "position": [
+        -5.44766955251999,
+        0.8077952287427184,
+        25.23046875
+      ],
+      "normal": [
+        0,
+        0,
+        -1
+      ]
+    },
+    "eaves/roof": {
+      "name": "hd_03_ema_body_mesh004_1",
+      "material": "M1_timber~6",
+      "position": [
+        -4.437275127487437,
+        2.9864605198085394,
+        24.86284647066659
+      ],
+      "normal": [
+        0.6605806194313156,
+        -0.7507551166870191,
+        0
+      ]
+    }
+  },
+  "crown": {
+    "region": [
+      1430,
+      175,
+      200,
+      110
+    ],
+    "M0": {
+      "mean": 18.076,
+      "black": 0,
+      "largestBlackComponent": 0,
+      "pixels": 22000
+    },
+    "current": {
+      "mean": 11.302,
+      "black": 0,
+      "largestBlackComponent": 0,
+      "pixels": 22000
+    }
+  },
+  "halo": {
+    "region": [
+      900,
+      405,
+      55,
+      145
+    ],
+    "off": {
+      "mean": 23.368,
+      "black": 0,
+      "largestBlackComponent": 0,
+      "pixels": 7975
+    },
+    "on": {
+      "mean": 37.164,
+      "black": 0,
+      "largestBlackComponent": 0,
+      "pixels": 7975
+    }
+  },
+  "groundTrack": {
+    "surface": {
+      "name": "hd_01_ground_collars_mesh003",
+      "material": "M1_moss~0",
+      "position": [
+        1.3,
+        -0.03440703244022014,
+        6.1011469010813455
+      ],
+      "normal": [
+        -0.11028978161060954,
+        0.9831472189166673,
+        0.14580024008453082
+      ]
+    },
+    "aim": [
+      1.3,
+      -0.03440703244022014,
+      6.1011469010813455
+    ],
+    "approximatePatchMetres": 0.25,
+    "track": [
+      {
+        "distance": 12,
+        "off": 43.364,
+        "soft": 43.364,
+        "matchedFootprint": 42.429
+      },
+      {
+        "distance": 10,
+        "off": 43.447,
+        "soft": 43.447,
+        "matchedFootprint": 42.339
+      },
+      {
+        "distance": 8,
+        "off": 43.17,
+        "soft": 43.17,
+        "matchedFootprint": 42.284
+      },
+      {
+        "distance": 6,
+        "off": 43.228,
+        "soft": 43.228,
+        "matchedFootprint": 42.216
+      },
+      {
+        "distance": 4,
+        "off": 43.24,
+        "soft": 43.24,
+        "matchedFootprint": 42.046
+      },
+      {
+        "distance": 2,
+        "off": 43.097,
+        "soft": 43.097,
+        "matchedFootprint": 41.554
+      }
+    ]
+  },
+  "pond": {
+    "region": [
+      750,
+      650,
+      750,
+      220
+    ],
+    "cycles": {
+      "mean": 63.183,
+      "black": 0,
+      "largestBlackComponent": 0,
+      "pixels": 165000
+    },
+    "current": {
+      "mean": 58.087,
+      "black": 0,
+      "largestBlackComponent": 0,
+      "pixels": 165000
+    }
+  },
+  "foliage": {
+    "viewport": [
+      960,
+      540
+    ],
+    "stepSeconds": 0.03333333333333333,
+    "parked": {
+      "pairs": 30,
+      "edges": 1747118,
+      "coverageRms": 4.743533474924333,
+      "hardRms": 24.57562942918655
+    },
+    "throughGate": {
+      "pairs": 30,
+      "edges": 4039858,
+      "coverageRms": 27.558720716396895,
+      "hardRms": 77.65707578428845
+    }
+  }
+}

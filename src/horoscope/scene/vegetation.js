@@ -57,20 +57,22 @@ export function createFoliage(renderer,strength) {
       if(!tails.has(material.map))tails.set(material.map,tailTexture(bytes,...size));
       tail=tails.get(material.map);
     }
-    const split=Boolean(tail && !material.userData.distantCrown && !litter && samples>1);
+    const distant=Boolean(material.userData.distantCrown);
+    const split=Boolean(tail && !distant && !litter && samples>1);
     if(family) {
       material.side=T.DoubleSide;
-      material.alphaToCoverage=samples>1 && !fringe;
+      material.alphaToCoverage=samples>1 && !fringe && !distant;
       material.alphaTest=material.alphaTest||.38;
       // Full covered samples write real depth. A separate fringe draw blends
       // the residual on samples that weren't claimed by the core at this depth.
-      material.transparent=split ? fringe : samples>1;
+      material.transparent=distant || (split ? fringe : samples>1);
+      if(distant)material.depthWrite=false;
       if(fringe){material.depthWrite=false;material.depthFunc=T.LessDepth;}
       material.forceSinglePass=true;
       if(material.normalScale)material.normalScale.setScalar(.63);
     }
     const before=material.onBeforeCompile,key=material.customProgramCacheKey();
-    material.customProgramCacheKey=()=>key+'-M5-'+(family||'limb')+'-'+Boolean(tail)+'-'+split+'-'+fringe;
+    material.customProgramCacheKey=()=>key+'-M5-'+(family||'limb')+'-'+Boolean(tail)+'-'+split+'-'+fringe+'-'+distant;
     material.onBeforeCompile=(s,renderer)=>{
       before.call(material,s,renderer);
       Object.assign(s.uniforms,{windTime:clock,windStrength:wind,leafTransmission:transmission,leafCoverage:coverage});
@@ -119,11 +121,20 @@ export function createFoliage(renderer,strength) {
           float small=smoothstep(.4,1.,max(footprint.x,footprint.y));
           if(small>0.)area=mix(area,texture2D(coverageTail,vMapUv).r,small);`:
           `area=smoothstep(${legacyCut}-.12,${legacyCut}+.12,area);`}
+        ${family==='cedar' && distant?`
+          // The exterior LOD keeps one card for several overlapping sprays.
+          // Combine their transmittance before compositing the filtered area.
+          area=1.-(1.-area)*(1.-area);`:''}
         if(leafCoverage<.5)area=step(${legacyCut},diffuseColor.a);
         ${import.meta.env.DEV && import.meta.env.MODE==='scene-capture'?`
         if(foliageInspection==5.){diffuseColor.a=area;if(area<=.001)discard;}else`:''}
         {
-        ${split?`
+        ${distant?`
+          // Matching MSAA masks on overlapping distant sprays leave a regular
+          // pinhole pattern. Composite the filtered area through the tree depth.
+          diffuseColor.a=area;
+          if(area<=.001)discard;
+        `:split?`
           float core=floor(area*${samples.toFixed(1)}+.00001)/${samples.toFixed(1)};
           diffuseColor.a=${fringe?'(area-core)/max(1.-core,.00001)':'core'};
           if(diffuseColor.a<=.001)discard;
@@ -156,7 +167,7 @@ export function createFoliage(renderer,strength) {
         vec3 through=vec3(0.);
         #if NUM_HEMI_LIGHTS > 0
           ${needles?`reflectedLight.indirectDiffuse += hemisphereLights[0].skyColor *
-            .205*max(material.diffuseColor,vec3(.024));`:''}
+            ${family==='cedar' && tail?'.26*max(material.diffuseColor,vec3(.049,.051,.052))':'.205*max(material.diffuseColor,vec3(.024))'};`:''}
           float openSky=.26+.74*(.5+.5*dot(-normal,hemisphereLights[0].direction));
           through+=hemisphereLights[0].skyColor*openSky*.36;
         #endif

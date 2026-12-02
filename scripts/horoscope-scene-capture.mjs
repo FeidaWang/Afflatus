@@ -11,7 +11,7 @@ import { findRouteByPath } from '../src/config/siteManifest.js';
 const root = resolve(import.meta.dirname, '..');
 const { values } = parseArgs({ options: {
   output: { type: 'string' },
-  stage: { type: 'string', default: 'M6.2' },
+  stage: { type: 'string', default: 'M6.3' },
   'compare-to': { type: 'string' },
   benchmark: { type: 'boolean', default: false },
   details: { type: 'boolean', default: false },
@@ -96,10 +96,11 @@ try {
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     });
   }
-  if (!values.output && ['M0','M1','M2','M3','M4','M5','M6','M6.1'].includes(values.stage)) {
+  if (!values.output && ['M0','M1','M2','M3','M4','M5','M6','M6.1','M6.2'].includes(values.stage)) {
     throw Error('Use the original stage commit to replace a historical capture');
   }
-  const baking = ['M2','M3','M4','M5','M6','M6.1','M6.2'].includes(values.stage);
+  const reviewStage = ['M6.2','M6.3'].includes(values.stage);
+  const baking = ['M2','M3','M4','M5','M6','M6.1','M6.2','M6.3'].includes(values.stage);
   async function lights(weights, fixed) {
     await page.evaluate(async ([w,f]) => {
       window.hoshimiCapture.lights(w,f);
@@ -127,7 +128,7 @@ try {
     if (values.stage === 'M0' && !values.output && sceneStats[name].tier === 'desktop') throw Error('M0 baseline belongs to the original web assets');
     if (values.stage !== 'M0' && sceneStats[name].tier !== 'desktop') throw Error('Expected desktop assets');
     await screenshot(name+'-web.png');
-    if (values.stage==='M6.2') {
+    if (reviewStage) {
       sceneStats[name].passes=await page.evaluate(()=>window.hoshimiCapture.passes());
       await page.emulateMedia({reducedMotion:'no-preference'});
       await page.evaluate(()=>window.hoshimiCapture.foliage({time:1.3}));
@@ -190,7 +191,7 @@ try {
       }
     }
     await writeFile(join(output,'reference-luma.json'),JSON.stringify(targetMeans,null,2)+'\n');
-    if (values.stage==='M6.2') {
+    if (reviewStage) {
       for (const [name,patch] of Object.entries(targetMeans)) {
         if(name==='rise_sky') continue; // The chart's night sky and the Cycles dusk sky have different targets.
         const tolerance=name.startsWith('eaves_crown')?.15:.10;
@@ -279,9 +280,13 @@ try {
     },null,2)+'\n');
     await details.locator('summary').click();
   }
-  if (values.stage === 'M6.2') {
+  if (reviewStage) {
     const {auditReview} = await import('./horoscope-desktop/review-audit.mjs');
     await auditReview({page,output,compare,jump,lights,screenshot});
+    if(values.stage==='M6.3'){
+      const {auditCanopyBank}=await import('./horoscope-desktop/canopy-bank-audit.mjs');
+      await auditCanopyBank({page,output,compare,jump,lights,screenshot});
+    }
   }
   if (values.stage === 'M6.1') {
     const { auditLantern } = await import('./horoscope-desktop/lantern-audit.mjs');
@@ -373,7 +378,7 @@ try {
       await page.evaluate(()=>window.hoshimiCapture.materialView('pond'));
       stats.pond = {cached:await frameTimes(), refreshedEveryFrame:await frameTimes(true)};
     }
-    if(['M5','M6','M6.1','M6.2'].includes(values.stage)){
+    if(['M5','M6','M6.1','M6.2','M6.3'].includes(values.stage)){
       await page.emulateMedia({reducedMotion:'no-preference'});
       stats.animated={};
       for(const name of Object.keys(shots)){
@@ -394,7 +399,7 @@ try {
     }
     console.log(stats);
     await writeFile(join(output, 'frame-times.json'), JSON.stringify(stats, null, 2) + '\n');
-    if(values.stage==='M6.2')for(const [name,shot] of Object.entries(sceneStats)) {
+    if(reviewStage)for(const [name,shot] of Object.entries(sceneStats)) {
       assert(shot.passes.main<=1_200_000,name+' main pass exceeds 1.2M triangles');
     }
   }

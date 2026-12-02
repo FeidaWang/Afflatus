@@ -19,14 +19,14 @@ function makeSky(texture, environment) {
     side:THREE.BackSide, depthWrite:false, fog:false, dithering:Boolean(environment),
     defines:environment ? {GARDEN_PANORAMA:1} : {},
     uniforms:{galaxy:{value:texture}, night:{value:0}, panorama:{value:environment?.panorama},
-      skyMask:{value:environment?.skyMask}, exposure:{value:1}},
+      skyMask:{value:environment?.skyMask}, reflected:{value:false}, exposure:{value:1}},
     vertexShader:`varying vec3 dir;
       void main(){dir=position;gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*position,1.);}`,
     fragmentShader:`uniform sampler2D galaxy;uniform float night;varying vec3 dir;
       #include <common>
       #include <dithering_pars_fragment>
       ${environment?.decodeGLSL || ''}
-      uniform sampler2D panorama, skyMask;
+      uniform sampler2D panorama, skyMask; uniform bool reflected;
       uniform float exposure;
       float specks(vec2 uv){
         vec2 grid=uv*vec2(1750.,875.);
@@ -49,7 +49,8 @@ function makeSky(texture, environment) {
           vec3 localDir=normalize(cameraPosition + d*depth - probe);
           vec2 panoUv=equirectUv(normalize(mix(localDir,d,smoothstep(.45,.85,h))));
           vec3 radiance=decodeRadiance(texture2D(panorama,panoUv).rgb);
-          float visibility=texture2D(skyMask,panoUv).r;
+          vec2 visibilityRG=texture2D(skyMask,panoUv).rg;
+          float visibility=reflected ? visibilityRG.g : visibilityRG.r;
           float sky=visibility * smoothstep(0., .04, h);
           vec3 col=radiance * exposure * mix(vec3(1.),vec3(.66,.80,1.),night);
 
@@ -193,6 +194,9 @@ export async function createGarden(host,{windStrength=1}={}) {
     const anisotropy = Math.min(8,renderer.capabilities.getMaxAnisotropy());
     for (const model of models) model.scene.traverse(node => {
       if (!node.isMesh) return;
+      if (node.material.name === 'M1_cedar') {
+        desktopEnvironment.widenCedarSprays(node.geometry, model === cedar ? 1.55 : 1.18);
+      }
       if (node.material.name.startsWith('M1_lacquer~')) {
         node.material = desktopEnvironment.lacquerMaterial(node.material);
       }
@@ -294,25 +298,28 @@ export async function createGarden(host,{windStrength=1}={}) {
         geometry.computeVertexNormals();geometry.computeBoundingSphere();
       }
       let material=node.material;
-      if (desktop && leafFamily(material.name)) {
+      if (desktop) {
         if (!distantMaterials.has(material)) {
-          const crown=material.clone();
-          crown.userData.distantCrown=true;
-          distantMaterials.set(material,crown);
+          const exterior=material.clone();
+          exterior.userData.exteriorCedar=true;
+          exterior.userData.distantCrown=Boolean(leafFamily(material.name));
+          distantMaterials.set(material,exterior);
         }
         material=distantMaterials.get(material);
       }
       const trees=new THREE.InstancedMesh(geometry,material,ids.length);
       trees.name='Cedar '+form+' '+node.name;
+      if(material.userData.distantCrown)trees.renderOrder=-1;
       let j=0;
       ids.forEach(i=>{
-        const m=forestTransforms[i];
+        const matrix=forestTransforms[i].clone();
         // Deterministic variation shared by the wood and crown of this instance.
         const seed=(i*.61803398875+.27)%1, tone=(i*.41421356237+.13)%1;
-        const spread=desktop ? (leafFamily(material.name) ? 1.14 : .90) : .94;
-        const adjustment=new THREE.Matrix4().makeRotationY((seed-.5)*.38)
-          .scale(v(spread+.12*tone,.94+.14*seed,spread+.12*tone));
-        trees.setMatrixAt(j,m.clone().multiply(adjustment).multiply(node.matrixWorld));
+        // Desktop placements already carry the autumn master's size and yaw.
+        // Keep the needles attached to their authored branches at every tier.
+        if (!desktop) matrix.multiply(new THREE.Matrix4().makeRotationY((seed-.5)*.38)
+          .scale(v(.94+.12*tone,.94+.14*seed,.94+.12*tone)));
+        trees.setMatrixAt(j,matrix.multiply(node.matrixWorld));
         trees.setColorAt(j++,new THREE.Color(.84+.15*tone,.90+.10*seed,.82+.16*(1-tone)));
       });
       scene.add(trees);
@@ -501,6 +508,12 @@ export async function createGarden(host,{windStrength=1}={}) {
   // Reflect nearby opaque scenery and the core canopy; tiny debris and
   // distant tree instances already have silhouettes in the panorama.
   if (desktop) {
+    dome.onBeforeRender=(_renderer,_scene,view)=>{
+      const mirror=view===water.camera;
+      dome.material.uniforms.panorama.value=mirror ? environment.woodland : environment.panorama;
+      dome.material.uniforms.reflected.value=mirror;
+      dome.material.uniformsNeedUpdate=true;
+    };
     water.camera.layers.set(7);
     scene.traverse(obj=>{
       if (!obj.userData.foliageFringe && !obj.name.startsWith('Autumn fallen ') &&
@@ -529,7 +542,7 @@ export async function createGarden(host,{windStrength=1}={}) {
   const reducedWaves=matchMedia('(prefers-reduced-motion: reduce)');
   const captureMode=import.meta.env.DEV && import.meta.env.MODE==='scene-capture';
   let waveTimer=0, captureWave=0, captureWind=0, captureDusk=false, lastBreezeReflection=-Infinity;
-  let captureLampTime=0;
+  let captureLampTime=0, captureForest=true;
   const frustum=new THREE.Frustum(), clip=new THREE.Matrix4();
   const vChecks=captureMode ? (await import('./vegetationCapture.js')).vegetationCapture(renderer,scene,camera,foliage) : null;
   const pose = () => {
@@ -762,9 +775,13 @@ export async function createGarden(host,{windStrength=1}={}) {
       },
       captureTemporal: vChecks?.temporal,
       captureMips:vChecks?.mipCoverage,
-      captureFoliage({time=0,at,wind=1,transmit=1,area=1,fallen=true,inspect=0,layer=0,dusk=false}={}) {
+      captureFoliage({time=0,at,wind=1,transmit=1,area=1,fallen=true,forest=true,inspect=0,layer=0,dusk=false}={}) {
         const invalidate=foliage.inspection.value!==inspect || foliage.transmission.value!==transmit ||
           foliage.coverage.value!==area || (litter && litter.visible!==fallen) || captureDusk!==dusk;
+        if(captureForest!==forest) {
+          for(const node of scene.children)if(node.name.startsWith('Cedar '))node.visible=forest;
+          captureForest=forest;
+        }
         foliage.inspection.value=inspect;camera.layers.set(layer);
         captureLampTime=captureWind=captureWave=time;captureDusk=dusk;
         if(at!==undefined)progress=at;

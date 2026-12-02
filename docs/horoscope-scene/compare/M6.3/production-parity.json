@@ -1,0 +1,12 @@
+{
+  "shot": "eaves",
+  "viewport": [
+    1920,
+    1080
+  ],
+  "reducedMotion": true,
+  "lights": 4,
+  "pixels": 2073600,
+  "changed": 39,
+  "meanAbsoluteRGB": 0.000021540637860082306
+}

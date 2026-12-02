@@ -1,6 +1,60 @@
 # 星见寺画质对照
 
-打开 [静态对照页](compare/index.html)。默认展示 **M6.2**，左侧为 M0 Cycles，右侧为同机位 WebGL 画布。历史 M0–M6.1 的整页截图仍保留面板和渐变。此前基于整页图的亮度吻合只适用于当时的网页合成效果。
+打开 [静态对照页](compare/index.html)。默认展示 **M6.3**，左侧为 M0 Cycles，右侧为同机位 WebGL 画布。历史 M0–M6.1 的整页截图仍保留面板和渐变。此前基于整页图的亮度吻合只适用于当时的网页合成效果。
+
+## M6.3 杉林轮廓与池岸落叶
+
+M0 秋季场景在园外放置了 69 棵杉树。M6.2 同时绘制了这些实例及全景里的同一排杉树，靠近鸟居时可见错开的树梢。现从 M0 派生副本重烘 4096×2048 背景，其中保留远山及其余 52 株借景树。44 株 A 型杉和 25 株 B 型杉以母场景的原始位置、朝向和缩放在网页里绘制。池面镜像和材质预过滤反射读取另一张 1024×512 的完整树林全景，两张图分别使用各自的天空遮罩。[隐藏与显示实时杉树的同位图](compare/M6.3/forest-isolation.png)
+
+近杉和远杉的针叶簇绕各自中心展开，枝层仍贴合木质骨架。远杉按透过率累积单层过滤后的覆盖率，去除了多层针叶反复落在同一组抗锯齿样本上形成的规则亮点。近树保留 M5 的风摆、叶缘余量和动态投影。下表取 1920×1080 画布的原始像素。相邻亮度差为区域内横向、纵向相邻像素的平均绝对 Y′ 差。暖色占比按 8 位 sRGB 的 R−G≥12、G−B≥5、R≥45 统计，包含该矩形内所有物体。
+
+| 同位区域 | M0 Cycles | M6.2 | M6.3 |
+| --- | ---: | ---: | ---: |
+| 入口三棵远杉，相邻亮度差 | 4.51 | 8.72 | 4.49 |
+| 檐下杉冠，相邻亮度差 | 1.69 | 4.13 | 1.86 |
+| 檐下杉冠，22,000 个源像素中的纯黑像素 | 0 | 5 | 0 |
+| 池岸落叶最密处，暖色占比 | 40.05% | 23.89% | 38.33% |
+| 整段池岸，暖色占比 | 7.02% | 6.95% | 11.29% |
+
+庭园沿用 M5 的 31,773 个实例位置，按母场景逐片带入尺寸、色素、卷曲和腐叶分配。普通落叶按形状和空间位置分组实例化，枫叶使用原图集，樱叶、榉叶、栎叶、松针和细枝使用各自的简化立体轮廓。529 片石上、水面及指定近景落叶沿用原型网格。[来源形状、色素与卷曲计数](compare/M6.3/scatter.json) · [远杉](compare/M6.3/forest-progression.png) · [檐下树冠](compare/M6.3/crown-progression.png) · [池岸](compare/M6.3/bank-progression.png) · [踏石近景](compare/M6.3/litter-contact.png) · [测点及完整数据](compare/M6.3/canopy-bank.json)
+
+鸟居的密集落叶带已恢复红、橙、黄的层次，周围仍有偏密、偏锐的小叶；近看踏石，叶底的接触阴影偏弱。檐下原取样顶排三格的亮灯和灭灯都在参考 ±15% 内，但 200% 裁图中穿过杉冠的屋檐底面仍偏暖、偏暗。升空终点是星盘夜空，可比的枝叶边缘仍比蓝调参考硬。三机位各复拍两轮，三张静态图逐像素一致。另以 960×540、全风强比较静止和推镜各 30 对相邻帧，过滤覆盖率的叶缘 RMS 为 4.74／27.56，同段硬裁切为 24.58／77.66。[亮灭取样](compare/M6.3/reference-luma.json) · [动态与地表检查](compare/M6.3/review-audit.json)
+
+[鸟居全幅](compare/M6.3/gate-pair.jpg) · [檐下全幅](compare/M6.3/eaves-pair.jpg) · [升空全幅](compare/M6.3/rise-pair.jpg)
+
+### 帧时间、资源与复现
+
+在 Apple M4 Pro、隔离 Chromium 149、ANGLE Metal 上，以 1440×900、DPR 1 预热 30 帧，记录 120 个间隔。表中的主通道面数在 1920×1080 单独统计。开关阴影的两组 P95 包含刷新调度，不能将差值直接视作 GPU 阴影耗时。
+
+| 机位 | 主通道三角面 | 镜像刷新额外面数 | 天光／檐灯深度图每次更新面数 | P95 减少动态／全风／全风关阴影，ms |
+| --- | ---: | ---: | ---: | ---: |
+| 鸟居 | 1,166,378 | 633,713 | 71,454／100,713 | 8.4／8.4／8.5 |
+| 檐下 | 805,396 | 0 | 89,454／100,713 | 8.4／8.4／8.4 |
+| 升空 | 881,298 | 0 | 89,454／100,713 | 8.4／8.9／8.4 |
+
+正式构建走实际表单，在 DPR 1、2 各测两轮。DPR 2 画布为 2160×1350，首轮入庭／升空 P95 为 8.4／8.5 ms，复测为 9.2／8.4 ms，两轮最大间隔为 16.7 ms。停驻实际重画约 25–26 次/秒。[固定机位及阴影更新](compare/M6.3/frame-times.json) · [正式行程首轮](compare/M6.3/journey-dpr.json) · [独立复测](compare/M6.3/journey-repeat.json)
+
+桌面冷启动场景媒资与解码器合计 **24,950,965 字节**，较 M5、M6.2 少 17,505 字节，距十进制 25 MB 上限余 49,035 字节。计入场景代码、Three.js 和加载器共 25,761,390 字节，整页去重未压缩为 26,314,090 字节。手机场景媒资为 5,941,643 字节。四个手机 GLB 与基线逐字节相同。正式页面验证了 19 种设备和资源情形，含反射全景加载失败后的手机档排盘。正式表单点亮四灯后，直接读取檐下帧缓冲，与固定机位的 2,073,600 个像素相比，39 个有差异，通道平均绝对差为 0.000022。[正式画布交叉验证](compare/M6.3/production-parity.json) · [逐文件大小和哈希](compare/M6.3/resource-audit.json)
+
+```sh
+node scripts/horoscope-scene-capture.mjs --stage M6.3 --benchmark
+npm run build
+node scripts/horoscope-desktop/journey-benchmark.mjs docs/horoscope-scene/compare/M6.3/journey-dpr.json
+node scripts/horoscope-scene-smoke.mjs dist docs/horoscope-scene/compare/M6.3/resource-audit.json
+```
+
+本次主视图全景的本机派生副本为 `derived/desktop/hoshimi_m63_woodland_v001.blend`。复用 M3 的完整树林 EXR 和第一个 M0 秋季蓝调副本，以下命令另存一次渲染。落叶使用 M5 的提取步骤取得 `litter-forms.json` 和 `litter-tail.json`，再执行 `foliage-scatter.mjs`，本轮两次封装的二进制文件哈希相同。
+
+```sh
+astra=/Users/feida/Developer/hoshimi-shakkei-v005-recovery/astra-out
+derived="$astra/derived/desktop"
+blender=/Applications/Blender.app/Contents/MacOS/Blender
+bpython=/Applications/Blender.app/Contents/Resources/5.2/python/bin/python3.13
+name="hoshimi_m63_woodland_$(date +%s)"
+caffeinate -i -s "$blender" -b --disable-autoexec "$derived/hoshimi_m0_blue_hour_v001.blend" --python-exit-code 1 -P scripts/horoscope-desktop/panorama.py -- --name "$name" --geometry-cedars &&
+caffeinate -i -s "$blender" -b --disable-autoexec "$derived/$name.blend" --python-exit-code 1 -P scripts/horoscope-desktop/panorama-mask.py &&
+"$bpython" scripts/horoscope-desktop/encode-panorama.py "$derived/$name.exr" public/horoscope-scene "$derived/hoshimi_m3_environment_v002.exr"
+```
 
 ## M6.2 二次验收整改
 
@@ -371,14 +425,14 @@ scripts/horoscope-desktop/export-desktop.sh /Users/feida/Developer/hoshimi-shakk
 在仓库根目录使用项目已有的 Playwright、Vite 和 Playwright 专用 Chromium。脚本启动仅监听回环地址的中文页面预览，为每次运行创建临时浏览器上下文，拦截外部 HTTP 请求。退出时关闭浏览器和预览服务。
 
 ```sh
-baseline=$(mktemp -d) && node scripts/horoscope-scene-capture.mjs --stage M6.2 --output "$baseline" && node scripts/horoscope-scene-capture.mjs --stage M6.2 --compare-to "$baseline" --benchmark
+baseline=$(mktemp -d) && node scripts/horoscope-scene-capture.mjs --stage M6.3 --output "$baseline" && node scripts/horoscope-scene-capture.mjs --stage M6.3 --compare-to "$baseline" --benchmark
 ```
 
 截图为 1920×1080、DPR 1。调试接口仅在 Vite 的 `scene-capture` 开发模式且主机为回环地址时启用。测试生辰为 1995 年 1 月 1 日午时，北纬 31.23°、东经 121.47°。升空使用页面表单的实际提交和排盘结果。截图等候场景、机位、字体与浏览器绘制就绪。
 
 `--compare-to` 按解码后的 RGB 像素统计差异，通道误差取值 0–255。`--benchmark` 另在 1440×900、DPR 1 下逐帧重画当前机位，预热 30 帧后记录 120 个相邻动画帧的间隔，写入该阶段的 `frame-times.json`。这项测量包含桌面刷新调度和 WebGL 绘制，范围限于三个固定机位。
 
-复现历史 M0 网页使用提交 `9f0add0c`，M1 使用 `f7912925`，M2 使用 `101bb9bb`，M3 使用 `6b7e20e8`，M4 使用 `32e7b217`。M5 使用 `71d8d4b9`，M6 使用 `81c20f05`，M6.1 使用 `69936009`。当前阶段可用 `--stage M6.2`，截图与三张 3840×1080 左右并排的审阅 JPG 落在独立的阶段目录。脚本把已有三张网页图的阶段登记到对照页。左栏始终读取 M0 的 Cycles 参考图。
+复现历史 M0 网页使用提交 `9f0add0c`，M1 使用 `f7912925`，M2 使用 `101bb9bb`，M3 使用 `6b7e20e8`，M4 使用 `32e7b217`。M5 使用 `71d8d4b9`，M6 使用 `81c20f05`，M6.1 使用 `69936009`，M6.2 使用 `46a7c809`。当前阶段可用 `--stage M6.3`，截图与三张 3840×1080 左右并排的审阅 JPG 落在独立的阶段目录。脚本把已有三张网页图的阶段登记到对照页。左栏始终读取 M0 的 Cycles 参考图。
 
 ## 复现 Cycles 参考图
 

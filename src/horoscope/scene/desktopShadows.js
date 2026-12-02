@@ -127,7 +127,7 @@ export function createDesktopShadows(renderer, scene, sun, foliage, eaves) {
     if (!material.isMeshStandardMaterial) return;
     const canopy = Boolean(leafFamily(material.name) || /bark|cedar-trunk|Native fallen leaves/.test(material.name));
     const before = material.onBeforeCompile, cache = material.customProgramCacheKey;
-    material.customProgramCacheKey = () => cache.call(material)+'-hoshimi-shadows-'+canopy;
+    material.customProgramCacheKey = () => cache.call(material)+'-hoshimi-shadows-'+canopy+'-'+Boolean(material.userData.exteriorCedar);
     material.onBeforeCompile = (shader,renderer) => {
       before.call(material,shader,renderer);
       Object.assign(shader.uniforms,uniforms);
@@ -139,6 +139,14 @@ export function createDesktopShadows(renderer, scene, sun, foliage, eaves) {
         #endif
         m6Position = (modelMatrix*m6Point).xyz;
       `);
+      if(material.userData.exteriorCedar) {
+        shader.vertexShader=shader.vertexShader.replace('#include <fog_vertex>',`
+          #include <fog_vertex>
+          #ifdef USE_FOG
+            vFogDepth *= mix(1.,1.85,smoothstep(9.,32.,vFogDepth));
+          #endif
+        `);
+      }
       shader.fragmentShader = shadowsGLSL + shader.fragmentShader;
       if (!baked) {
         shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_begin>',

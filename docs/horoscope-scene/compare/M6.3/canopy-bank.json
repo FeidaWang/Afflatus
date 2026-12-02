@@ -1,0 +1,130 @@
+{
+  "forest": {
+    "rect": [
+      674,
+      298,
+      232,
+      310
+    ],
+    "Cycles": {
+      "pixels": 71920,
+      "meanLuma": 81.694,
+      "black": 0,
+      "brightFraction": 0.349,
+      "warmFraction": 0.0001,
+      "meanNeighbourDelta": 4.513
+    },
+    "M6.2": {
+      "pixels": 71920,
+      "meanLuma": 60.785,
+      "black": 0,
+      "brightFraction": 0.1695,
+      "warmFraction": 0.0024,
+      "meanNeighbourDelta": 8.718
+    },
+    "M6.3": {
+      "pixels": 71920,
+      "meanLuma": 74.878,
+      "black": 0,
+      "brightFraction": 0.2262,
+      "warmFraction": 0.0019,
+      "meanNeighbourDelta": 4.49
+    }
+  },
+  "bank": {
+    "rect": [
+      1130,
+      637,
+      300,
+      48
+    ],
+    "Cycles": {
+      "pixels": 14400,
+      "meanLuma": 46.74,
+      "black": 0,
+      "brightFraction": 0.0052,
+      "warmFraction": 0.0702,
+      "meanNeighbourDelta": 3.882
+    },
+    "M6.2": {
+      "pixels": 14400,
+      "meanLuma": 45.085,
+      "black": 0,
+      "brightFraction": 0.0032,
+      "warmFraction": 0.0695,
+      "meanNeighbourDelta": 5.748
+    },
+    "M6.3": {
+      "pixels": 14400,
+      "meanLuma": 45.825,
+      "black": 0,
+      "brightFraction": 0.0093,
+      "warmFraction": 0.1129,
+      "meanNeighbourDelta": 8.066
+    }
+  },
+  "bankCore": {
+    "rect": [
+      1339,
+      642,
+      74,
+      22
+    ],
+    "Cycles": {
+      "pixels": 1628,
+      "meanLuma": 54.769,
+      "black": 0,
+      "brightFraction": 0.0147,
+      "warmFraction": 0.4005,
+      "meanNeighbourDelta": 6.695
+    },
+    "M6.2": {
+      "pixels": 1628,
+      "meanLuma": 48.277,
+      "black": 0,
+      "brightFraction": 0,
+      "warmFraction": 0.2389,
+      "meanNeighbourDelta": 6.238
+    },
+    "M6.3": {
+      "pixels": 1628,
+      "meanLuma": 52.274,
+      "black": 0,
+      "brightFraction": 0.0375,
+      "warmFraction": 0.3833,
+      "meanNeighbourDelta": 14.281
+    }
+  },
+  "crown": {
+    "rect": [
+      1430,
+      175,
+      200,
+      110
+    ],
+    "Cycles": {
+      "pixels": 22000,
+      "meanLuma": 18.076,
+      "black": 0,
+      "brightFraction": 0.0023,
+      "warmFraction": 0,
+      "meanNeighbourDelta": 1.69
+    },
+    "M6.2": {
+      "pixels": 22000,
+      "meanLuma": 13.025,
+      "black": 5,
+      "brightFraction": 0.0063,
+      "warmFraction": 0.0204,
+      "meanNeighbourDelta": 4.129
+    },
+    "M6.3": {
+      "pixels": 22000,
+      "meanLuma": 11.302,
+      "black": 0,
+      "brightFraction": 0.0005,
+      "warmFraction": 0.0205,
+      "meanNeighbourDelta": 1.864
+    }
+  }
+}

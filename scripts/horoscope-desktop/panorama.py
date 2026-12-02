@@ -9,6 +9,8 @@ from mathutils import Vector
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--name", default="hoshimi_m3_environment_v002")
+parser.add_argument("--geometry-cedars", action="store_true",
+                    help="Leave the 69 live cedar instances out of the primary camera background")
 args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
 source = Path(bpy.data.filepath).resolve()
 if source.name != "hoshimi_m0_blue_hour_v001.blend" or source.parent.parts[-2:] != ("derived", "desktop"):
@@ -39,6 +41,9 @@ ridge = landscape.objects["Shakkei | exterior ground and southern ridge"]
 assert len(trees) == 121 and all("fern and thicket" not in o.name for o in trees)
 for collection in scene.collection.children:
     collection.hide_render = collection != landscape
+if args.geometry_cedars:
+    trees = [obj for obj in trees if "sugi_" not in obj.instance_collection["shakkei_prototype"]]
+    assert len(trees) == 52
 keep = set(trees + [ridge])
 for obj in landscape.objects:
     obj.hide_render = obj not in keep

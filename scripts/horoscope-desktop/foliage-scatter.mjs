@@ -77,7 +77,11 @@ const source=JSON.parse(await readFile(join(astra,'quality/hd_leaf_scatter_autum
 const assigned=JSON.parse(await readFile(join(astra,'master/phase1/evidence/litter_assignments.json'),'utf8'));
 const shapes=JSON.parse(await readFile(join(process.argv[3],'litter-forms.json'),'utf8')), kinds=Object.keys(shapes);
 const palette=['#c8391f','#e0892a','#e8c04a','#8a5a2b'];
-const records=[], counts={}, up=new T.Vector3(0,1,0);
+// The three least significant yaw bits encode the common bed silhouette.
+// The maximum change to the authored rotation is 0.039 degrees.
+const bedForms=['maple','sakura_ovate','zelkova_serrated','oak_lobed','pine_pair','pine_bundle','twig_straight','twig_forked'];
+const records=[], counts={}, silhouettes={}, pigments={}, up=new T.Vector3(0,1,0);
+let curled=0,decayed=0;
 let fallback=0,relocated=0,maxRelocation=0,maxHeightRounding=0;
 for(const [index,item] of source.instances.entries()){
   let [x,y,z]=item.position;
@@ -100,12 +104,23 @@ for(const [index,item] of source.instances.entries()){
   [x,mountedY,z].forEach((v,i)=>record.writeInt16LE(Math.round(v*1000),i*2));
   record.writeUInt16LE(Math.round(((yaw/(2*Math.PI))%1+1)%1*65535),6);
   record.writeInt8(Math.round(clamp(normal.x,-1,1)*127),8);record.writeInt8(Math.round(clamp(normal.z,-1,1)*127),9);
-  record[10]=Math.round(item.scale*1000);record[11]=item.shape|({ground:0,stone:1,water:2}[item.surface]<<3);
+  const ref=assigned[index];
+  if(ref.index!==index || ref.source_position.some((v,i)=>v!==item.position[i]))throw Error('Scatter assignment mismatch');
+  silhouettes[ref.silhouette]=(silhouettes[ref.silhouette]||0)+1;
+  pigments[ref.colour_family]=(pigments[ref.colour_family]||0)+1;
+  curled+=Number(ref.edge_or_curled);decayed+=Number(ref.decayed);
+  const form=bedForms.indexOf(ref.silhouette.startsWith('maple_') ? 'maple' : ref.silhouette);
+  if(form<0)throw Error('Unknown bed silhouette');
+  record.writeUInt16LE((record.readUInt16LE(6)&~7)|form,6);
+  const pigment=palette.indexOf(ref.colour_family);
+  if(pigment<0)throw Error('Unknown litter pigment');
+  // Low three bits remain the source atlas cell. Pigment, curl and decay fit
+  // in the spare bits of the same record, including for the common ground bed.
+  record.writeUInt8(Math.round(item.scale*ref.mesh_size_multiplier*1000),10);
+  record[11]=item.shape | (pigment<<3) | (Number(ref.edge_or_curled)<<5) | (Number(ref.decayed)<<6);
   let hero=null;
   if(item.surface!=='ground' || item.renderGeometry){
-    const ref=assigned[index];
-    if(ref.index!==index || ref.source_position.some((v,i)=>v!==item.position[i]))throw Error('Scatter assignment mismatch');
-    const kind=kinds.indexOf(ref.silhouette), pigment=palette.indexOf(ref.colour_family);
+    const kind=kinds.indexOf(ref.silhouette);
     if(kind<0 || pigment<0)throw Error('Unknown native litter');
     hero=[kind,pigment,Math.round(item.scale*ref.mesh_size_multiplier*1000),Number(ref.edge_or_curled)+2*Number(ref.decayed)];
   }
@@ -120,11 +135,11 @@ if(!raw.equals(check))throw Error('Scatter compression mismatch');
 const header=Buffer.alloc(8);header.write('HSL5');header.writeUInt32LE(records.length,4);
 const heroes=records.flatMap((r,i)=>r.hero?[[i,...r.hero]]:[]);
 const tail=Buffer.from(JSON.parse(await readFile(join(process.argv[3],'litter-tail.json'),'utf8')).data,'base64');
-const shapeData=Buffer.from(JSON.stringify({kinds,palette,shapes,heroes}));
+const shapeData=Buffer.from(JSON.stringify({kinds,palette,shapes,heroes,bedForms}));
 const size=Buffer.alloc(4);size.writeUInt32LE(shapeData.length);
 await writeFile(join(root,'m5/litter.bin'),Buffer.concat([header,cells,tail,size,shapeData,enc]));
-const summary={sourceRecords:source.instances.length,counts,relocated,maxRelocationMeters:maxRelocation,
+const summary={sourceRecords:source.instances.length,counts,silhouettes,pigments,curled,decayed,relocated,maxRelocationMeters:maxRelocation,
   stoneToGround:fallback,maxHeightQuantizationMm:maxHeightRounding*1000,atlasCells:uvBounds,
-  sourceQuad:quad.length/3,nativeHeroes:heroes.length,nativePrototypes:kinds,microTrianglesPerLeaf:8,bytes:header.length+cells.length+tail.length+size.length+shapeData.length+enc.length};
+  sourceQuad:quad.length/3,nativeHeroes:heroes.length,nativePrototypes:kinds,bytes:header.length+cells.length+tail.length+size.length+shapeData.length+enc.length};
 await writeFile(join(process.argv[3],'scatter.json'),JSON.stringify(summary,null,2)+'\n');
 console.log(summary);

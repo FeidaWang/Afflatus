@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import sharp from 'sharp';
-import { resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright';
 import { preview } from 'vite';
@@ -16,6 +16,7 @@ const origin = 'http://127.0.0.1:' + server.httpServer.address().port;
 const cold = new Map();
 async function auditResources() {
   const baseline = JSON.parse(await readFile(new URL('../docs/horoscope-scene/compare/M6.1/resource-audit.json',import.meta.url),'utf8'));
+  baseline.files.environmentAndField.push({file:'horoscope-scene/shakkei-reflection.avif'});
   const paths = cold.get('desktop'), phone = cold.get('phone');
   const stats = async file => {
     const buffer = await readFile(resolve(dist,file));
@@ -56,7 +57,7 @@ try {
     ['desktop',1440,8], ['boundary',650,8], ['phone',649,8], ['low-memory',1440,2],['low-core',1440,8],['save-data',1440,8],
     ['software',1440,8],['touch-unknown-memory',1024,null],['desktop-unknown-memory',1440,null],
     ['failed mesh',1440,8,'/hall_desktop.glb'], ['failed lightmap',1440,8,'/0-sky.ktx2'],
-    ['failed panorama',1440,8,'/shakkei-dusk.avif'], ['failed sky mask',1440,8,'/shakkei-sky.png'],
+    ['failed panorama',1440,8,'/shakkei-dusk.avif'], ['failed sky mask',1440,8,'/shakkei-sky.png'], ['failed reflection panorama',1440,8,'/shakkei-reflection.avif'],
     ['failed moss field',1440,8,'/moss-field.avif'],
     ['failed shared cedar',1440,8,'/m5/cedar-color.ktx2'], ['failed scatter',1440,8,'/m5/litter.bin'],
     ['failed leaf atlas',1440,8,'/m5/litter.ktx2'], ['failed leaf detail',1440,8,'/m5/litter-detail.ktx2'],
@@ -101,7 +102,7 @@ try {
     const maps = [...paths].filter(p=>p.startsWith('/horoscope-scene/lightmaps/'));
     if (!desktop || ['/hall_desktop.glb','/m5/cedar-color.ktx2'].includes(failure)) assert.equal(maps.length,0,name);
     else assert(maps.includes('/horoscope-scene/lightmaps/lighting.json') && maps.some(p=>p.endsWith('-eaves.ktx2')),name);
-    for (const file of ['shakkei-dusk.avif','shakkei-sky.png','moss-field.avif']) {
+    for (const file of ['shakkei-dusk.avif','shakkei-sky.png','shakkei-reflection.avif','moss-field.avif']) {
       assert.equal(paths.has('/horoscope-scene/'+file),desktop && !['/hall_desktop.glb','/m5/cedar-color.ktx2','/0-sky.ktx2'].includes(failure),name);
     }
     for(const f of ['litter.ktx2','litter.bin','litter-detail.ktx2']){
@@ -149,18 +150,22 @@ try {
     console.log(name, 'OK, lightmap requests',maps.length,'pillars',known?4:3);
     await context.close();
   }
-  if (report) await auditResources();
+  if (report) {
+    await auditResources();
+    const {verifyEavesCanvas}=await import('./horoscope-desktop/canopy-bank-audit.mjs');
+    await verifyEavesCanvas(browser,origin,dirname(resolve(report)));
+  }
   const review = await browser.newPage();
   await review.goto(pathToFileURL(resolve('docs/horoscope-scene/compare/index.html')).href);
-  for (const [stage,lighting] of [['M6.2','on'],['M6.2','off'],['M6.1','on'],['M6.1','off'],['M6','on'],['M6','off'],['M5','on'],['M5','off'],['M4','on'],['M4','off'],['M3','on'],['M3','off'],['M2','on'],['M2','off'],['M1','off'],['M0','on']]) {
+  for (const [stage,lighting] of [['M6.3','on'],['M6.3','off'],['M6.2','on'],['M6.2','off'],['M6.1','on'],['M6.1','off'],['M6','on'],['M6','off'],['M5','on'],['M5','off'],['M4','on'],['M4','off'],['M3','on'],['M3','off'],['M2','on'],['M2','off'],['M1','off'],['M0','on']]) {
     await review.selectOption('#stage',stage); await review.selectOption('#lighting',lighting);
     const paths = await review.locator('figure img').evaluateAll(async images=>{
       await Promise.all(images.map(i=>i.decode()));
       return images.map(i=>i.getAttribute('src'));
     });
     const expected = ['gate','eaves','rise'].flatMap(n=>['M0/'+n+'-'+lighting+'.png',
-      stage+'/'+n+(['M2','M3','M4','M5','M6','M6.1','M6.2'].includes(stage) && lighting==='off' ? '-off' : '')+'-web.png']);
-    if(['M2','M3','M4','M5','M6','M6.1','M6.2'].includes(stage))expected.push(...[1,2,3,4].map(i=>stage+'/eaves-lamp'+i+'-web.png'));
+      stage+'/'+n+(['M2','M3','M4','M5','M6','M6.1','M6.2','M6.3'].includes(stage) && lighting==='off' ? '-off' : '')+'-web.png']);
+    if(['M2','M3','M4','M5','M6','M6.1','M6.2','M6.3'].includes(stage))expected.push(...[1,2,3,4].map(i=>stage+'/eaves-lamp'+i+'-web.png'));
     if(stage==='M4' && lighting==='on')expected.push(...['moss-detail','moss-close-detail','stones-detail','granite-detail',
       'lacquer-detail','timber-detail','roof-detail','paper-detail','water-detail'].map(f=>'M4/'+f+'.png'),'M4/pond-pair.jpg');
     if(stage==='M5' && lighting==='on'){
@@ -171,6 +176,7 @@ try {
       })));
       assert.deepEqual(clips,[10,10]);
     }
+    if(stage==='M6.3' && lighting==='on')expected.push(...['forest-progression','crown-progression','bank-progression','forest-isolation','litter-contact'].map(f=>'M6.3/'+f+'.png'));
     if(stage==='M6.2' && lighting==='on')expected.push(...['gate-surfaces','eaves-surfaces','crown-200','gate-wind','eaves-wind','rise-wind','pond-web'].map(f=>'M6.2/'+f+'.png'));
     if(stage==='M6.1')expected.push('M6.1/washi-detail.png','M6.1/washi-close.png','M6.1/washi-ink.png');
     if(stage==='M6' && lighting==='on'){

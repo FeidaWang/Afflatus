@@ -107,6 +107,33 @@ function lacquer(shader) {
   `);
 }
 
+// Each surviving sugi quad stands in for a cluster of fine sprays. Widen
+// it around its own diagonal midpoint so branch tiers keep their spacing.
+// The two triangles can occur anywhere in the Draco index buffer.
+export function widenCedarSprays(geometry, scale) {
+  const {position, uv} = geometry.attributes;
+  const expanded = position.clone();
+  const indices = geometry.index;
+  for (let i = 0; i < indices.count; i += 3) {
+    const corners = [indices.getX(i), indices.getX(i+1), indices.getX(i+2)];
+    let longest = -1, cx = 0, cy = 0, cz = 0;
+    for (let k = 0; k < 3; k++) {
+      const a = corners[k], b = corners[(k+1)%3];
+      const d = (uv.getX(a)-uv.getX(b))**2 + (uv.getY(a)-uv.getY(b))**2;
+      if (d <= longest) continue;
+      longest = d;
+      cx = (position.getX(a)+position.getX(b))*.5;
+      cy = (position.getY(a)+position.getY(b))*.5;
+      cz = (position.getZ(a)+position.getZ(b))*.5;
+    }
+    for (const v of corners) expanded.setXYZ(v,
+      cx+(position.getX(v)-cx)*scale, cy+(position.getY(v)-cy)*scale, cz+(position.getZ(v)-cz)*scale);
+  }
+  geometry.setAttribute('position',expanded);
+  geometry.computeBoundingBox();
+  geometry.computeBoundingSphere();
+}
+
 // Reduce the broad pine silhouette while keeping twig tips and UV seams
 // connected. Vertices split by UV or normals get the same displacement.
 export function refineTrunk(geometry) {
