@@ -1,0 +1,418 @@
+{
+  "response": {
+    "wood": {
+      "region": {
+        "left": 779,
+        "top": 530,
+        "width": 176,
+        "height": 145
+      },
+      "supplementalCamera": false,
+      "allOff": 2.984,
+      "fixedOnEavesRamp": [
+        9.259,
+        11.368,
+        13.448,
+        15.543,
+        17.584
+      ],
+      "samePositionsFadingOut": [
+        9.259,
+        11.368,
+        13.448,
+        15.543,
+        17.584
+      ],
+      "allOn": 20.829,
+      "M0": [
+        1.713,
+        21.414
+      ],
+      "eavesEffect": {
+        "mean": 8.325,
+        "meanAbs": 8.325,
+        "peak": 25.097,
+        "active": 25032,
+        "pixels": 25520
+      }
+    },
+    "paperWindow": {
+      "region": {
+        "left": 1068,
+        "top": 595,
+        "width": 176,
+        "height": 145
+      },
+      "supplementalCamera": false,
+      "allOff": 36.067,
+      "fixedOnEavesRamp": [
+        189.143,
+        189.444,
+        189.745,
+        190.034,
+        190.351
+      ],
+      "samePositionsFadingOut": [
+        189.143,
+        189.444,
+        189.745,
+        190.034,
+        190.351
+      ],
+      "allOn": 192.862,
+      "M0": [
+        33.971,
+        204.491
+      ],
+      "eavesEffect": {
+        "mean": 1.208,
+        "meanAbs": 1.208,
+        "peak": 75.051,
+        "active": 16061,
+        "pixels": 25520
+      }
+    },
+    "ground": {
+      "region": {
+        "left": 1734,
+        "top": 926,
+        "width": 176,
+        "height": 145
+      },
+      "supplementalCamera": false,
+      "allOff": 21.999,
+      "fixedOnEavesRamp": [
+        22.101,
+        22.233,
+        22.366,
+        22.497,
+        22.624
+      ],
+      "samePositionsFadingOut": [
+        22.101,
+        22.233,
+        22.366,
+        22.497,
+        22.624
+      ],
+      "allOn": 22.624,
+      "M0": [
+        22.583,
+        26.778
+      ],
+      "eavesEffect": {
+        "mean": 0.523,
+        "meanAbs": 0.523,
+        "peak": 2.14,
+        "active": 5379,
+        "pixels": 25520
+      }
+    },
+    "groundNear": {
+      "region": {
+        "left": 1188,
+        "top": 715,
+        "width": 176,
+        "height": 145
+      },
+      "supplementalCamera": true,
+      "allOff": 36.639,
+      "fixedOnEavesRamp": [
+        67.344,
+        68.311,
+        69.248,
+        70.162,
+        71.045
+      ],
+      "samePositionsFadingOut": [
+        67.344,
+        68.311,
+        69.248,
+        70.162,
+        71.045
+      ],
+      "allOn": 71.045,
+      "eavesEffect": {
+        "mean": 3.701,
+        "meanAbs": 3.701,
+        "peak": 7.924,
+        "active": 17444,
+        "pixels": 25520
+      }
+    }
+  },
+  "shadows": {
+    "keyRegion": {
+      "left": 858,
+      "top": 335,
+      "width": 520,
+      "height": 505
+    },
+    "hard": {
+      "mean": -0.956,
+      "meanAbs": 0.956,
+      "peak": 108.336,
+      "active": 44286,
+      "pixels": 262600
+    },
+    "soft": {
+      "mean": -1.279,
+      "meanAbs": 1.279,
+      "peak": 54.904,
+      "active": 70591,
+      "pixels": 262600
+    },
+    "softAndSky": {
+      "mean": -1.324,
+      "meanAbs": 1.324,
+      "peak": 54.904,
+      "active": 74059,
+      "pixels": 262600
+    },
+    "filter": {
+      "mean": -0.324,
+      "meanAbs": 0.648,
+      "peak": 53.433,
+      "active": 50860,
+      "pixels": 262600
+    },
+    "keyGround": {
+      "region": {
+        "left": 1734,
+        "top": 926,
+        "width": 176,
+        "height": 145
+      },
+      "hard": {
+        "mean": -0.101,
+        "meanAbs": 0.101,
+        "peak": 1.213,
+        "active": 333,
+        "pixels": 25520
+      },
+      "soft": {
+        "mean": -0.102,
+        "meanAbs": 0.102,
+        "peak": 1.213,
+        "active": 266,
+        "pixels": 25520
+      },
+      "filter": {
+        "mean": -0.001,
+        "meanAbs": 0.019,
+        "peak": 1,
+        "active": 5,
+        "pixels": 25520
+      }
+    },
+    "skyGround": {
+      "region": {
+        "left": 1130,
+        "top": 720,
+        "width": 560,
+        "height": 265
+      },
+      "hard": {
+        "mean": -0.708,
+        "meanAbs": 0.708,
+        "peak": 23.353,
+        "active": 37105,
+        "pixels": 148400
+      },
+      "soft": {
+        "mean": -0.606,
+        "meanAbs": 0.606,
+        "peak": 15.14,
+        "active": 33982,
+        "pixels": 148400
+      },
+      "filter": {
+        "mean": 0.102,
+        "meanAbs": 0.487,
+        "peak": 16.928,
+        "active": 26243,
+        "pixels": 148400
+      }
+    },
+    "skyRegion": {
+      "left": 770,
+      "top": 435,
+      "width": 825,
+      "height": 500
+    },
+    "skyProgress": 2.42,
+    "sky": [
+      {
+        "mean": -0.734,
+        "meanAbs": 0.734,
+        "peak": 21.068,
+        "active": 113487,
+        "pixels": 412500
+      },
+      {
+        "mean": -0.77,
+        "meanAbs": 0.77,
+        "peak": 22.497,
+        "active": 120214,
+        "pixels": 412500
+      },
+      {
+        "mean": -0.755,
+        "meanAbs": 0.755,
+        "peak": 16.928,
+        "active": 117611,
+        "pixels": 412500
+      }
+    ],
+    "skyWindDelta": {
+      "changed": 94794,
+      "peak": 13.707
+    }
+  },
+  "flicker": [
+    {
+      "time": 0,
+      "weights": [
+        1,
+        1.0260244253762765,
+        0.9843178400237687,
+        0.9975150695461317
+      ]
+    },
+    {
+      "time": 0.3,
+      "weights": [
+        1.0217515454433845,
+        1.0057614505939159,
+        0.9737789895251777,
+        1.012761659276642
+      ]
+    },
+    {
+      "time": 0.6,
+      "weights": [
+        1.017464349890378,
+        0.9798834952850689,
+        0.9913698835532778,
+        1.0220537648896557
+      ]
+    },
+    {
+      "time": 0.9,
+      "weights": [
+        1.0092706816032744,
+        0.9789019594366053,
+        1.0205676786043405,
+        1.0074291123398293
+      ]
+    },
+    {
+      "time": 1.2,
+      "weights": [
+        1.0147620266256152,
+        0.9918018057161432,
+        1.0265785540957515,
+        0.9796307003987684
+      ]
+    },
+    {
+      "time": 1.5,
+      "weights": [
+        1.0090578971550503,
+        0.994697734963766,
+        1.0069930325600271,
+        0.9718449734168771
+      ]
+    },
+    {
+      "time": 1.8,
+      "weights": [
+        0.9835062965860916,
+        0.997333902528511,
+        0.9903604587487493,
+        0.9959311787587046
+      ]
+    },
+    {
+      "time": 2.1,
+      "weights": [
+        0.9724054153959321,
+        1.0156239478324283,
+        0.989217492336088,
+        1.0237605629135265
+      ]
+    }
+  ],
+  "reduced": [
+    {
+      "liveLights": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "wind": 0,
+      "shadows": {
+        "sky": {
+          "updates": 220,
+          "triangles": 89454,
+          "position": [
+            2.945009837503588,
+            13.699061967580757,
+            16.412038297478148
+          ]
+        },
+        "key": {
+          "updates": 281,
+          "triangles": 100713,
+          "position": [
+            -5.6,
+            1.99,
+            23.94
+          ]
+        },
+        "center": [
+          -5.804831356335236,
+          2.0348587047674553,
+          25.164211478540622
+        ]
+      }
+    },
+    {
+      "liveLights": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "wind": 0,
+      "shadows": {
+        "sky": {
+          "updates": 220,
+          "triangles": 89454,
+          "position": [
+            2.945009837503588,
+            13.699061967580757,
+            16.412038297478148
+          ]
+        },
+        "key": {
+          "updates": 281,
+          "triangles": 100713,
+          "position": [
+            -5.6,
+            1.99,
+            23.94
+          ]
+        },
+        "center": [
+          -5.804831356335236,
+          2.0348587047674553,
+          25.164211478540622
+        ]
+      }
+    }
+  ],
+  "approachPeak": 1.098,
+  "closePeak": 2.906
+}

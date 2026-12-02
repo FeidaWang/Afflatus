@@ -1,0 +1,230 @@
+{
+  "browser": "149.0.7827.55",
+  "capture1920": {
+    "gate": {
+      "tier": "desktop",
+      "triangles": 2167965,
+      "sceneTriangles": 1538514,
+      "lights": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "liveLights": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "shadows": {
+        "sky": {
+          "updates": 2,
+          "triangles": 71454,
+          "position": [
+            8.940551235100319,
+            13.848008748384329,
+            -12.652861836329693
+          ]
+        },
+        "key": {
+          "updates": 1,
+          "triangles": 100713,
+          "position": [
+            -5.6,
+            1.99,
+            23.94
+          ]
+        },
+        "center": [
+          0.18149068324255963,
+          2.1870186335148807,
+          -3.90326087023438
+        ]
+      },
+      "foliage": {
+        "samples": 4,
+        "wind": 0,
+        "fallen": 31773,
+        "forest": {
+          "A": 44,
+          "B": 25
+        },
+        "branches": 2
+      }
+    },
+    "eaves": {
+      "tier": "desktop",
+      "triangles": 1247344,
+      "sceneTriangles": 1538514,
+      "lights": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "liveLights": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "shadows": {
+        "sky": {
+          "updates": 3,
+          "triangles": 89454,
+          "position": [
+            2.945009837503588,
+            13.699061967580757,
+            16.412038297478148
+          ]
+        },
+        "key": {
+          "updates": 1,
+          "triangles": 100713,
+          "position": [
+            -5.6,
+            1.99,
+            23.94
+          ]
+        },
+        "center": [
+          -5.804831356335236,
+          2.0348587047674553,
+          25.164211478540622
+        ]
+      },
+      "foliage": {
+        "samples": 4,
+        "wind": 0,
+        "fallen": 31773,
+        "forest": {
+          "A": 44,
+          "B": 25
+        },
+        "branches": 2
+      }
+    },
+    "rise": {
+      "tier": "desktop",
+      "triangles": 1236942,
+      "sceneTriangles": 1539608,
+      "lights": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "liveLights": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "shadows": {
+        "sky": {
+          "updates": 4,
+          "triangles": 89454,
+          "position": [
+            3.158327330835454,
+            19.668013147054708,
+            14.243128612427236
+          ]
+        },
+        "key": {
+          "updates": 1,
+          "triangles": 100713,
+          "position": [
+            -5.6,
+            1.99,
+            23.94
+          ]
+        },
+        "center": [
+          -5.6000000000000005,
+          8.009436092338932,
+          22.98699959672003
+        ]
+      },
+      "foliage": {
+        "samples": 4,
+        "wind": 0,
+        "fallen": 31773,
+        "forest": {
+          "A": 44,
+          "B": 25
+        },
+        "branches": 2
+      }
+    }
+  },
+  "viewport": [
+    1440,
+    900
+  ],
+  "dpr": 1,
+  "shots": {
+    "gate": {
+      "frames": 120,
+      "medianMs": 8.3,
+      "p95Ms": 8.9
+    },
+    "eaves": {
+      "frames": 120,
+      "medianMs": 8.3,
+      "p95Ms": 8.5
+    },
+    "rise": {
+      "frames": 120,
+      "medianMs": 8.3,
+      "p95Ms": 9.4
+    }
+  },
+  "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4 Pro, Unspecified Version)",
+  "animated": {
+    "gate": {
+      "frames": 120,
+      "medianMs": 8.3,
+      "p95Ms": 8.4,
+      "shadowUpdates": {
+        "sky": 151,
+        "key": 0
+      }
+    },
+    "eaves": {
+      "frames": 120,
+      "medianMs": 8.3,
+      "p95Ms": 8.4,
+      "shadowUpdates": {
+        "sky": 151,
+        "key": 0
+      }
+    },
+    "rise": {
+      "frames": 120,
+      "medianMs": 8.3,
+      "p95Ms": 8.4,
+      "shadowUpdates": {
+        "sky": 151,
+        "key": 0
+      }
+    }
+  },
+  "noDynamicShadows": {
+    "gate": {
+      "frames": 120,
+      "medianMs": 8.3,
+      "p95Ms": 8.4
+    },
+    "eaves": {
+      "frames": 120,
+      "medianMs": 8.3,
+      "p95Ms": 8.4
+    },
+    "rise": {
+      "frames": 120,
+      "medianMs": 8.3,
+      "p95Ms": 8.4
+    }
+  }
+}

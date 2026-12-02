@@ -100,6 +100,7 @@ export function mountGardenJourney(readChart) {
           skyPixel: view.captureSkyPixel,
           animate(value) { animateCapture = value; },
           sunAudit: view.captureSunAudit,
+          m6: view.captureM6,
           draw: view.drawCaptureFrame,
           metrics: view.captureMetrics,
         };

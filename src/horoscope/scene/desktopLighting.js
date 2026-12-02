@@ -22,6 +22,7 @@ export async function loadDesktopLighting(loader, url, models) {
   if (failed) { dispose(); throw failed.reason; }
 
   const lamps = { value: new Vector4(0, 0, 0, 0) };
+  const reflectionWeights = new Vector4();
   const fixed = { value: 1 };
   const captureDiffuse = { value: false };
   const tint = { value: new Vector3().fromArray(recipe.eavesColor) };
@@ -49,6 +50,7 @@ export async function loadDesktopLighting(loader, url, models) {
         gardenFixedMap: { value: fixedMap }, gardenEavesMap: { value: eavesMap },
         gardenScale: { value: scale }, gardenGain: { value: recipe.gain }, gardenTint: tint,
         gardenLamps: lamps, gardenFixed: fixed,
+        groundSpill: { value: /^M1_(moss|granite)~/.test(material.name) },
         // Match the exposed rock and shaded joinery swatches to the M0 camera.
         surfaceExposure: { value: material.name.startsWith('M1_granite~') ? 2.1 : 5.06 },
         warmResponse: { value: /M1_(timber|roof|trim|endgrain)/.test(material.name) ? 5.4 : 1.55 },
@@ -58,6 +60,7 @@ export async function loadDesktopLighting(loader, url, models) {
         uniform vec3 gardenScale, gardenTint;
         uniform vec4 gardenLamps;
         uniform float gardenFixed, gardenGain, warmResponse, surfaceExposure;
+        uniform bool groundSpill;
       ` + shader.fragmentShader
         .replace('#include <lights_fragment_begin>', `
           #ifdef USE_CLEARCOAT
@@ -73,8 +76,28 @@ export async function loadDesktopLighting(loader, url, models) {
           // Rotate the sky's broad diffuse lobe by the tile normal around the baked mesh normal.
           vec3 up = viewMatrix[1].xyz;
           sky *= clamp((1.3 + 0.45 * dot(normal, up)) / (1.3 + 0.45 * dot(nonPerturbedNormal, up)), 0.7, 1.4);
-          vec3 transport = sky + warmResponse * vec3(0.95, 1.12, 1.08) * (fixtures * gardenFixed + gardenTint * dot(eaves, gardenLamps));
+          sky *= mix(1., m6SkyShade(), .30);
+          float warm = dot(eaves, gardenLamps);
+          float keyShade = warm > 0. || groundSpill ? m6KeyShade() : 1.;
+          if (warm > 0.) {
+            // The M2 map contains both bounced and direct light. Only the
+            // direct fraction follows the shadow of the shared eaves source.
+            warm *= mix(1., keyShade, .64);
+            warm *= mix(1., .73, smoothstep(2.17,2.72,m6Position.y));
+          }
+          vec3 transport = sky + warmResponse * vec3(0.95, 1.12, 1.08) * (fixtures * gardenFixed + gardenTint * warm);
           reflectedLight.indirectDiffuse = material.diffuseColor * transport * surfaceExposure;
+          if (groundSpill && m6KeyEnergy > 0.) {
+            // Low warm spill from the same source supplements the broad baked
+            // lobe. Leave a small diffuse bounce in the full shadow.
+            vec3 toSource = m6KeyPosition - m6Position;
+            float d = length(toSource);
+            float grade = 1.-smoothstep(.16,.54,m6Position.y);
+            float reach = 1.-smoothstep(3.2,6.2,d);
+            float incident = max(0., dot(normal,normalize(mat3(viewMatrix)*toSource)));
+            float spill = .32 * m6KeyEnergy * grade * reach * incident / (3.+.21*d*d);
+            reflectedLight.indirectDiffuse += material.diffuseColor * vec3(1.,.53,.23) * spill * mix(.38,1.,keyShade);
+          }
           #ifdef USE_ENVMAP
             vec3 viewDir = normalize(vViewPosition);
             vec3 radiance = getIBLRadiance(viewDir, normal, material.roughness);
@@ -94,5 +117,5 @@ export async function loadDesktopLighting(loader, url, models) {
       }
     };
   }
-  return { apply, lamps, fixed, captureDiffuse, dispose };
+  return { apply, lamps, reflectionWeights, fixed, captureDiffuse, dispose };
 }

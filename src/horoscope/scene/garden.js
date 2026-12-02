@@ -106,7 +106,7 @@ export async function createGarden(host,{windStrength=1}={}) {
   const renderer = new THREE.WebGLRenderer({antialias:true,powerPreference:'low-power'});
   const canvas = renderer.domElement;
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(layout.verticalFov,1,.045,105);
-  let lighting, environment, desktopEnvironment, litter;
+  let lighting, environment, desktopEnvironment, litter, shadowModule, atmosphereModule;
   const foliage=createFoliage(renderer,windStrength);
   async function loadModels(desktop) {
     const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
@@ -136,6 +136,9 @@ export async function createGarden(host,{windStrength=1}={}) {
           lighting = await loadDesktopLighting(textures, ROOT + 'lightmaps/', models);
           desktopEnvironment = await import('./desktopEnvironment.js');
           environment = await desktopEnvironment.loadEnvironment(renderer, ROOT);
+          [shadowModule,atmosphereModule] = await Promise.all([
+            import('./desktopShadows.js'),import('./lanternAtmosphere.js'),
+          ]);
           litter = await desktopEnvironment.loadLitter(textures,ROOT+'m5/');
         } catch (error) {
           lighting?.dispose(); lighting = undefined;
@@ -203,16 +206,18 @@ export async function createGarden(host,{windStrength=1}={}) {
     sun.color.set(0xd3dff2); sun.intensity = .63;
   }
   scene.add(fill,sun);
-  renderer.shadowMap.enabled=true;
-  renderer.shadowMap.autoUpdate=false; renderer.shadowMap.needsUpdate=true;
-  sun.castShadow=true; sun.shadow.mapSize.set(1024,1024);
-  Object.assign(sun.shadow.camera,{left:-16,right:16,top:22,bottom:-22,far:64});
-  // The finer lacquer surface otherwise resolves the directional depth map as horizontal bands.
-  if (desktop) sun.shadow.bias = -.00055;
-  sun.shadow.camera.updateProjectionMatrix(); sun.shadow.normalBias=.035; sun.target.position.z=15; scene.add(sun.target);
-  for(const root of [grounds.scene,hall.scene]) root.traverse(node=>{
-    if(node.isMesh){node.receiveShadow=true;node.castShadow=true;}
-  });
+  sun.target.position.z=15;scene.add(sun.target);
+  if (!desktop) {
+    renderer.shadowMap.enabled=true;
+    renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=true;
+    sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);
+    Object.assign(sun.shadow.camera,{left:-16,right:16,top:22,bottom:-22,far:64});
+    sun.shadow.camera.updateProjectionMatrix();sun.shadow.normalBias=.035;
+    for (const root of [grounds.scene,hall.scene]) root.traverse(node=>{
+      if(node.isMesh){node.receiveShadow=true;node.castShadow=true;}
+    });
+  }
+  const shadows = desktop ? shadowModule.createDesktopShadows(renderer,scene,sun,foliage,layout.eavesAnchors) : null;
   // Instance a low-detail cedar around the garden boundary. The same crown
   // and trunk are reused for the tree line behind the gate and temple.
   const forestTransforms = [];
@@ -288,21 +293,20 @@ export async function createGarden(host,{windStrength=1}={}) {
         panels.push(node.material);
       }
     });
-    // The bake already includes these wicks on static receivers. The finite
-    // point lights illuminate the AO-only rail, brackets and paper nearby.
-    const wick = desktop ? new THREE.PointLight(0xffb376, 0, 1.65) : null;
-    if (wick) { wick.position.y=-.29; mount.add(wick); }
-    lanterns.push({mount,panels,wick});
+    lanterns.push({mount,panels});
   }
   // Wayfinding lights use the same washi lantern as the four pillar lamps.
   const postMaterial = !desktop && new THREE.MeshStandardMaterial({color:0x44332d});
   const postGeometry = !desktop && new THREE.CylinderGeometry(.034,.045,1.35,8);
   const armGeometry = !desktop && new THREE.BoxGeometry(.40,.055,.055);
-  const haloMap = document.createElement('canvas'); haloMap.width=haloMap.height=64;
-  const ctx=haloMap.getContext('2d'), glow=ctx.createRadialGradient(32,32,1,32,32,32);
-  glow.addColorStop(0,'rgba(255,219,146,.7)');glow.addColorStop(.28,'rgba(255,163,70,.32)');glow.addColorStop(1,'rgba(238,134,55,0)');
-  ctx.fillStyle=glow;ctx.fillRect(0,0,64,64);
-  const haloMaterial = new THREE.SpriteMaterial({map:new THREE.CanvasTexture(haloMap),depthWrite:false,blending:THREE.AdditiveBlending});
+  let haloMaterial;
+  if (!desktop) {
+    const haloMap = document.createElement('canvas');haloMap.width=haloMap.height=64;
+    const ctx=haloMap.getContext('2d'), glow=ctx.createRadialGradient(32,32,1,32,32,32);
+    glow.addColorStop(0,'rgba(255,219,146,.7)');glow.addColorStop(.28,'rgba(255,163,70,.32)');glow.addColorStop(1,'rgba(238,134,55,0)');
+    ctx.fillStyle=glow;ctx.fillRect(0,0,64,64);
+    haloMaterial=new THREE.SpriteMaterial({map:new THREE.CanvasTexture(haloMap),depthWrite:false,blending:THREE.AdditiveBlending});
+  }
   const trail = layout.trailPosts;
   const pathPanels = [];
   const pathLamp = paper.scene.clone(true);
@@ -323,8 +327,11 @@ export async function createGarden(host,{windStrength=1}={}) {
       scene.add(post,arm);
     }
     lamp.position.set(x+.30,1.29,z);
-    const halo=new THREE.Sprite(haloMaterial);halo.position.copy(lamp.position);halo.position.y-=.29;halo.scale.setScalar(1.1);
-    scene.add(lamp,halo);
+    scene.add(lamp);
+    if (haloMaterial) {
+      const halo=new THREE.Sprite(haloMaterial);halo.position.copy(lamp.position);halo.position.y-=.29;halo.scale.setScalar(1.1);
+      scene.add(halo);
+    }
   }
   if (!desktop) {
     const bracketGeometry = new THREE.BoxGeometry(.042,.09,.80);
@@ -375,12 +382,21 @@ export async function createGarden(host,{windStrength=1}={}) {
     : new THREE.Mesh(pondGeometry,new THREE.MeshPhongMaterial({color:0x486366,specular:0xa2b8bb,shininess:75}));
   water.rotation.x=-Math.PI/2;water.position.y=-.079;water.receiveShadow=true;scene.add(water);
 
+  const atmosphere = desktop ? atmosphereModule.createLanternAtmosphere(scene,layout.eavesAnchors,trail) : null;
   let dial, inscriptions=[], progress=0, target=0, previewLights=0, journey, frame=0, disposed=false;
   const fades = lanterns.map(() => ({from:0, to:0, start:0}));
-  const weights = [0,0,0,0];
+  const weights = [0,0,0,0], liveWeights = weights.slice();
+  let fixedLights = 1;
   let lampFrame = 0, groundProbe = false, materialView = null, environmentGain = 1;
   const windows = new Set(), finished = new Set(), finishProbes={};
   const branchMaterials=new Map(),fringes=[],fringeMaterials=new Map();
+  scene.updateMatrixWorld(true);
+  hall.scene.traverse(node => {
+    if (node.isMesh && !node.material.name.startsWith('M1_window')) shadows?.addKeyCaster(node);
+  });
+  grounds.scene.traverse(node => {
+    if (node.isMesh && /^M1_(trim~|fittings$)/.test(node.material.name)) shadows?.addKeyCaster(node);
+  });
   scene.traverse(node => {
     if (!node.isMesh) return;
     let material = node.material;
@@ -391,8 +407,9 @@ export async function createGarden(host,{windStrength=1}={}) {
       if(!branchMaterials.has(material))branchMaterials.set(material,material.clone());
       node.material=material=branchMaterials.get(material);
     }
+    const family=leafFamily(material.name);
+    if (!node.isInstancedMesh && (branch || (family && family !== 'litter'))) shadows?.addSkyCaster(node,branch,family);
     if (import.meta.env.DEV && import.meta.env.MODE==='scene-capture') {
-      const family=leafFamily(material.name);
       if(family && family!=='litter')node.layers.enable(1);
       if(branch)node.layers.enable(2);
       if(woody && !branch)node.layers.enable(3);
@@ -402,6 +419,7 @@ export async function createGarden(host,{windStrength=1}={}) {
       let fringe=fringeMaterials.get(material);
       if(!fringe){
         fringe=material.clone();lighting.apply(fringe,node.geometry);foliage.apply(fringe,false,true);
+        shadows.apply(fringe,fringe.userData.m2Atlas !== undefined);
         fringeMaterials.set(material,fringe);
       }
       const edge=node.clone(false);
@@ -414,30 +432,36 @@ export async function createGarden(host,{windStrength=1}={}) {
     lighting?.apply(material, node.geometry);
     if(desktop)desktopEnvironment.applyFinish(material,environment.mossField,finishProbes);
     foliage.apply(material,branch);
+    shadows?.apply(material,material.userData.m2Atlas !== undefined);
     if (material.name.startsWith('M1_window')) {
       material.emissive.multiply(new THREE.Color(1.45,.95,.78));
       windows.add(material);
     }
   });
   for(const [parent,edge] of fringes)parent.add(edge);
-  function applyWeights() {
-    lighting.lamps.value.fromArray(weights);
-    lanterns.forEach(({panels,wick}, i) => {
-      wick.intensity = weights[i]*.82;
-      for (const m of panels) m.emissiveIntensity = weights[i]*2.35;
-    });
+  function applyWeights(time, reduced) {
+    for (const [i, {panels}] of lanterns.entries()) {
+      const flicker = reduced ? 1 : 1+.020*Math.sin(time*(2.1+i*.37)+i*2.2)
+        +.010*Math.sin(time*(5.5-i*.29)+i*1.4);
+      liveWeights[i] = weights[i]*flicker;
+      for (const material of panels) material.emissiveIntensity = liveWeights[i]*2.35;
+    }
+    lighting.lamps.value.fromArray(liveWeights);
+    lighting.reflectionWeights.fromArray(weights);
+    atmosphere.update(liveWeights,fixedLights);
+    shadows.update(renderer,camera,liveWeights,weights);
   }
   function setFixed(value) {
-    lighting.fixed.value = value;
-    haloMaterial.opacity = value;
+    lighting.fixed.value = fixedLights = value;
     pathPanels.forEach(m => { m.emissiveIntensity = value*1.65; });
-    windows.forEach(m => { m.emissiveIntensity = value*6.7; });
+    windows.forEach(m => { m.emissiveIntensity = value*7.4; });
   }
   if (lighting) setFixed(1);
   let activeMotion, onArrival, drag, yaw=0, pitch=0;
   const reducedWaves=matchMedia('(prefers-reduced-motion: reduce)');
   const captureMode=import.meta.env.DEV && import.meta.env.MODE==='scene-capture';
   let waveTimer=0, captureWave=0, captureWind=0, captureDusk=false, lastBreezeReflection=-Infinity;
+  let captureLampTime=0;
   const frustum=new THREE.Frustum(), clip=new THREE.Matrix4();
   const vChecks=captureMode ? (await import('./vegetationCapture.js')).vegetationCapture(renderer,scene,camera,foliage) : null;
   const pose = () => {
@@ -480,12 +504,12 @@ export async function createGarden(host,{windStrength=1}={}) {
       if (!desktop) for(const m of panels)m.emissiveIntensity=.03+lit*1.7+(i<previewLights ? .48 : 0);
       if(inscriptions[i]) inscriptions[i].visible=lit>.15;
     }
-    if (lighting) applyWeights();
     if (water.material.uniforms?.waveTime) {
       water.material.uniforms.waveTime.value=captureMode ? captureWave : reducedWaves.matches ? 0 : performance.now()*.001;
     }
     const windTime=captureMode?captureWind:performance.now()*.001;
     foliage.update(windTime,reducedWaves.matches);
+    if (lighting) applyWeights(captureMode ? captureLampTime : windTime,reducedWaves.matches);
     if(desktop && foliage.wind.value && Math.abs(windTime-lastBreezeReflection)>.10){
       water.invalidateReflection();lastBreezeReflection=windTime;
     }
@@ -493,7 +517,7 @@ export async function createGarden(host,{windStrength=1}={}) {
     clearTimeout(waveTimer);
     if (!captureMode && !reducedWaves.matches && !journey && !document.hidden) {
       frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
-      if (foliage.wind.value || (desktop && frustum.intersectsObject(water))) waveTimer=setTimeout(pose,desktop?30:50);
+      if (foliage.wind.value || (desktop && (weights.some(Boolean) || frustum.intersectsObject(water)))) waveTimer=setTimeout(pose,desktop?30:50);
     }
   };
   function finish(){
@@ -651,12 +675,19 @@ export async function createGarden(host,{windStrength=1}={}) {
         const invalidate=foliage.inspection.value!==inspect || foliage.transmission.value!==transmit ||
           foliage.coverage.value!==area || (litter && litter.visible!==fallen) || captureDusk!==dusk;
         foliage.inspection.value=inspect;camera.layers.set(layer);
-        captureWind=captureWave=time;captureDusk=dusk;
+        captureLampTime=captureWind=captureWave=time;captureDusk=dusk;
         if(at!==undefined)progress=at;
         foliage.transmission.value=transmit;foliage.coverage.value=area;
         foliage.setStrength(wind);if(litter)litter.visible=fallen;
         if(desktop && invalidate)water.invalidateReflection();
         pose();
+      },
+      captureM6({shadow='soft',fog=true,at,view,time}={}) {
+        shadows.capture(shadow);atmosphere.capture(fog);
+        if(at!==undefined) progress=at;
+        if(view!==undefined) materialView=view;
+        if(time!==undefined) captureLampTime=captureWind=captureWave=time;
+        water.invalidateReflection();pose();
       },
       captureGround(on){groundProbe=on;pose();},
       captureSunAudit(on, intensity=1.85) {
@@ -689,13 +720,13 @@ export async function createGarden(host,{windStrength=1}={}) {
             / 3 * (node.isInstancedMesh ? node.count : 1);
         });
         return { tier: desktop ? 'desktop' : 'phone', triangles: renderer.info.render.triangles, sceneTriangles,
-          ...(lighting ? { lights:[...weights] } : {}), foliage:{samples:foliage.samples,wind:foliage.wind.value,
+          ...(lighting ? { lights:[...weights],liveLights:[...liveWeights],shadows:shadows.metrics() } : {}), foliage:{samples:foliage.samples,wind:foliage.wind.value,
             fallen:litter?.userData.count||0,forest:forestCounts,branches:branchMaterials.size} };
       },
     } : {}),
     dispose(){
     disposed=true;clearTimeout(waveTimer);cancelAnimationFrame(lampFrame);cancelAnimationFrame(frame);events.abort();resize.disconnect();canvas.remove();
-    vChecks?.dispose();foliage.dispose();if (desktop) water.dispose();
+    vChecks?.dispose();shadows?.dispose();foliage.dispose();if (desktop) water.dispose();
     environment?.dispose();lighting?.dispose();release(scene);release(paper.scene);galaxy.dispose();sun.shadow.dispose();renderer.dispose();renderer.forceContextLoss();
   }};
 }

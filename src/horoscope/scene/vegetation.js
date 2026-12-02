@@ -8,6 +8,25 @@ export function leafFamily(name) {
   return Object.keys(nativeNames).find(f=>nativeNames[f].test(name));
 }
 
+export function windVertex(source, branch, family) {
+  return 'uniform float windTime,windStrength;\n'+source.replace('#include <begin_vertex>',`
+    #include <begin_vertex>
+    mat4 treeToWorld=modelMatrix;
+    #ifdef USE_INSTANCING
+      treeToWorld=modelMatrix*instanceMatrix;
+    #endif
+    vec3 p=(treeToWorld*vec4(position,1.)).xyz;
+    float high=smoothstep(.7,5.,p.y);
+    float breeze=sin(.87*windTime+dot(p.xz,vec2(.44,.18)))+.34*sin(1.47*windTime+p.z*.64);
+    float flex=${branch?'smoothstep(.40,1.65,length(position.xz))':'1.'};
+    vec3 shift=vec3(.032,.003,.012)*breeze*high*flex;
+    ${family?`float tip=smoothstep(.06,.84,fract(uv.y));
+    float tremor=sin(4.8*windTime+dot(p,vec3(2.3,3.4,1.2)));
+    shift+=vec3(.003,.006,.004)*tip*tremor;`:''}
+    transformed+=inverse(mat3(treeToWorld))*shift*windStrength;
+  `);
+}
+
 function tailTexture(data,width,height) {
   const tex=new T.DataTexture(data,width,height,T.RedFormat);
   tex.minFilter=T.LinearMipmapLinearFilter;tex.magFilter=T.LinearFilter;
@@ -56,22 +75,7 @@ export function createFoliage(renderer,strength) {
       before.call(material,s,renderer);
       Object.assign(s.uniforms,{windTime:clock,windStrength:wind,leafTransmission:transmission,leafCoverage:coverage});
       if(!litter) {
-        s.vertexShader='uniform float windTime,windStrength;\n'+s.vertexShader.replace('#include <begin_vertex>',`
-          #include <begin_vertex>
-          mat4 treeToWorld=modelMatrix;
-          #ifdef USE_INSTANCING
-            treeToWorld=modelMatrix*instanceMatrix;
-          #endif
-          vec3 p=(treeToWorld*vec4(position,1.)).xyz;
-          float high=smoothstep(.7,5.,p.y);
-          float breeze=sin(.87*windTime+dot(p.xz,vec2(.44,.18)))+.34*sin(1.47*windTime+p.z*.64);
-          float flex=${branch?'smoothstep(.40,1.65,length(position.xz))':'1.'};
-          vec3 shift=vec3(.032,.003,.012)*breeze*high*flex;
-          ${family?`float tip=smoothstep(.06,.84,fract(uv.y));
-          float tremor=sin(4.8*windTime+dot(p,vec3(2.3,3.4,1.2)));
-          shift+=vec3(.003,.006,.004)*tip*tremor;`:''}
-          transformed+=inverse(mat3(treeToWorld))*shift*windStrength;
-        `);
+        s.vertexShader=windVertex(s.vertexShader,branch,Boolean(family));
       } else {
         s.uniforms.atlasCells={value:material.userData.atlasCells};
         s.vertexShader='attribute float leafCell; uniform vec4 atlasCells[6];\n'+s.vertexShader.replace('#include <uv_vertex>',`

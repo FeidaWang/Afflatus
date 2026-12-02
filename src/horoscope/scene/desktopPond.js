@@ -91,11 +91,11 @@ export function makePond(geometry, lighting, granite) {
     // A stationary reflection can be resampled by moving ripples. Refresh the
     // actual mirrored scene as soon as the camera, lamps or sky changes.
     if (cameraWorld.equals(camera.matrixWorld) && projection.equals(camera.projectionMatrix)
-        && priorLights.equals(lighting.lamps.value) && priorFixed===lighting.fixed.value
+        && priorLights.equals(lighting.reflectionWeights) && priorFixed===lighting.fixed.value
         && priorEnvironment===scene.environmentIntensity) return;
     renderMirror.call(this,renderer,scene,camera);
     cameraWorld.copy(camera.matrixWorld); projection.copy(camera.projectionMatrix);
-    priorLights.copy(lighting.lamps.value); priorFixed=lighting.fixed.value;
+    priorLights.copy(lighting.reflectionWeights); priorFixed=lighting.fixed.value;
     priorEnvironment=scene.environmentIntensity;
   };
   water.invalidateReflection=()=>{priorFixed=-1;};

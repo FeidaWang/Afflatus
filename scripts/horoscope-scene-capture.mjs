@@ -11,7 +11,7 @@ import { findRouteByPath } from '../src/config/siteManifest.js';
 const root = resolve(import.meta.dirname, '..');
 const { values } = parseArgs({ options: {
   output: { type: 'string' },
-  stage: { type: 'string', default: 'M5' },
+  stage: { type: 'string', default: 'M6' },
   'compare-to': { type: 'string' },
   benchmark: { type: 'boolean', default: false },
   details: { type: 'boolean', default: false },
@@ -80,7 +80,7 @@ try {
   const pageErrors = [];
   page.on('console', msg => {
     if (['error', 'warning'].includes(msg.type())) console.warn(msg.text());
-    if (msg.text().includes('Shader Error')) pageErrors.push(msg.text());
+    if (/Shader Error|GL_INVALID|GL_FRAMEBUFFER/.test(msg.text())) pageErrors.push(msg.text());
   });
   page.on('pageerror', error => pageErrors.push(error.message));
   await page.goto(origin + route + '?fx=scene', { waitUntil: 'domcontentloaded' });
@@ -96,10 +96,10 @@ try {
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     });
   }
-  if (!values.output && ['M0','M1','M2','M3','M4'].includes(values.stage)) {
+  if (!values.output && ['M0','M1','M2','M3','M4','M5'].includes(values.stage)) {
     throw Error('Use the original stage commit to replace a historical capture');
   }
-  const baking = ['M2','M3','M4','M5'].includes(values.stage);
+  const baking = ['M2','M3','M4','M5','M6'].includes(values.stage);
   async function lights(weights, fixed) {
     await page.evaluate(async ([w,f]) => {
       window.hoshimiCapture.lights(w,f);
@@ -256,6 +256,10 @@ try {
     },null,2)+'\n');
     await details.locator('summary').click();
   }
+  if (values.stage === 'M6') {
+    const { auditLighting } = await import('./horoscope-desktop/lighting-audit.mjs');
+    await auditLighting({page,output,compare,jump,lights,screenshot,videos:values.videos});
+  }
   if (values.stage === 'M5') {
     const { auditFoliage } = await import('./horoscope-desktop/foliage-audit.mjs');
     await auditFoliage({page,output,compare,jump,lights,screenshot,videos:values.videos});
@@ -338,12 +342,22 @@ try {
       await page.evaluate(()=>window.hoshimiCapture.materialView('pond'));
       stats.pond = {cached:await frameTimes(), refreshedEveryFrame:await frameTimes(true)};
     }
-    if(values.stage==='M5'){
+    if(['M5','M6'].includes(values.stage)){
       await page.emulateMedia({reducedMotion:'no-preference'});
       stats.animated={};
       for(const name of Object.keys(shots)){
         await jump(name);await lights([1,1,1,1],1);
+        const counters = () => page.evaluate(()=>window.hoshimiCapture.metrics().shadows);
+        const start=values.stage==='M6' ? await counters() : null;
         stats.animated[name]=await frameTimes(false,true);
+        if (start) {
+          const end = await counters();
+          stats.animated[name].shadowUpdates = {sky:end.sky.updates-start.sky.updates,key:end.key.updates-start.key.updates};
+          await page.evaluate(()=>window.hoshimiCapture.m6({shadow:'off'}));
+          stats.noDynamicShadows ??= {};
+          stats.noDynamicShadows[name] = await frameTimes(false,true);
+          await page.evaluate(()=>window.hoshimiCapture.m6());
+        }
       }
       await page.emulateMedia({reducedMotion:'reduce'});
     }

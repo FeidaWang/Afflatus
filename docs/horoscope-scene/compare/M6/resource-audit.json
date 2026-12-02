@@ -1,0 +1,346 @@
+{
+  "scope": "Unique cold-start production scene and decoder files. Uncompressed file sizes, with scene implementation JS counted separately as in M5.",
+  "files": {
+    "desktopModels": [
+      {
+        "file": "horoscope-scene/hall_desktop.glb",
+        "bytes": 6119132,
+        "sha256": "5da351d13c82a5afb12c3ff2b378a7214d14627e0c78383e06b42afe8d5c2190"
+      },
+      {
+        "file": "horoscope-scene/lantern_desktop.glb",
+        "bytes": 420360,
+        "sha256": "62ca6b1d66c00e120b71e7acc3431c0d272e1ea86d64073bcc35887fefec5228"
+      },
+      {
+        "file": "horoscope-scene/m5/cedar.glb",
+        "bytes": 860536,
+        "sha256": "cad1cae5ca579b4766788e39b957e20c9f24c54391fe14a1c15409c7c1491ab5"
+      },
+      {
+        "file": "horoscope-scene/m5/garden.glb",
+        "bytes": 12540168,
+        "sha256": "78c7cf21e921fd7b829688aac3f4db80ae3c1a312a2ef044f3c381acd52ed94e"
+      }
+    ],
+    "M2Lighting": [
+      {
+        "file": "horoscope-scene/lightmaps/0-eaves.ktx2",
+        "bytes": 62049,
+        "sha256": "0df70d4123e84cda58c54c71ebebcdb912c81265a2d30665c36719db46200169"
+      },
+      {
+        "file": "horoscope-scene/lightmaps/0-fixed.ktx2",
+        "bytes": 177565,
+        "sha256": "f75aa226cbc1686ad530096dc3852b1ac564cf289ac6d42edd478f646f933b40"
+      },
+      {
+        "file": "horoscope-scene/lightmaps/0-sky.ktx2",
+        "bytes": 124540,
+        "sha256": "9d6122a2a1fc20f126c23b794462ecfdc83d5f7638d0ee62a41ba200b2e6c984"
+      },
+      {
+        "file": "horoscope-scene/lightmaps/1-eaves.ktx2",
+        "bytes": 29767,
+        "sha256": "34576dac97ead41762a5bb3294bc4d6b5364c8758fadbea87c8f1ab7559e4e6f"
+      },
+      {
+        "file": "horoscope-scene/lightmaps/1-fixed.ktx2",
+        "bytes": 51577,
+        "sha256": "184c809c0225fe37348824c8510b4131f91d90406ccebb11c087081579b8a04a"
+      },
+      {
+        "file": "horoscope-scene/lightmaps/1-sky.ktx2",
+        "bytes": 127777,
+        "sha256": "a7d2e8234174906e446218ecede5ba7ba113fe23564543b310e3881cf3d0995d"
+      },
+      {
+        "file": "horoscope-scene/lightmaps/2-eaves.ktx2",
+        "bytes": 31106,
+        "sha256": "01a5ad8b71540c8bd2192a7f949614fb02cb0b605767e946605f2c5086de81d9"
+      },
+      {
+        "file": "horoscope-scene/lightmaps/2-fixed.ktx2",
+        "bytes": 30557,
+        "sha256": "a9eeaaf60d3ade9a81132a32d83175cccbc9e3ca4e1284c07943311dcffda71e"
+      },
+      {
+        "file": "horoscope-scene/lightmaps/2-sky.ktx2",
+        "bytes": 128508,
+        "sha256": "411d669eb2853e7b6a33b236e56dcf53528e90baa810e8499bc9830ebddfaf20"
+      },
+      {
+        "file": "horoscope-scene/lightmaps/3-eaves.ktx2",
+        "bytes": 72028,
+        "sha256": "52112886439338b5a5d053e508e223f1602d2372442e74b8a2d831d6ec15e113"
+      },
+      {
+        "file": "horoscope-scene/lightmaps/3-fixed.ktx2",
+        "bytes": 96628,
+        "sha256": "78dbc011238a7914b2f8d25d31a60afb1b271374f1997fa7491d9b80b3677ac1"
+      },
+      {
+        "file": "horoscope-scene/lightmaps/3-sky.ktx2",
+        "bytes": 225243,
+        "sha256": "b21641e63c1433474742a9c4539653a85dc701c49d8d38862d0c4aab9631bf4a"
+      },
+      {
+        "file": "horoscope-scene/lightmaps/4-eaves.ktx2",
+        "bytes": 99367,
+        "sha256": "60fc0db12ce1f87287555779ab76da39a6036d2450eb43fc1e8345a0d7fe959e"
+      },
+      {
+        "file": "horoscope-scene/lightmaps/4-fixed.ktx2",
+        "bytes": 103088,
+        "sha256": "8ec5dac07ed610f7d183f088259e7c845f9a62a57ddc7b3189982ae23dfc1124"
+      },
+      {
+        "file": "horoscope-scene/lightmaps/4-sky.ktx2",
+        "bytes": 204394,
+        "sha256": "8a2abcead49d2d1dcb80b61de3ec8b8009968535ca31fc5e9ad1f36dfbe18f65"
+      },
+      {
+        "file": "horoscope-scene/lightmaps/5-eaves.ktx2",
+        "bytes": 163279,
+        "sha256": "88461bef1b60fad79b89c89f605a0e20bfe572c12ec568ccec9a144b88fbbc84"
+      },
+      {
+        "file": "horoscope-scene/lightmaps/5-fixed.ktx2",
+        "bytes": 102773,
+        "sha256": "cdd1ce5ca552481caf443a5f4e0225512b869e2ba6aee7930f382309226229b5"
+      },
+      {
+        "file": "horoscope-scene/lightmaps/5-sky.ktx2",
+        "bytes": 219394,
+        "sha256": "6d97efa53d89837ad9862606d0910d6389544736fcc9093129574353dc5df00c"
+      },
+      {
+        "file": "horoscope-scene/lightmaps/6-eaves.ktx2",
+        "bytes": 81993,
+        "sha256": "eebb6e0c75cf172542416437c5fe353b364c2c3a5831f4d2d7d2bf39ca0c419a"
+      },
+      {
+        "file": "horoscope-scene/lightmaps/6-fixed.ktx2",
+        "bytes": 70560,
+        "sha256": "75eafd8136d37f6fd1797b9904c3e67e45a4ccfe77f068a8dce041a1830a5bef"
+      },
+      {
+        "file": "horoscope-scene/lightmaps/6-sky.ktx2",
+        "bytes": 232581,
+        "sha256": "9151b22080a9314df5855999f8a67c1a005700b043b9acc7209c3d0bef287e2f"
+      },
+      {
+        "file": "horoscope-scene/lightmaps/7-eaves.ktx2",
+        "bytes": 57154,
+        "sha256": "42c227beff6caa638f319cbdb29c6003661c2a0b462272a2501d680eec0346bb"
+      },
+      {
+        "file": "horoscope-scene/lightmaps/7-fixed.ktx2",
+        "bytes": 61520,
+        "sha256": "b787cede7091b211f9479b0cfc486c608ca65cdcb687342b72d04afe141c12df"
+      },
+      {
+        "file": "horoscope-scene/lightmaps/7-sky.ktx2",
+        "bytes": 237871,
+        "sha256": "079100eff102043609121dbbe06c5534e2f4fca368e6a8a49122f013fadbbff6"
+      },
+      {
+        "file": "horoscope-scene/lightmaps/8-eaves.ktx2",
+        "bytes": 76066,
+        "sha256": "aad010c3d56ea3a91287f85dece26379425ff845424accac045b56e14e70ff6d"
+      },
+      {
+        "file": "horoscope-scene/lightmaps/8-fixed.ktx2",
+        "bytes": 70194,
+        "sha256": "921166f6db377e1f2c28932e27e3cb6517a52dd9afdbecb067be109a16fd265f"
+      },
+      {
+        "file": "horoscope-scene/lightmaps/8-sky.ktx2",
+        "bytes": 173050,
+        "sha256": "273f8d1eb64bc3471f2421a980e396e451debb3e30f20fd57aa268a6a41a397c"
+      },
+      {
+        "file": "horoscope-scene/lightmaps/9-eaves.ktx2",
+        "bytes": 26761,
+        "sha256": "3f1d293fa17d0a501a320a376a7ca9a367a0acc48003ba465c3148e042a7a247"
+      },
+      {
+        "file": "horoscope-scene/lightmaps/9-fixed.ktx2",
+        "bytes": 30290,
+        "sha256": "0d5ad27bc1e86d7dc74429f89b67a261aa80f735685414f02aecbed1a65dfc46"
+      },
+      {
+        "file": "horoscope-scene/lightmaps/9-sky.ktx2",
+        "bytes": 105460,
+        "sha256": "ae8b9107bb4c0661276d53312555371018d2fa106d4871f70ab807ffd5e7b310"
+      },
+      {
+        "file": "horoscope-scene/lightmaps/lighting.json",
+        "bytes": 1603,
+        "sha256": "df02823870c9903bedcf5033d1e8ae14c0c20a3dcd681bcdb5c9df29ed9f279a"
+      }
+    ],
+    "posterAndGalaxy": [
+      {
+        "file": "horoscope-scene/garden-poster.avif",
+        "bytes": 64797,
+        "sha256": "f5c6312b4cec4f143f3c7fd7772c78d4fa5b05d0b71266b476031250a2231032"
+      },
+      {
+        "file": "horoscope-scene/milky-way.webp",
+        "bytes": 29090,
+        "sha256": "12d767623610db1b86ebf8dbd6654fe223ec2477334da1df974d9ebaaa61cdc6"
+      }
+    ],
+    "environmentAndField": [
+      {
+        "file": "horoscope-scene/moss-field.avif",
+        "bytes": 17696,
+        "sha256": "846cd63cc3189e27080959d69a3c1d23f0597233ba3e0590ccb2ccd06d9edda6"
+      },
+      {
+        "file": "horoscope-scene/shakkei-dusk.avif",
+        "bytes": 153961,
+        "sha256": "921a6ea66f1bfb24e1709cb6b94a7e9988d333e387035fe037469c8936b9bfc7"
+      },
+      {
+        "file": "horoscope-scene/shakkei-sky.png",
+        "bytes": 33501,
+        "sha256": "5dee97a97645a124be21177721084a7be16fc1ebb0256fb5c8ea139a5cfc7de1"
+      }
+    ],
+    "sharedCedarAndLitter": [
+      {
+        "file": "horoscope-scene/m5/cedar-color.ktx2",
+        "bytes": 113952,
+        "sha256": "481637ff3b17cf969f97b416b0ebc70d0c36c58407f76f42073e4ee63a7701cb"
+      },
+      {
+        "file": "horoscope-scene/m5/cedar-hrm.ktx2",
+        "bytes": 41427,
+        "sha256": "92e5eb729031974685a67c67d2cb5132393051e994c8943671982e7167343de0"
+      },
+      {
+        "file": "horoscope-scene/m5/cedar-normal.ktx2",
+        "bytes": 157085,
+        "sha256": "96406c8d63540e35c078b2cabbc8a6f97a736b94ab5fcc484973cc932c748b70"
+      },
+      {
+        "file": "horoscope-scene/m5/litter-detail.ktx2",
+        "bytes": 19058,
+        "sha256": "ef00001a9648bd74731be85b604b56dcfff40f2ea8a75cc2a27019f76fb878b6"
+      },
+      {
+        "file": "horoscope-scene/m5/litter.bin",
+        "bytes": 272113,
+        "sha256": "40060964448b464a3bd75593333de1d7e36d623bc7c91d3dc815499e40c2670c"
+      },
+      {
+        "file": "horoscope-scene/m5/litter.ktx2",
+        "bytes": 15113,
+        "sha256": "2f9e3eb846165f0744e0f9813953b6c59567119ce17c4244a159734eaaed5b33"
+      }
+    ],
+    "decoders": [
+      {
+        "file": "assets/basis_transcoder-VXdx5NbI.wasm",
+        "bytes": 527333,
+        "sha256": "6cf17dc889352c42e9acf8897107978d127005fe3386c36a0e3845e27967630a"
+      },
+      {
+        "file": "assets/basis_transcoder-o4Hde_L7.js",
+        "bytes": 57529,
+        "sha256": "8478b5b6d6b74e7d3082b89f6417321d8d1dc0307f2b30d4484bb11b441696a1"
+      },
+      {
+        "file": "assets/draco_decoder-Z1_iN-Ht.wasm",
+        "bytes": 192420,
+        "sha256": "a680d927bed9cb864ddbd63521868891af2bfbe755092761b4837487618df8ac"
+      },
+      {
+        "file": "assets/draco_wasm_wrapper-fZCQGLGb.js",
+        "bytes": 58456,
+        "sha256": "8bb2952d2ba7d67e1414f8df819410cb0434a666be53f671fff75f68843d76f6"
+      }
+    ]
+  },
+  "groupBytes": {
+    "desktopModels": 19940196,
+    "M2Lighting": 3274743,
+    "posterAndGalaxy": 93887,
+    "environmentAndField": 205158,
+    "sharedCedarAndLitter": 618748,
+    "decoders": 835738
+  },
+  "M5": 24968470,
+  "M6": 24968470,
+  "increment": 0,
+  "headroom": 31530,
+  "implementationCode": {
+    "files": [
+      {
+        "file": "assets/desktopEnvironment-Bq19O3I-.js",
+        "bytes": 17027,
+        "sha256": "1f231a526190f959031dabcd04638c2f76f6291e3245c5a2cccfcb9f39c81233"
+      },
+      {
+        "file": "assets/desktopLighting-BDwjCeqN.js",
+        "bytes": 5852,
+        "sha256": "7d00fa593063de27d859d9dc0f8a84f98128947cc1aa722f86fbfad6ba88f818"
+      },
+      {
+        "file": "assets/desktopShadows-Cukl6n30.js",
+        "bytes": 5590,
+        "sha256": "aaae6777fbe8b1bda24a8dc6284341e14c6e09fbb571c72ebd17617f30b36a4f"
+      },
+      {
+        "file": "assets/garden-D6i_dzvl.js",
+        "bytes": 20956,
+        "sha256": "a18a0dff3855fc81bcb679f655eb18d8c6370221a97d8f57da7a0852df5636d8"
+      },
+      {
+        "file": "assets/lanternAtmosphere-C5iNvDF1.js",
+        "bytes": 2109,
+        "sha256": "b60c000dcb13cbf11981cb84a70f763b32b07f67aae191ae2d338a013f6f8254"
+      }
+    ],
+    "bytes": 51534,
+    "previousBytes": 47929,
+    "increment": 3605
+  },
+  "phone": {
+    "files": [
+      {
+        "file": "horoscope-scene/cedar.glb",
+        "bytes": 285508,
+        "sha256": "031c8cabadaf157e47837f5cf33df367cc34435fffe6c6d2bd72d6d8dc49918e"
+      },
+      {
+        "file": "horoscope-scene/garden-poster.avif",
+        "bytes": 64797,
+        "sha256": "f5c6312b4cec4f143f3c7fd7772c78d4fa5b05d0b71266b476031250a2231032"
+      },
+      {
+        "file": "horoscope-scene/garden.glb",
+        "bytes": 3630984,
+        "sha256": "fb719f148194aed47010b3ea6f2f1473bc1246bbd408f94d56cd880b47b3e44a"
+      },
+      {
+        "file": "horoscope-scene/hall.glb",
+        "bytes": 1761744,
+        "sha256": "70b01f50db58445f7b8a14c399ba2230833d5308bee1ba31033cebbc559013c5"
+      },
+      {
+        "file": "horoscope-scene/lantern.glb",
+        "bytes": 169520,
+        "sha256": "a90f0606e042478e071383529c109674bb5832ee7c715ea5d6bdb61df8a76b1b"
+      },
+      {
+        "file": "horoscope-scene/milky-way.webp",
+        "bytes": 29090,
+        "sha256": "12d767623610db1b86ebf8dbd6654fe223ec2477334da1df974d9ebaaa61cdc6"
+      }
+    ],
+    "bytes": 5941643
+  }
+}

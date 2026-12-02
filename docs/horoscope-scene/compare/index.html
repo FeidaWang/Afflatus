@@ -50,7 +50,7 @@
     return element;
   }
   function render() {
-    const baked = ['M2','M3','M4','M5'].includes(stage.value);
+    const baked = ['M2','M3','M4','M5','M6'].includes(stage.value);
     const sections = Object.entries({gate: '鸟居入口', eaves: '檐下灯笼', rise: '升空'}).map(([name, title]) => {
       const section = document.createElement('section');
       const heading = document.createElement('h2');
@@ -108,6 +108,28 @@
         frame.append(label,video);clips.append(frame);
       }
       section.append(heading,clips,details);sections.push(section);
+    }
+    if (stage.value === 'M6' && lighting.value === 'on') {
+      const section=document.createElement('section'), heading=document.createElement('h2');
+      heading.textContent='灯光与阴影';
+      const grid=document.createElement('div');
+      grid.className='lamps';
+      for (const [file,caption] of Object.entries({
+        'lamp-ramp':'木构、纸窗与地面亮灭',
+        'eaves-penumbra':'共享檐灯 · 无阴影、硬影、软影',
+        'ground-penumbra':'地面天光 · 无阴影、硬影、软影',
+        'sky-wind':'近镜天光 · 左关闭，右开启',
+      })) grid.append(figure('灯光与阴影','M6/'+file+'.png',caption));
+      const clips=document.createElement('div');clips.className='pair';
+      for (const [file,caption] of [['approach','从鸟居到檐下'],['near-lantern','穿入灯笼近雾']]) {
+        const frame=document.createElement('figure'),label=document.createElement('figcaption');
+        label.textContent=caption;
+        const video=document.createElement('video');
+        video.controls=true;video.muted=true;video.playsInline=true;video.preload='metadata';
+        video.src='M6/'+file+'.mp4';video.setAttribute('aria-label',caption);
+        frame.append(label,video);clips.append(frame);
+      }
+      section.append(heading,grid,clips);sections.push(section);
     }
     document.querySelector('main').replaceChildren(...sections);
   }

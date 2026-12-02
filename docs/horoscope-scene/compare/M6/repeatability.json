@@ -1,0 +1,27 @@
+{
+  "resolution": [
+    1920,
+    1080
+  ],
+  "count": 2,
+  "shots": {
+    "gate": {
+      "pixels": 2073600,
+      "changed": 0,
+      "meanAbsoluteError": 0,
+      "maxChannelError": 0
+    },
+    "eaves": {
+      "pixels": 2073600,
+      "changed": 0,
+      "meanAbsoluteError": 0,
+      "maxChannelError": 0
+    },
+    "rise": {
+      "pixels": 2073600,
+      "changed": 0,
+      "meanAbsoluteError": 0,
+      "maxChannelError": 0
+    }
+  }
+}
