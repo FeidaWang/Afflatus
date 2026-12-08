@@ -80,6 +80,7 @@ body[data-view="console"] .el-command h1{position:absolute;inline-size:1px;block
 .el-strip[data-mode="synthetic"]{background:var(--el-warn-bg);color:var(--el-warn-ink);border-color:var(--el-amber)}
 .el-strip[data-mode="replay"]{background:var(--el-ink);color:var(--el-bg);border-color:var(--el-ink)}
 .el-strip-meta{display:inline-flex;flex-wrap:wrap;align-items:safe center;gap:4px 12px}
+.el-check-warning{color:var(--el-warn-ink);font-style:normal;font-weight:700}
 .elections-body .el-source-btn{
   display:inline-flex;align-items:center;gap:4px;min-block-size:32px;padding:0 9px;
   border-radius:4px;background:var(--el-card);color:var(--el-ink);border:1px solid var(--el-rule-strong);
@@ -579,8 +580,11 @@ a.el-btn:not(.el-btn-o){color:var(--el-bg)}
 }
 .el-sources-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .el-sources-head h2{font-size:17px;font-weight:800}
+.el-sources-status{grid-template-columns:max-content minmax(0,1fr);row-gap:8px}
+.el-sources-details{border-block-start:1px solid var(--el-rule)}
+.el-sources-details summary{min-block-size:32px;padding-block:7px;font:600 12px/1.4 var(--el-mono);cursor:pointer}
+.el-sources-details .el-kv,.el-sources-details .el-note + .el-note{margin-block-start:8px}
 .el-legend{font-size:12.5px}
-.el-legend summary{min-block-size:32px;padding:4px 0;font:600 12px/1.4 var(--el-mono);cursor:pointer}
 .el-legend ul{display:grid;gap:6px;margin:6px 0 4px;font:12px/1.4 var(--el-mono)}
 .el-legend li{display:flex;align-items:center;gap:8px}
 .el-sw{flex:none;display:inline-block;inline-size:12px;block-size:12px;border-radius:2px}
@@ -639,12 +643,15 @@ a.el-btn:not(.el-btn-o){color:var(--el-bg)}
   .el-drawer .el-cands:not(.el-cands-two) .el-party-badge-sm{--el-icon-h:12px}
   .el-workbench > .el-search{grid-column:1}
   .el-page{padding-inline:14px}
-  /* Phones: switcher, office and source on one row. Coverage and check time stay in the Sources popover. */
+  /* Phones: keep the warning below its check time and leave routine metadata in Sources. */
   .el-command{gap:6px;padding:6px 8px 6px 12px}
   .el-command-end{gap:6px}
   .elections-body .el-hero-controls .el-seg button{min-block-size:38px;padding:0 7px}
   .el-strip{gap:2px;padding:2px 2px 2px 8px;min-block-size:38px}
   :is(.el-strip-prefix,.el-strip-meta > span:not(:has(em)),.el-events small){display:none}
+  .el-strip-checked:has(.el-check-warning){font-size:10px}
+  .el-strip-checked .el-check-separator{display:none}
+  .el-strip-checked .el-check-warning{display:block}
   /* One box for the source: the ⓘ button sits inside the strip without a second border. */
   .elections-body .el-source-btn{min-inline-size:34px;padding:0 8px;border-color:transparent;background:transparent}
   /* The switcher fades at its right edge, so a cut-off election reads as "more this way". */
@@ -738,9 +745,8 @@ a.el-btn:not(.el-btn-o){color:var(--el-bg)}
 .el-v2 .el-v2-dumb text:not([fill]){fill:var(--el-ink);font-family:var(--el-sans)}
 .el-v2 .el-v2-hemi-n{fill:var(--el-ink);font-family:var(--el-sans);font-weight:800;font-variant-numeric:tabular-nums}
 .el-v2 svg.el-v2-hemi{display:block;inline-size:100%;max-block-size:520px;margin-inline:auto}
-/* While the count fills in by itself (electionsVisual.js maybeIntro): colours ease, letters wait for the end. */
-.el-v2.is-intro :is(.el-v2-hemi circle,.el-v2-atlas [data-seat],.el-v2-equal [data-seat]){transition:fill 380ms ease-out}
-.el-v2.is-intro .el-v2-hemi .el-v2-mark :is(text,circle + circle){opacity:0}
+/* Ease the Council map's colours as the regions fill in. */
+.el-v2.is-intro .el-v2-atlas [data-seat]{transition:fill 380ms ease-out}
 .el-v2-room rect{fill:none;stroke:var(--el-rule-strong);stroke-width:1.5}
 .el-v2-room text,.el-v2-hemi-side{fill:var(--el-muted);font-family:var(--el-mono)}
 .el-v2-hemi-side{font-weight:700}

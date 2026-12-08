@@ -392,9 +392,9 @@ function visualContext() {
     lang,
     parties: partiesOf(event),
     timeline: recorded,
-    // What the fill-in steps through on arrival: the recorded count, or for the Council without one, its regions
-    // in the order of their latest update (once its file has been asked for and is not there).
-    intro: recorded?.entries.length > 1 ? recorded.entries : byRegion && !timelineOf(office.id).pending ? regionUpdateOrder(visualCache.rows) : null,
+    // Only the Council map fills in on arrival. The Assembly opens on the latest count.
+    intro: !byRegion ? null : recorded?.entries.length > 1 ? recorded.entries
+      : !timelineOf(office.id).pending ? regionUpdateOrder(visualCache.rows) : null,
     replayIndex,
     status: renderVicContext(event, office),
     primaryTable: renderVicPrimary(event, office, true, true),
@@ -564,16 +564,13 @@ function renderVicContext(event, office, now = Date.now()) {
   if (event.id !== 'vic-2026') return '';
   const council = office.id === 'council';
   const hasResults = officeRacesOf(office.id).length > 0;
-  const source = shown?.pointer?.sources?.[0];
-  const houseFeed = source?.feeds?.find((item) => item.office === office.id);
-  const delayed = !isReplay() && source && ageSeconds(source.lastCheckedAt, now) >= 20 * 60;
-  const failed = !isReplay() && (feed?.state.status === 'error' || houseFeed?.status === 'error' || houseFeed?.status === 'delayed');
+  const unavailable = !hasResults && (feed?.state.status === 'error' || updatesDelayed(event, office, liveFeedSource(), now));
   const beforeClose = now < Date.parse(VEC_POLLS_CLOSE);
 
   let status;
   if (isReplay()) status = T('Recorded snapshot', '历史快照');
   else if (shown?.snapshot.isSynthetic) status = T('Synthetic test data', '合成测试数据');
-  else if (failed || delayed) status = hasResults ? T('Updates delayed', '更新延迟') : T('Feed unavailable', '暂时无法获取结果');
+  else if (unavailable) status = T('Feed unavailable', '暂时无法获取结果');
   else if (hasResults) status = T('Counting updates', '计票更新');
   else status = beforeClose ? `${L(event.dateLabel)} · ${L(event.pollsClose)}` : T('Polls closed', '投票已结束');
 
@@ -589,7 +586,7 @@ function renderVicContext(event, office, now = Date.now()) {
   // source and its popover links the official site, so the panel does not repeat it.
   const districtLink = !council && beforeClose && !hasResults;
   return `<div class="el-tally-context" id="el-vic-summary">
-    <span class="el-tally-badge${failed || delayed ? ' is-delayed' : ''}">${status}</span>
+    <span class="el-tally-badge${unavailable ? ' is-delayed' : ''}">${status}</span>
     ${metrics}
     ${districtLink ? `<a id="el-vic-official" href="https://www.vec.vic.gov.au/electoral-boundaries/state-districts" target="_blank" rel="noopener noreferrer">${T('VEC districts', 'VEC 选区')} ↗</a>` : ''}
   </div>`;
@@ -1143,6 +1140,23 @@ function renderSwing(event, office) {
   return `<dt>${T('Swing', '摆动')}</dt><dd>${note}</dd>`;
 }
 
+function liveFeedSource() {
+  return isReplay() ? null : (feed?.state.pointer ?? shown?.pointer)?.sources?.[0];
+}
+
+function houseFeedSource(source, office) {
+  return source?.feeds?.find((item) => item.office === office.id);
+}
+
+function updatesDelayed(event, office, source, now = Date.now()) {
+  if (event.id !== 'vic-2026' || source?.sourceId !== 'vec-2026' || isReplay()) return false;
+  const status = houseFeedSource(source, office)?.status ?? source.status;
+  return ['error', 'delayed'].includes(status) || feed?.state.status === 'error' ||
+    ageSeconds(source.lastCheckedAt, now) >= 20 * 60;
+}
+
+const delayNote = () => `<em class="el-check-warning">${T('Updates delayed', '更新延迟')}</em>`;
+
 function renderSourcesInner(event, seats) {
   const vocabulary = statusVocabulary(event);
   const office = officeById(event, state.office);
@@ -1151,35 +1165,51 @@ function renderSourcesInner(event, seats) {
     ['neutral', vocabulary.notStarted], ['neutral', vocabulary.counting], ['leading', vocabulary.leading],
     ['called', vocabulary.called], ['final', vocabulary.final], ['unavailable', vocabulary.unavailable],
   ].map(([kind, label]) => `<li><i class="el-sw el-sw-${kind}"></i>${L(label)}</li>`).join('');
-  const feedSource = feed?.state.pointer?.sources?.[0];
-  const source = isReplay() ? null : feedSource;
-  const officeFileTime = source?.feeds?.find((item) => item.office === office.id)?.publishedAt;
+  const source = liveFeedSource();
+  const feedSource = source ?? feed?.state.pointer?.sources?.[0];
+  const officeFile = houseFeedSource(source, office);
+  const latestFileAt = officeFile ? officeFile.publishedAt : source?.sourceUpdatedAt;
+  const delayed = updatesDelayed(event, office, source);
+  const checkDetail = source && !delayed && (feed?.state.status === 'error' || source.status !== 'ok')
+    ? feedStatusText(source) : null;
+  const failureReason = delayed ? ERROR_WORDS[officeFile?.lastError?.kind ?? source?.lastError?.kind] : null;
   const contests = coverageContests(seats);
+  const official = `<a class="el-link" href="${esc(event.officialUrl)}" target="_blank" rel="noopener noreferrer">${esc(L(event.officialLabel))} ↗</a>`;
+  const feedLink = feedSource?.url && feedSource.url !== event.officialUrl
+    ? `<a class="el-link" href="${esc(feedSource.url)}" target="_blank" rel="noopener noreferrer">${esc(feedSource.name)} ↗</a>` : '';
   return `<div class="el-sources-head">
       <h2 id="el-sources-title">${T('Sources & status', '来源与状态')}</h2>
       <button type="button" class="el-drawer-close" data-sources-close popovertarget="el-sources" popovertargetaction="hide" aria-label="${T('Close sources', '关闭来源说明')}">×</button>
     </div>
-    <dl class="el-kv">
-      <dt>${T('Mode', '模式')}</dt><dd>${L(modeLabel())}</dd>
+    <dl class="el-kv el-sources-status">
+      <dt>${T('Official source', '官方来源')}</dt><dd>${official}</dd>
+      ${isReplay() ? `<dt>${T('Recorded snapshot', '历史快照')}</dt><dd>${formatTime(shown.snapshot.publishedAt)}</dd>` : ''}
+      ${isBaselineForOffice(office.id) ? `<dt>${T('Results shown', '所示结果')}</dt><dd>${L(shown.snapshot.baselineLabel)}</dd>` : ''}
+      ${source ? `<dt>${T('Latest count file', '最新计票文件')}</dt><dd>${formatTime(latestFileAt)}</dd>
+      <dt>${T('Checked', '检查')}</dt><dd class="el-sources-checked">${formatTime(source.lastCheckedAt)}${delayed ? ` · ${delayNote()}${failureReason ? ` · ${L(failureReason)}` : ''}` : checkDetail ? ` · ${checkDetail}` : ''}</dd>` : ''}
       <dt>${T('Coverage', '覆盖')}</dt><dd>${contests.length ? `${coveredSeats(contests, currentRaces())} ${T('of', '/')} ${contestCount(contests)}` : DASH}</dd>
-      <dt>${T('Feed', '数据源')}</dt><dd>${feedSource ? (feedSource.url ? `<a href="${esc(feedSource.url)}" target="_blank" rel="noopener noreferrer">${esc(feedSource.name)} ↗</a>` : esc(feedSource.name)) : L(event.feed)}</dd>
-      ${isBaselineForOffice(office.id) ? `<dt>${T('Baseline', '上届基准')}</dt><dd>${L(shown.snapshot.baselineDetail)}</dd>` : ''}
-      ${source ? `<dt>${T('Feed status', '数据源状态')}</dt><dd>${feedStatusText(source)}</dd>` : ''}
-      <dt>${T('Geography', '地理')}</dt><dd>${geography ? L(geography.source) : T('Schematic only · no verified boundaries', '仅示意 · 无经核验的边界')}</dd>
-      ${renderSwing(event, office)}
-      <dt>${T('Polls', '投票')}</dt><dd>${L(event.dateLabel)} · ${L(event.pollsClose)}</dd>
-      <dt>${T('Voting', '投票制度')}</dt><dd>${L(event.votingSystem)}</dd>
-      ${isReplay() ? `<dt>${T('Recorded', '记录时间')}</dt><dd>${formatTime(shown.snapshot.publishedAt)}</dd>` : `<dt>${T('Last check', '上次检查')}</dt><dd>${source ? formatTime(source.lastCheckedAt) : DASH}</dd>`}
-      ${source ? `<dt>${T('Newest source time', '最新来源时间')}</dt><dd>${formatTime(source.sourceUpdatedAt)}</dd>` : ''}
-      ${officeFileTime ? `<dt>${T('Latest file for this house', '本议院最新文件')}</dt><dd>${formatTime(officeFileTime)}</dd>` : ''}
+      ${!source && !isReplay() && !isBaselineForOffice(office.id) ? `<dt>${T('Data feed', '数据源')}</dt><dd>${L(event.feed)}</dd>` : ''}
     </dl>
-    <p class="el-note">${L(event.note)}</p>
-    <div class="el-sources-notice">${DATA_NOTICE.full.map((paragraph) => `<p class="el-note">${L(paragraph)}</p>`).join('')}</div>
-    <details class="el-legend">
-      <summary>${T('Status legend', '状态图例')}</summary>
-      <ul>${legend}</ul>
+    <details class="el-legend el-sources-details" id="el-sources-method">
+      <summary id="el-sources-method-label">${T('How to read the count', '如何解读计票')}</summary>
+      <p class="el-note">${event.id === 'vic-2026'
+        ? office.id === 'assembly'
+          ? T('District leads use the latest two-candidate-preferred count. The timeline leaves a seat grey when that count has no usable leader.', '选区领先方依据最新两候选人优先票。缺少可用领先方的席位在时间轴中显示为灰色。')
+          : T('Region leaders are based on first preferences. The VEC allocates seats after distributing preferences.', '大区领先方依据第一优先票。VEC 在分配偏好票后确定席位归属。')
+        : L(event.note)}</p>
+      <dl class="el-kv">
+        ${isBaselineForOffice(office.id) ? `<dt>${T('Baseline', '上届基准')}</dt><dd>${L(shown.snapshot.baselineDetail)}</dd>` : ''}
+        <dt>${T('Voting', '投票制度')}</dt><dd>${L(event.votingSystem)}</dd>
+        ${renderSwing(event, office)}
+        <dt>${T('Boundaries', '选区边界')}</dt><dd>${geography ? L(geography.source) : T('Schematic only · no verified boundaries', '仅示意 · 无经核验的边界')}</dd>
+        <dt>${T('Polls', '投票')}</dt><dd>${L(event.dateLabel)} · ${L(event.pollsClose)}</dd>
+      </dl>
+      <ul aria-label="${T('Status legend', '状态图例')}">${legend}</ul>
     </details>
-    <a class="el-link" href="${event.officialUrl}" target="_blank" rel="noopener noreferrer">${L(event.officialLabel)} ↗</a>`;
+    <details class="el-sources-details" id="el-sources-attribution">
+      <summary id="el-sources-attribution-label">${T('Data use & attribution', '数据使用与出处')}</summary>
+      <div class="el-sources-notice">${feedLink ? `<p class="el-note">${feedLink}</p>` : ''}${DATA_NOTICE.full.map((paragraph) => `<p class="el-note">${L(paragraph)}</p>`).join('')}</div>
+    </details>`;
 }
 
 /* ---------- Feed, refresh and replay ---------- */
@@ -1215,22 +1245,8 @@ const browserFeed = (event) => (!localFeedBase() && event?.id === civicSource.ev
   ? { base: CIVIC_BASE, fetchJson: createCivicReader({ fetchJson: fetchCivicJson }) }
   : null);
 
-function modeLabel() {
-  if (!hasShownForOffice()) return { en: 'Preview · no live results', zh: '预览 · 无实时结果' };
-  if (isBaselineForOffice()) {
-    return {
-      en: `${shown.snapshot.baselineLabel.en} · official final results`,
-      zh: `${shown.snapshot.baselineLabel.zh} · 官方最终结果`,
-    };
-  }
-  const kind = shown.snapshot.isSynthetic ? { en: 'synthetic test data', zh: '合成测试数据' } : { en: 'unofficial count', zh: '非正式计票' };
-  if (isReplay()) return { en: `Replay · ${kind.en}`, zh: `回放 · ${kind.zh}` };
-  if (feed?.state.status === 'error') return { en: `Last good data · ${kind.en}`, zh: `上次的有效数据 · ${kind.zh}` };
-  return { en: `Refreshing · ${kind.en}`, zh: `自动刷新 · ${kind.zh}` };
-}
-
 function feedStatusText(source) {
-  if (source.status === 'ok') return feed.state.status === 'error' ? T('OK at the last successful read', '上次成功读取时正常') : T('OK', '正常');
+  if (source.status === 'ok') return T('Using the last successful check', '显示上次检查成功的数据');
   const reason = ERROR_WORDS[source.lastError?.kind];
   return `${T('Failing, showing the last good data', '失败，显示上次的有效数据')}${reason ? ` · ${L(reason)}` : ''} · ${T('last good', '上次成功')} ${formatTime(source.lastSuccessAt)}`;
 }
@@ -1392,14 +1408,15 @@ function renderConsoleStrip(event, office, seats) {
 
   const races = hasOfficeData ? officeRacesOf(office.id) : [];
   const stale = races.filter((race) => raceFreshness(race, shown.pointer) === 'stale').length;
-  const source = shown?.pointer?.sources?.[0];
+  const source = liveFeedSource();
   const contests = coverageContests(seats);
+  const delayed = updatesDelayed(event, office, source);
   const meta = [
-    contests.length ? `${T('Coverage', '覆盖')} ${coveredSeats(contests, currentRaces())}/${contestCount(contests)}` : `${T('Coverage', '覆盖')} ${DASH}`,
-    ...(source && !isReplay() ? [`${T('Checked', '检查')} ${formatAge(ageSeconds(source.lastCheckedAt, Date.now()))}`] : []),
-    ...(stale ? [`<em>${T(`${stale} stale`, `${stale} 场已过时`)}</em>`] : []),
-    event.timeLabel,
-  ].map((item) => `<span>${item}</span>`).join('');
+    `<span>${T('Coverage', '覆盖')} ${contests.length ? `${coveredSeats(contests, currentRaces())}/${contestCount(contests)}` : DASH}</span>`,
+    ...(source ? [`<span class="el-strip-checked">${T('Checked', '检查')} ${formatAge(ageSeconds(source.lastCheckedAt, Date.now()))}${delayed ? `<span class="el-check-separator" aria-hidden="true"> · </span>${delayNote()}` : ''}</span>`] : []),
+    ...(stale && !delayed ? [`<span><em>${T(`${stale} stale`, `${stale} 场已过时`)}</em></span>`] : []),
+    `<span>${event.timeLabel}</span>`,
+  ].join('');
   $('el-strip-meta').innerHTML = `${meta}<button type="button" class="el-source-btn" id="el-source-btn" popovertarget="el-sources"><span class="el-source-word">${T('Sources', '来源')}</span> <span aria-hidden="true">ⓘ</span></button>`;
   revealCurrentElection();
 }
@@ -1581,9 +1598,9 @@ function keepFocus(update) {
 
 function refreshSources(event, seats) {
   const sources = $('el-sources');
-  const legendOpen = sources.querySelector('.el-legend')?.open;
+  const openDetails = [...sources.querySelectorAll('details[open]')].map((detail) => detail.id);
   sources.innerHTML = renderSourcesInner(event, seats);
-  if (legendOpen) sources.querySelector('.el-legend').open = true;
+  for (const id of openDetails) $(id).open = true;
 }
 
 function refreshFeedStatus() {

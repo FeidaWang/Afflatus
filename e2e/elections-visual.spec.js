@@ -514,29 +514,16 @@ test('the calendar header is one row too, and the party counts sit in two even c
 
 /* ---------- Roadmap R3, R7 and the merged source ---------- */
 
-test('the count fills in by itself, once, then shows the latest; no play button; reduced motion skips it', async ({ page }) => {
+test('the Assembly shows the latest tally without automatically playing the count history', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
-  await serveVicFeed(page, { stage: 'counting', timeline });
+  await serveVicFeed(page, { stage: 'counting', timeline, projected: ['ashwood'] });
   await page.goto(V2);
-  await expect(page.locator('#el-v2.is-intro')).toBeAttached();
-  await expect(page.locator('[data-v2-play]')).toHaveCount(0);
-  await expect(page.locator('#el-v2.is-intro')).toHaveCount(0, { timeout: 12_000 });
-  await expect(page.locator('.el-v2-hemi-n')).toHaveText(String(expectedTop));
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.reload();
   await mapsDrawn(page);
+  await expect(page.locator('#el-v2.is-intro')).toHaveCount(0);
   await expect(page.locator('.el-v2-hemi-n')).toHaveText(String(expectedTop));
-  await expect(page.locator('#el-v2.is-intro')).toHaveCount(0);
-});
-
-test('a click during the fill-in lands, and ends it on the latest count', async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: 'no-preference' });
-  await serveVicFeed(page, { stage: 'counting', timeline });
-  await page.goto(V2);
-  await expect(page.locator('#el-v2.is-intro')).toBeAttached();
-  await page.locator('.el-v2-hemi [data-seat="brunswick"]').click();
-  await expect(page).toHaveURL(/race=brunswick/);
-  await expect(page.locator('#el-v2.is-intro')).toHaveCount(0);
+  await expect(page.locator('.el-v2-hemi .el-v2-proj-dot')).toHaveCount(1);
+  await expect(page.locator('.el-v2-chips .el-v2-seat-roll')).toHaveCount(0);
+  await expect(page.locator('#el-v2-timeline-note')).toContainText('Long gaps between batches are compressed');
   await expect(page.locator('.el-v2-hemi-n')).toHaveText(String(expectedTop));
 });
 
@@ -546,7 +533,25 @@ test('VEC is named once: in the header, not again in the count panel', async ({ 
   await expect(page.locator('.el-strip b')).toHaveText('Source · VEC');
   await expect(page.locator('#el-vic-official')).toHaveCount(0);
   await page.locator('#el-source-btn').click();
-  await expect(page.locator('#el-sources a', { hasText: 'VEC' }).first()).toBeVisible();
+  await expect(page.locator('#el-sources .el-sources-status a')).toHaveText('Victorian Electoral Commission ↗');
+});
+
+test('a delayed feed is reported with Checked in both languages, without a tally badge', async ({ page }) => {
+  await serveVicFeed(page, { stage: 'counting', timeline });
+  await page.clock.setFixedTime(new Date(Date.parse(VIC_CHECKED) + 25 * 60_000));
+  for (const [lang, warning, labels] of [
+    ['en', 'Updates delayed', ['Official source', 'Latest count file', 'Checked', 'Coverage']],
+    ['zh', '更新延迟', ['官方来源', '最新计票文件', '检查', '覆盖']],
+  ]) {
+    await page.goto(`/${lang}/elections.html?event=vic-2026&office=assembly`);
+    await expect(page.locator('.el-strip-checked .el-check-warning')).toHaveText(warning);
+    await expect(page.locator('.el-strip-checked')).toBeVisible();
+    await expect(page.locator('#el-vic-summary')).not.toContainText(warning);
+    await page.locator('#el-source-btn').click();
+    await expect(page.locator('#el-sources .el-sources-status dt')).toHaveText(labels);
+    await expect(page.locator('#el-sources .el-sources-checked')).toContainText(warning);
+    await expect(page.locator('#el-sources-attribution')).not.toHaveAttribute('open');
+  }
 });
 
 test('the seat chart has the chamber\'s shape: government on the Speaker\'s right, opposition on the left', async ({ page }) => {
@@ -718,6 +723,7 @@ test('the Sources popover gives the full data statement', async ({ page }) => {
   ]) {
     await page.goto(`/${lang}/elections.html?event=vic-2026&office=assembly`);
     await page.locator('#el-source-btn').click();
+    await page.locator('#el-sources-attribution-label').click();
     await expect(page.locator('#el-sources .el-sources-notice')).toBeVisible();
     for (const text of texts) await expect(page.locator('#el-sources .el-sources-notice')).toContainText(text);
     await expect(page.locator('#el-sources .el-sources-notice a[href="https://www.civicapi.org"]')).toHaveText('civicapi.org');

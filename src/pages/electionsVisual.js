@@ -105,7 +105,7 @@ const reducedMotion = () => (motionPreference ??= window.matchMedia?.('(prefers-
 function chipsHtml() {
   const tally = visualTally(seatRows());
   const ids = ctx.parties.map((party) => party.id).filter((id) => tally[id]).sort((a, b) => tally[b] - tally[a]);
-  return `<ul class="el-v2-chips">${ids.map((id) => `<li data-party="${id}">${renderPartyBadge(ctx.event.family, id, 'sm')}<span>${partyName(id)}</span><b>${tally[id]}</b></li>`).join('')}${tally.none ? `<li data-party="none"><i aria-hidden="true"></i><span>${ctx.byRegion ? T('Not yet allocated', '尚未分配') : T('No lead yet', '尚无领先')}</span><b>${tally.none}</b></li>` : ''}</ul>`;
+  return `<ul class="el-v2-chips">${ids.map((id) => `<li data-party="${id}">${renderPartyBadge(ctx.event.family, id, 'sm')}<span>${partyName(id)}</span><b>${tally[id]}</b></li>`).join('')}${tally.none ? `<li data-party="none"><i aria-hidden="true"></i><span>${ctx.byRegion ? T('Not yet allocated', '尚未分配') : T('No recorded leader', '暂无可用领先方')}</span><b>${tally.none}</b></li>` : ''}</ul>`;
 }
 
 const chipMarkup = new WeakMap();
@@ -147,7 +147,6 @@ function updateSeatNumber(number, next, animate) {
   if (number.firstChild.data === next) return;
   const previous = seatRolls.get(number)?.value ?? Number(number.firstChild.data);
   number.firstChild.data = next;
-  if (intro) return; // The intro owns the visible value. The live total stays in the text node.
   clearSeatRoll(number);
   if (!animate || reducedMotion()) return;
   const roll = paintSeatRoll(number, previous);
@@ -174,7 +173,7 @@ function paintChips(slot, animate) {
   const template = document.createElement('template');
   template.innerHTML = markup;
   const current = new Map([...list.children].map((chip) => [chip.dataset.party, chip]));
-  const positions = animate && !intro && !reducedMotion()
+  const positions = animate && !reducedMotion()
     ? new Map([...current.values()].map((chip) => [chip, chip.getBoundingClientRect()])) : null;
   for (const chip of current.values()) chipMoves.get(chip)?.cancel();
   [...template.content.firstElementChild.children].forEach((next, index) => {
@@ -518,9 +517,10 @@ function replayHtml() {
   const shownAt = Date.parse(ctx.snapshot.publishedAt);
   const index = found >= 0 ? found : entries.reduce((at, entry, i) => (Date.parse(entry.publishedAt) <= shownAt ? i : at), 0);
   const time = timelineMoment(Date.parse(entries[index].publishedAt), ctx.lang);
-  return `<section class="el-panel el-v2-replay" aria-label="${T('Replay the count', '回放开票')}">
+  return `<section class="el-panel el-v2-replay" aria-label="${T('Replay the count', '回放开票')}"${ctx.byRegion ? '' : ' aria-describedby="el-v2-timeline-note"'}>
     ${cap(ctx.byRegion ? T('Region leaders through the count', '开票过程中各大区的第一优先票领先方') : T('Seats ahead through the count', '开票过程中的领先席位'), T(`${entries.length} snapshots · Melbourne time · click to look back`, `${entries.length} 个快照 · 墨尔本时间 · 点图回看`))}
     ${timelineSvg(ctx.timeline, { parties: ctx.parties, lang: ctx.lang, majority: ctx.byRegion ? null : ctx.office.majority, total: ctx.rows.length, index, width: widths.replay })}
+    ${ctx.byRegion ? '' : `<p class="el-v2-credit" id="el-v2-timeline-note">${T('Leads change as batches arrive. Grey marks seats without a recorded leader. Long gaps between batches are compressed.', '领先席位会随批次变动。灰色代表没有可用领先方的席位。批次之间的长间隔已压缩。')}</p>`}
     <div class="el-v2-play">
       <input type="range" class="el-v2-range" min="0" max="${entries.length - 1}" value="${index}" aria-label="${T('Snapshot', '快照')}" aria-valuetext="${time}">
       <output>${time}</output>
@@ -770,22 +770,15 @@ export function refreshVisual(next) {
   maybeIntro(host);
 }
 
-/* ---------- The count fills in by itself ----------
-   On arrival the seat chart and the maps step through the recorded count (timeline.json: each seat's leader
-   at every snapshot), from the first snapshot to the latest in about INTRO_MS, then stay on the live count.
-   It runs once per house and visit, waits for the map, and never runs for reduced motion or during a replay. */
+/* ---------- Council map fill-in ----------
+   On arrival the regions fill by recorded leader, or by latest update when there is no history.
+   The chamber always shows the current snapshot's projections. */
 const INTRO_MS = 7000;
 const introDone = new Set();
 let intro = null;
 
-const INTRO_MARKS = '[data-v2-slot="hemi"] .el-v2-mark, [data-v2-slot="atlas"] [data-seat], [data-v2-slot="equal"] [data-seat]';
-const INTRO_TEXT = '.el-v2-hemi-n, .el-v2-play output';
-// The Council's chamber shows projections, not the region leaders the fill-in steps through, so only its map fills.
 const REGION_MARKS = '[data-v2-slot="atlas"] [data-seat]';
 const REGION_TEXT = '.el-v2-play output';
-const introMarks = () => (ctx.byRegion ? REGION_MARKS : INTRO_MARKS);
-const introText = () => (ctx.byRegion ? REGION_TEXT : INTRO_TEXT);
-const introTarget = (mark) => (mark.matches('g') ? mark.querySelector('circle') : mark);
 
 // What the latest count shows, so ending the fill-in puts it back in place. Nothing is redrawn, so a click or
 // key press that ends it still lands on the element it was aimed at.
@@ -795,8 +788,8 @@ function recordFinals(host, names = null, previous = null) {
   const keep = (entries) => (previous ? entries.filter(([node]) => node.isConnected && !drawn(node)) : []);
   const range = host.querySelector('.el-v2-range');
   return {
-    fills: [...keep(previous?.fills ?? []), ...[...host.querySelectorAll(introMarks())].filter(drawn).map((mark) => [introTarget(mark), introTarget(mark).getAttribute('fill')])],
-    texts: [...keep(previous?.texts ?? []), ...[...host.querySelectorAll(introText())].filter(drawn).map((node) => [node, node.textContent])],
+    fills: [...keep(previous?.fills ?? []), ...[...host.querySelectorAll(REGION_MARKS)].filter(drawn).map((mark) => [mark, mark.getAttribute('fill')])],
+    texts: [...keep(previous?.texts ?? []), ...[...host.querySelectorAll(REGION_TEXT)].filter(drawn).map((node) => [node, node.textContent])],
     range: range && drawn(range) ? [range, range.value] : previous?.range?.[0].isConnected ? previous.range : null,
   };
 }
@@ -804,7 +797,6 @@ function recordFinals(host, names = null, previous = null) {
 function stopIntro() {
   if (!intro) return;
   cancelAnimationFrame(intro.raf);
-  for (const number of intro.host.querySelectorAll('.el-v2-chips b')) clearSeatRoll(number);
   intro.host.classList.remove('is-intro');
   intro = null;
 }
@@ -826,60 +818,36 @@ function maybeIntro(host) {
   introDone.add(key);
   if (reducedMotion()) return;
   const ids = ctx.rows.map((row) => row.seatId);
-  intro = { host, frame: -1, start: performance.now(), raf: 0, finals: recordFinals(host), counts: new Map(), lastCountAt: null };
+  intro = { host, frame: -1, start: performance.now(), raf: 0, finals: recordFinals(host) };
   host.classList.add('is-intro');
   const step = (now) => {
     if (!intro || root() !== host) return;
     if (reducedMotion()) return endIntro();
     const elapsed = now - intro.start;
-    // Let the numbers settle while the maps are already on the last snapshot.
-    const raw = Math.max(0, Math.min(1, elapsed / (INTRO_MS - 280)));
+    const raw = Math.max(0, Math.min(1, elapsed / INTRO_MS));
     const eased = raw < 0.5 ? 2 * raw * raw : 1 - ((-2 * raw + 2) ** 2) / 2;
     const frame = Math.round(eased * (entries.length - 1));
     if (frame !== intro.frame) {
       intro.frame = frame;
       paintIntroFrame(host, entries[frame], ids, frame, entries.length);
     }
-    if (!ctx.byRegion) paintIntroCounts(host, entries[frame], now);
     if (elapsed < INTRO_MS) intro.raf = requestAnimationFrame(step);
     else endIntro();
   };
   intro.raf = requestAnimationFrame(step);
 }
 
-// One recorded moment: each seat in its leader's colour (grey with no leader), the counts and the time.
+// One recorded moment: each region in its leader's colour, with the replay time.
 function paintIntroFrame(host, entry, ids, index, total) {
   const fills = new Map(ids.map((id, i) => [id, ctx.parties[entry.lead[i]]?.color ?? NEUTRAL]));
-  for (const mark of host.querySelectorAll(introMarks())) {
+  for (const mark of host.querySelectorAll(REGION_MARKS)) {
     const fill = fills.get(mark.dataset.seat);
-    const target = introTarget(mark);
-    if (fill && target.getAttribute('fill') !== fill) target.setAttribute('fill', fill);
+    if (fill && mark.getAttribute('fill') !== fill) mark.setAttribute('fill', fill);
   }
   const range = host.querySelector('.el-v2-range');
   if (range) range.value = String(Math.round((index / (total - 1)) * Number(range.max)));
   const output = host.querySelector('.el-v2-play output');
   if (output) output.textContent = timelineMoment(Date.parse(entry.publishedAt), ctx.lang);
-}
-
-function paintIntroCounts(host, entry, now) {
-  const { none, ...seats } = entry.seats;
-  const top = Object.entries(seats).reduce((best, item) => (item[1] > best[1] ? item : best), ['', 0]);
-  const fraction = intro.lastCountAt === null ? 1 : 1 - Math.exp(-(now - intro.lastCountAt) / 70);
-  intro.lastCountAt = now;
-  const approach = (key, target) => {
-    const previous = intro.counts.get(key) ?? target;
-    const value = Math.abs(target - previous) < 0.02 ? target : previous + (target - previous) * fraction;
-    intro.counts.set(key, value);
-    return value;
-  };
-  const count = host.querySelector('.el-v2-hemi-n');
-  const centre = String(Math.round(approach('top', top[1])));
-  if (count && count.textContent !== centre) count.textContent = centre;
-  for (const chip of host.querySelectorAll('.el-v2-chips li[data-party]')) {
-    const value = chip.dataset.party === 'none' ? none : seats[chip.dataset.party];
-    const b = chip.querySelector('b');
-    if (b && value !== undefined) paintSeatRoll(b, approach(chip.dataset.party, value));
-  }
 }
 
 /** Highlights one seat in every chart and shows it on the card; null goes back to the selected seat. */
