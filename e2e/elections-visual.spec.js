@@ -522,9 +522,49 @@ test('the Assembly shows the latest tally without automatically playing the coun
   await expect(page.locator('#el-v2.is-intro')).toHaveCount(0);
   await expect(page.locator('.el-v2-hemi-n')).toHaveText(String(expectedTop));
   await expect(page.locator('.el-v2-hemi .el-v2-proj-dot')).toHaveCount(1);
-  await expect(page.locator('.el-v2-chips .el-v2-seat-roll')).toHaveCount(0);
+  await expect(page.locator('.el-v2-hemi-roll, .el-v2-seat-roll')).toHaveCount(0);
   await expect(page.locator('#el-v2-timeline-note')).toContainText('Long gaps between batches are compressed');
-  await expect(page.locator('.el-v2-hemi-n')).toHaveText(String(expectedTop));
+});
+
+test('Assembly tallies roll from the previous live batch and respect reduced motion', async ({ page }) => {
+  const control = await serveVicFeed(page, { stage: 'early', timeline });
+  const early = timeline.entries[0].seats;
+  const latest = timeline.entries.at(-1).seats;
+  const { none, ...parties } = early;
+  const earlyTop = String(Math.max(...Object.values(parties)));
+  const changed = Object.keys(parties).find((party) => early[party] > 0 && latest[party] > 0 && early[party] !== latest[party]);
+  expect(changed).toBeDefined();
+  for (const motion of ['no-preference', 'reduce']) {
+    control.stage = 'early';
+    await page.emulateMedia({ reducedMotion: motion });
+    await page.goto(V2);
+    await mapsDrawn(page);
+    await expect(page.locator('.el-v2-hemi-n')).toHaveText(earlyTop);
+    await expect(page.locator('.el-v2-hemi-roll, .el-v2-seat-roll')).toHaveCount(0);
+    await page.evaluate(() => {
+      window.seatRollStarts = [];
+      new MutationObserver((records) => {
+        for (const { addedNodes } of records) for (const node of addedNodes) {
+          if (node.matches?.('.el-v2-hemi-roll')) {
+            window.seatRollStarts.push(['chamber', node.querySelector('.el-v2-hemi-roll-digit')?.textContent]);
+          } else if (node.matches?.('.el-v2-seat-roll')) {
+            window.seatRollStarts.push([node.closest('li')?.dataset.party, node.dataset.lower]);
+          }
+        }
+      }).observe(document.getElementById('el-v2'), { childList: true, subtree: true });
+    });
+    control.stage = 'counting';
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await expect(page.locator('.el-v2-hemi-n')).toHaveText(String(expectedTop));
+    await expect(page.locator(`.el-v2-chips [data-party="${changed}"] b`)).toHaveText(String(latest[changed]));
+    await expect(page.locator('.el-v2-hemi-roll, .el-v2-seat-roll')).toHaveCount(0);
+    const rolls = await page.evaluate(() => window.seatRollStarts);
+    if (motion === 'reduce') expect(rolls).toEqual([]);
+    else {
+      expect(rolls).toContainEqual(['chamber', earlyTop]);
+      expect(rolls).toContainEqual([changed, String(early[changed])]);
+    }
+  }
 });
 
 test('VEC is named once: in the header, not again in the count panel', async ({ page }) => {

@@ -110,6 +110,7 @@ function chipsHtml() {
 
 const chipMarkup = new WeakMap();
 const chipMoves = new WeakMap();
+const hemiMarkup = new WeakMap();
 const seatRolls = new WeakMap();
 
 function clearSeatRoll(number) {
@@ -121,49 +122,111 @@ function clearSeatRoll(number) {
   seatRolls.delete(number);
 }
 
-function paintSeatRoll(number, value) {
-  let roll = seatRolls.get(number);
-  if (!roll) {
-    const layer = document.createElement('span');
-    layer.className = 'el-v2-seat-roll';
-    layer.setAttribute('aria-hidden', 'true');
-    number.append(layer);
-    number.classList.add('is-rolling');
-    roll = { layer, frame: 0, value: null };
-    seatRolls.set(number, roll);
-  }
-  if (roll.value === value) return roll;
-  roll.value = value;
-  const lower = Math.floor(value);
-  if (roll.layer.dataset.lower !== String(lower)) {
-    roll.layer.dataset.lower = lower;
-    roll.layer.dataset.upper = lower + 1;
-  }
-  roll.layer.style.setProperty('--el-seat-roll-offset', `${(value - lower) * -100}%`);
-  return roll;
+function chipRollLayer(number) {
+  const layer = document.createElement('span');
+  layer.className = 'el-v2-seat-roll';
+  number.append(layer);
+  return {
+    layer,
+    digits(lower) {
+      layer.dataset.lower = lower;
+      layer.dataset.upper = lower + 1;
+    },
+    offset(fraction) {
+      layer.style.setProperty('--el-seat-roll-offset', `${fraction * -100}%`);
+    },
+  };
 }
 
-function updateSeatNumber(number, next, animate) {
-  if (number.firstChild.data === next) return;
-  const previous = seatRolls.get(number)?.value ?? Number(number.firstChild.data);
-  number.firstChild.data = next;
-  clearSeatRoll(number);
-  if (!animate || reducedMotion()) return;
-  const roll = paintSeatRoll(number, previous);
+function hemiRollLayer(number) {
+  const x = Number(number.getAttribute('x'));
+  const y = Number(number.getAttribute('y'));
+  const size = Number(number.getAttribute('font-size'));
+  const layer = document.createElementNS(number.namespaceURI, 'g');
+  layer.setAttribute('class', 'el-v2-hemi-roll');
+  layer.innerHTML = `<clipPath id="el-v2-hemi-roll-clip"><rect x="${x - size}" y="${y - size * 0.85}" width="${size * 2}" height="${size}"/></clipPath>
+    <g clip-path="url(#el-v2-hemi-roll-clip)"><g></g></g>`;
+  const digits = layer.lastElementChild.firstElementChild;
+  const lower = number.cloneNode(false);
+  const upper = number.cloneNode(false);
+  for (const text of [lower, upper]) text.setAttribute('class', 'el-v2-hemi-roll-digit');
+  upper.setAttribute('y', y + size);
+  digits.append(lower, upper);
+  number.after(layer);
+  return {
+    layer,
+    digits(value) {
+      lower.textContent = value;
+      upper.textContent = value + 1;
+    },
+    offset(fraction) {
+      digits.setAttribute('transform', `translate(0 ${fraction * -size})`);
+    },
+  };
+}
+
+function startSeatRoll(number, previous, onFinish) {
+  const next = Number(number.firstChild.data);
+  if (previous === next || reducedMotion()) {
+    onFinish?.();
+    return;
+  }
+  const roll = number.matches('.el-v2-hemi-n') ? hemiRollLayer(number) : chipRollLayer(number);
+  roll.layer.setAttribute('aria-hidden', 'true');
+  number.classList.add('is-rolling');
+  seatRolls.set(number, roll);
+  const draw = (value) => {
+    const lower = Math.floor(value);
+    if (roll.lower !== lower) roll.digits(lower);
+    roll.lower = lower;
+    roll.value = value;
+    roll.offset(value - lower);
+  };
+  draw(previous);
   const start = performance.now();
   const step = (now) => {
     const progress = Math.min(1, (now - start) / 280);
-    if (!number.isConnected || progress === 1 || reducedMotion()) return clearSeatRoll(number);
+    if (!number.isConnected || progress === 1 || reducedMotion()) {
+      clearSeatRoll(number);
+      onFinish?.();
+      return;
+    }
     const eased = 1 - (1 - progress) ** 3;
-    paintSeatRoll(number, previous + (Number(next) - previous) * eased);
+    draw(previous + (next - previous) * eased);
     roll.frame = requestAnimationFrame(step);
   };
   roll.frame = requestAnimationFrame(step);
 }
 
+function updateSeatNumber(number, next, animate, onFinish) {
+  if (number.firstChild.data === next) return;
+  const previous = seatRolls.get(number)?.value ?? Number(number.firstChild.data);
+  number.firstChild.data = next;
+  clearSeatRoll(number);
+  if (animate) startSeatRoll(number, previous, onFinish);
+}
+
+function paintHemi(slot, animate) {
+  const markup = SLOTS.hemi();
+  const previous = slot.querySelector('.el-v2-hemi-n');
+  if (hemiMarkup.get(slot) === markup) {
+    if (ctx.replayIndex !== null) clearSeatRoll(previous);
+    return;
+  }
+  hemiMarkup.set(slot, markup);
+  const oldRoll = seatRolls.get(previous);
+  const oldCount = previous?.textContent;
+  clearSeatRoll(previous);
+  slot.innerHTML = markup;
+  const number = slot.querySelector('.el-v2-hemi-n');
+  if (!number || oldCount === undefined) return;
+  const continuing = oldRoll && ctx.replayIndex === null && oldCount === number.textContent;
+  if (animate || continuing) startSeatRoll(number, oldRoll?.value ?? Number(oldCount));
+}
+
 function paintChips(slot, animate) {
   const markup = chipsHtml();
-  if (chipMarkup.get(slot) === markup) return;
+  if (chipMarkup.get(slot) === markup && ctx.replayIndex === null) return;
   chipMarkup.set(slot, markup);
   const list = slot.querySelector('.el-v2-chips');
   if (!list) {
@@ -178,11 +241,12 @@ function paintChips(slot, animate) {
   for (const chip of current.values()) chipMoves.get(chip)?.cancel();
   [...template.content.firstElementChild.children].forEach((next, index) => {
     const chip = current.get(next.dataset.party) ?? next;
+    const number = chip.querySelector('b');
     if (chip !== next) {
-      const number = chip.querySelector('b');
       const candidate = next.querySelector('b');
       const label = number.previousElementSibling;
       if (label.textContent !== candidate.previousElementSibling.textContent) label.textContent = candidate.previousElementSibling.textContent;
+      if (ctx.replayIndex !== null) clearSeatRoll(number);
       updateSeatNumber(number, candidate.textContent, animate);
     }
     const before = list.children[index] ?? null;
@@ -190,11 +254,17 @@ function paintChips(slot, animate) {
       if (chip.parentNode === list && list.moveBefore) list.moveBefore(chip, before);
       else list.insertBefore(chip, before);
     }
+    if (chip === next && animate) startSeatRoll(number, 0);
     current.delete(next.dataset.party);
   });
   for (const chip of current.values()) {
-    clearSeatRoll(chip.querySelector('b'));
-    chip.remove();
+    const number = chip.querySelector('b');
+    if (positions) {
+      updateSeatNumber(number, '0', true, () => chip.remove());
+    } else {
+      clearSeatRoll(number);
+      chip.remove();
+    }
   }
   if (positions) for (const chip of list.children) {
     const previous = positions.get(chip);
@@ -700,7 +770,8 @@ function paint(host, names = null, animateSeats = false) {
   for (const element of host.querySelectorAll('[data-v2-slot]')) {
     const name = element.dataset.v2Slot;
     if (names && !names.includes(name)) continue;
-    if (name === 'chips') paintChips(element, animateSeats);
+    if (name === 'hemi') paintHemi(element, animateSeats);
+    else if (name === 'chips') paintChips(element, animateSeats);
     else if (name === 'arrows') paintSeatMap(element);
     else if (name === 'dumb') paintDumbbell(element);
     else if (name === 'replay') paintReplay(element);
@@ -762,6 +833,7 @@ function watchWidths(host) {
 /** Repaints every chart from a new snapshot, shading, map or replay position; keeps focus and open tables. */
 export function refreshVisual(next) {
   const animateSeats = ctx?.replayIndex === null && next.replayIndex === null
+    && ctx.event.id === next.event.id && ctx.office.id === next.office.id
     && ctx.snapshot?.snapshotId !== next.snapshot?.snapshotId;
   ctx = next;
   const host = root();

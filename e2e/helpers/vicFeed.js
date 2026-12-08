@@ -142,7 +142,7 @@ const withCouncilProjections = (snapshot, regions) => ({
   }),
 });
 
-/** Serves the feed at one stage. timeline: undefined = the fixture timeline, null = 404, or a document to serve.
+/** Serves the feed at the returned control's stage. timeline: undefined = the fixture timeline, null = 404, or a document to serve.
     councilTimeline: the same for timeline-council.json, except that undefined is 404 (as live, until it is
     backfilled) and 'fixture' serves the fixture's. projected: seat ids whose leader RSI AI projects.
     councilProjected: { region name: [[group name, seats], …] } projected by RSI AI. */
@@ -150,11 +150,12 @@ export async function serveVicFeed(page, { stage = 'counting', timeline, council
   const { pointers, snapshots, timeline: fixtureTimeline, councilTimeline: fixtureCouncil } = await vicFeedFixture();
   const doc = timeline === undefined ? fixtureTimeline : timeline;
   const councilDoc = councilTimeline === 'fixture' ? fixtureCouncil : councilTimeline;
+  const control = { stage };
   await page.clock.setFixedTime(new Date(VIC_CHECKED));
   await page.route('**/elections-feed/vic-2026/**', (route) => {
     const path = new URL(route.request().url()).pathname.slice(FEED.length);
     if (path === 'vic-2026/latest.json') {
-      const pointer = pointers[stage];
+      const pointer = pointers[control.stage];
       const sources = pointer.sources.map((item) => ({
         ...item,
         sourceId: SOURCE_ID,
@@ -168,4 +169,5 @@ export async function serveVicFeed(page, { stage = 'counting', timeline, council
     const snapshot = snapshots.get(path);
     return snapshot ? route.fulfill({ json: withCouncilProjections(withProjections(snapshot, projected), councilProjected) }) : route.fulfill({ status: 404 });
   });
+  return control;
 }

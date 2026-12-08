@@ -743,7 +743,8 @@ a.el-btn:not(.el-btn-o){color:var(--el-bg)}
 .el-v2 svg text{font-family:var(--el-mono)}
 .el-v2 svg text:not([fill]){fill:var(--el-muted)}
 .el-v2 .el-v2-dumb text:not([fill]){fill:var(--el-ink);font-family:var(--el-sans)}
-.el-v2 .el-v2-hemi-n{fill:var(--el-ink);font-family:var(--el-sans);font-weight:800;font-variant-numeric:tabular-nums}
+.el-v2 :is(.el-v2-hemi-n,.el-v2-hemi-roll-digit){fill:var(--el-ink);font-family:var(--el-sans);font-weight:800;font-variant-numeric:tabular-nums}
+.el-v2-hemi-roll{pointer-events:none}
 .el-v2 svg.el-v2-hemi{display:block;inline-size:100%;max-block-size:520px;margin-inline:auto}
 /* Ease the Council map's colours as the regions fill in. */
 .el-v2.is-intro .el-v2-atlas [data-seat]{transition:fill 380ms ease-out}
@@ -762,6 +763,9 @@ a.el-btn:not(.el-btn-o){color:var(--el-bg)}
 .el-v2-chips li{display:inline-flex;align-items:center;gap:6px;font-size:14px;font-weight:600;translate:0 0}
 .el-v2-chips li>b{position:relative;flex:none;inline-size:2ch;text-align:end;white-space:nowrap;font:800 22px/1 var(--el-sans);font-variant-numeric:tabular-nums;letter-spacing:-.02em}
 .el-v2-chips li>b.is-rolling{color:transparent}
+@media (prefers-reduced-motion:no-preference){
+  .el-v2 .el-v2-hemi-n.is-rolling{fill:transparent}
+}
 .el-v2-seat-roll{position:absolute;inset:0;overflow:hidden;color:var(--el-ink);pointer-events:none}
 .el-v2-seat-roll::before,.el-v2-seat-roll::after{position:absolute;inset-inline-end:0;translate:0 var(--el-seat-roll-offset,0%)}
 .el-v2-seat-roll::before{content:attr(data-lower);inset-block-start:0}
@@ -889,7 +893,7 @@ a.el-btn:not(.el-btn-o){color:var(--el-bg)}
 @media (prefers-reduced-motion:reduce){
   .el-v2-mark{transition:none}
   .el-v2-chips li>b.is-rolling{color:inherit}
-  .el-v2-seat-roll{display:none}
+  :is(.el-v2-seat-roll,.el-v2-hemi-roll){display:none}
 }
 
 /* ---------- Where the seats went, as a 3D map (src/lib/electionCharts/seatMap3d) ---------- */
