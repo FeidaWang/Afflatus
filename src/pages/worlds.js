@@ -39,7 +39,6 @@ import {
   teamLogoUrl,
   teamTheme,
 } from '../lib/worldsCardAssets.js';
-import { getLocale } from '../lib/localeStore.js';
 import { championKey } from '../lib/worldsChampionKey.js';
 
 const $ = (id) => document.getElementById(id);
@@ -58,7 +57,8 @@ const TACTIC_LABEL = {
   'NASH%': ['Baron control', '大龙控制率'],
 };
 
-let lang = window.AfflatusI18N ? window.AfflatusI18N.get() : getLocale('en');
+const pageLocale = () => window.AfflatusI18N?.get() || (document.documentElement.lang.startsWith('zh') ? 'zh' : 'en');
+let lang = pageLocale();
 const T = (en, zh) => (lang === 'zh' ? zh : en);
 const storage = (() => { try { return window.localStorage; } catch { return null; } })();
 const reducedMotion = () => Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -1071,6 +1071,6 @@ document.addEventListener('error', (e) => {
 }, true);
 
 window.addEventListener('afflatus-lang', (e) => {
-  lang = e.detail || getLocale('en');
+  lang = e.detail || pageLocale();
   if (data) renderAll();
 });
