@@ -105,11 +105,16 @@ describe('topics index', () => {
     }
   });
 
-  it('gives every homepage card a timeline of real, newest-first entries', () => {
-    for (const { href } of [...HOME_LATEST, ...LEARN_CARDS]) {
+  it('gives every related menu a timeline of real, newest-first entries', () => {
+    for (const { href, related } of [...HOME_LATEST, ...LEARN_CARDS]) {
       const { entry, topic, leaves, card } = relatedFor(index, href);
       expect(entry.url).toBe(href);
       expect(topic.summary.en).toBeTruthy();
+      if (related === false) {
+        expect(leaves).toEqual([]);
+        expect(card).toBeUndefined();
+        continue;
+      }
       expect(leaves.length).toBeGreaterThan(0);
       expect(leaves.length).toBeLessThanOrEqual(5);
       expect(card.url).not.toBe(href);

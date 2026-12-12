@@ -155,7 +155,7 @@ body:has(.film-dialog[open]) { overflow: hidden; }
 .home-card-action:hover svg { transform: translateX(4px); }
 .home-learn { padding-block: 0 96px; }
 .home-learn > h2 { padding-block: 24px; border-top: 1px solid var(--home-line); font-size: 15px; font-weight: 600; line-height: 1.4; }
-.home-learn-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px; }
+.home-learn-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
 .home-learn-item { position: relative; }
 .home-learn-item .related { top: 0; right: 0; }
 .home-learn-card { display: block; text-decoration: none; }
@@ -179,7 +179,6 @@ html[lang^="zh"] .premiere-copy .text-link { font-size: 24px; }
   .premiere-intro { grid-template-columns: 1fr; gap: 28px; align-items: start; padding-block: 44px 32px; }
   .premiere-intro h1 { font-size: clamp(39px, 7.3vw, 68px); }
   .premiere-copy p { max-width: 540px; }
-  .home-learn-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 760px) {
   :root { --home-gutter: 24px; }

@@ -42,6 +42,7 @@ export const LEARN_CARDS = [
   },
   {
     href: '/horoscope.html',
+    related: false,
     image: '/assets/home/learn-astrology.webp',
     width: 573,
     height: 630,
@@ -49,17 +50,6 @@ export const LEARN_CARDS = [
     summary: {
       en: 'Bazi, Western astrology and two-person synastry calculated on your device. For entertainment only.',
       zh: '在你的设备上计算的八字、西方占星与双人合盘。仅供娱乐。',
-    },
-  },
-  {
-    href: '/worlds.html',
-    image: '/assets/home/learn-worlds.webp',
-    width: 640,
-    height: 704,
-    title: { en: 'Worlds 2026 odds & picks', zh: '2026 全球总决赛赔率与竞猜' },
-    summary: {
-      en: 'Pre-match win probabilities, champion odds and Fearless Draft pools. Entertainment only.',
-      zh: '赛前胜率、夺冠概率与无畏征召英雄池。仅供娱乐。',
     },
   },
 ];

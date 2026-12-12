@@ -113,18 +113,6 @@
       "totalBytes": 1020613
     },
     {
-      "id": "worlds",
-      "path": "/worlds.html",
-      "performanceScore": 0.99,
-      "lcpMs": 1652,
-      "tbtMs": 0,
-      "cls": 0.011,
-      "clsBudgetBase": 0.1,
-      "speedIndexMs": 1502,
-      "scriptBytes": 28659,
-      "totalBytes": 338181
-    },
-    {
       "id": "serial",
       "path": "/serial.html",
       "performanceScore": 0.46,

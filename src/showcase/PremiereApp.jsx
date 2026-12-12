@@ -55,8 +55,8 @@ export function App({ language: initialLanguage } = {}) {
       </section>
       <section className="home-learn section-shell" id="learn-more" aria-labelledby="learn-title">
         <h2 id="learn-title">{LEARN_HEADING[language]}</h2>
-        <div className="home-learn-grid">{LEARN_CARDS.map(({ href, image, width, height, title, summary }) => <div key={href} className="home-learn-item">
-          <RelatedMenu url={href} label={navigationLabel(href)} language={language} />
+        <div className="home-learn-grid">{LEARN_CARDS.map(({ related = true, href, image, width, height, title, summary }) => <div key={href} className="home-learn-item">
+          {related && <RelatedMenu url={href} label={navigationLabel(href)} language={language} />}
           <a className="home-learn-card" href={navigationHref(href, language)}>
             <span className="home-learn-label">{navigationLabel(href)[language]}</span>
             <LearnCover image={image} width={width} height={height} />

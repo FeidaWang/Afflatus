@@ -60,8 +60,8 @@ export const TOPICS = Object.freeze([
     group: 'labs',
     title: { en: 'Labs', zh: '实验室' },
     summary: {
-      en: 'Small experiments for entertainment: astrology charts and Worlds 2026 odds.',
-      zh: '娱乐向的小实验：占星排盘与全球总决赛赔率。',
+      en: 'Explore astrology charts for fun.',
+      zh: '趣味占星排盘。',
     },
   },
   {
@@ -86,7 +86,6 @@ export const ROUTE_TOPICS = Object.freeze({
   course: { group: 'courses', topic: ['fde-course', 'about'], cover: '/assets/topics/learn-courses.webp' },
   serial: { group: 'serials', topic: ['serials', 'about'], cover: '/assets/topics/serial.webp' },
   horoscope: { group: 'labs', topic: ['labs'], cover: '/assets/topics/learn-astrology.webp' },
-  worlds: { group: 'labs', topic: ['labs'], cover: '/assets/topics/learn-worlds.webp' },
   about: { group: 'about', topic: ['about'], cover: '/assets/topics/learn-about.webp' },
   main: { group: 'about', topic: ['about'], cover: '/assets/topics/home.webp' },
 });

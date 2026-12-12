@@ -59,7 +59,7 @@ describe('premiere homepage', () => {
     const page = await render('en');
     const hrefs = selector => [...page.querySelectorAll(selector)].map((link) => link.getAttribute('href'));
     expect(hrefs('.home-card a')).toEqual(['/en/sectors.html', '/en/signal.html', '/zh/serial.html']);
-    expect(hrefs('a.home-learn-card')).toEqual(['/en/course.html', '/en/about.html', '/en/horoscope.html', '/en/worlds.html']);
+    expect(hrefs('a.home-learn-card')).toEqual(['/en/course.html', '/en/about.html', '/en/horoscope.html']);
   });
 
   it('renders the Chinese page with Chinese copy and labels', async () => {

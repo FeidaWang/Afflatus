@@ -3,11 +3,11 @@ import { expect, test } from './site-fixture.js';
 const trigger = (page, name) => page.getByRole('button', { name });
 
 test.describe('related popover', () => {
-  test('every homepage card has a menu, and the index loads only on demand', async ({ page }) => {
+  test('homepage cards with related content have menus, and the index loads only on demand', async ({ page }) => {
     const indexRequests = [];
     page.on('request', (request) => { if (request.url().includes('topics-index.json')) indexRequests.push(request.url()); });
     await page.goto('/en/', { waitUntil: 'load' });
-    await expect(page.locator('.related-trigger')).toHaveCount(7);
+    await expect(page.locator('.related-trigger')).toHaveCount(5);
     expect(indexRequests).toEqual([]);
     await trigger(page, 'Related to AI Observatory').click();
     await expect(page.getByRole('dialog', { name: 'Related' })).toBeVisible();
@@ -117,13 +117,10 @@ test.describe('related popover', () => {
     expect((await page.locator('.related-panel').boundingBox()).x).toBeGreaterThanOrEqual(0);
   });
 
-  test('View more goes to the topic page', async ({ page }) => {
+  test('Astrology links directly without an empty related menu', async ({ page }) => {
     await page.goto('/en/', { waitUntil: 'load' });
-    await trigger(page, 'Related to Astrology').scrollIntoViewIfNeeded();
-    await trigger(page, 'Related to Astrology').click();
-    await page.locator('.related-more').click();
-    await expect(page).toHaveURL(/\/en\/search\.html\?topic=labs$/);
-    await expect(page.locator('h1')).toHaveText('Labs');
+    await expect(trigger(page, 'Related to Astrology')).toHaveCount(0);
+    await expect(page.locator('.home-learn-card[href="/en/horoscope.html"]')).toBeVisible();
   });
 });
 

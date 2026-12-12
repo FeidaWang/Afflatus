@@ -5,10 +5,10 @@ const groupTriggers = (page) => page.locator('#afflatus-header [data-header-disc
 
 test('home navigation follows the fixed and interactive locale', async ({ page }) => {
   await page.goto('/zh/', { waitUntil: 'domcontentloaded' });
-  await expect(groupTriggers(page)).toHaveText(['分析', '实验室']);
+  await expect(groupTriggers(page)).toHaveText(['分析']);
 
   await page.goto('/en/', { waitUntil: 'domcontentloaded' });
-  await expect(groupTriggers(page)).toHaveText(['Analysis', 'Labs']);
+  await expect(groupTriggers(page)).toHaveText(['Analysis']);
 
   // Fixed-locale pages do not own the adaptive preference. Seed the state
   // explicitly so this assertion never depends on a previous navigation.
@@ -19,7 +19,7 @@ test('home navigation follows the fixed and interactive locale', async ({ page }
     languageSwitch(page).click(),
   ]);
   await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN');
-  await expect(groupTriggers(page)).toHaveText(['分析', '实验室']);
+  await expect(groupTriggers(page)).toHaveText(['分析']);
 });
 
 test('home fixed-locale switch preserves query and hash state', async ({ page }) => {
@@ -61,7 +61,7 @@ test('primary navigation replaces duplicate linear page-turn controls', async ({
 });
 
 test('fixed-locale switching keeps the reader in the current section', async ({ page }) => {
-  await page.goto('/en/course.html#curriculum', { waitUntil: 'domcontentloaded' });
+  await page.goto('/en/course.html#curriculum', { waitUntil: 'load' });
   await languageSwitch(page).click();
   await expect(page).toHaveURL(/\/zh\/course\.html#curriculum$/);
   await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN');
@@ -71,7 +71,7 @@ test('fixed-locale switching keeps the reader in the current section', async ({ 
 
 test('desktop pointer click toggles an Analysis menu that hover opened', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop-chromium', 'Desktop pointer interaction');
-  await page.goto('/en/course.html', { waitUntil: 'domcontentloaded' });
+  await page.goto('/en/course.html', { waitUntil: 'load' });
 
   const trigger = page.locator('#afflatus-header [data-header-disclosure][aria-controls="af-analysis"]');
   await trigger.hover();

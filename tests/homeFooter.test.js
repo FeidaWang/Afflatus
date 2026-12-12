@@ -60,9 +60,9 @@ describe('homepage cards', () => {
   it('stays within the 18-link budget for navigation and page body', () => {
     // The search icon is a tool rather than a destination, so it stays out of the budget.
     const destinations = app(header).filter(href => !href.startsWith('/en/search.html'));
-    expect(app(header)).toHaveLength(11);
-    expect(destinations).toHaveLength(10);
-    expect(app(body)).toHaveLength(8);
+    expect(app(header)).toHaveLength(10);
+    expect(destinations).toHaveLength(9);
+    expect(app(body)).toHaveLength(7);
     expect(destinations.length + app(body).length).toBeLessThanOrEqual(18);
   });
 

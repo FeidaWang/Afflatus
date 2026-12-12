@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1",
-    "prebuild": "npm run worlds:content && node scripts/subset-cjk-fonts.mjs && node scripts/generate-course-pages.mjs && npm run data:check && npm run site:check && npm run header:check && npm run css:check && npm run lint:i18n && npm run og:check && node scripts/build-sectors-observatory.mjs --check",
+    "prebuild": "node scripts/subset-cjk-fonts.mjs && node scripts/generate-course-pages.mjs && npm run data:check && npm run site:check && npm run header:check && npm run css:check && npm run lint:i18n && npm run og:check && node scripts/build-sectors-observatory.mjs --check",
     "build": "vite build && node scripts/localize-site.mjs --out-dir dist && node scripts/prerender-apps.mjs && node scripts/optimize-static-output.mjs dist && node scripts/validate-emitted-seo.mjs --out-dir dist",
     "preview": "vite preview --host 127.0.0.1",
     "test": "vitest run",
@@ -28,9 +28,6 @@
     "data:arena:postmarket:candidates": "node scripts/build-arena-postmarket-candidates.mjs",
     "data:arena:earnings:candidates": "node scripts/build-arena-earnings-digest-candidate.mjs",
     "data:arena:window": "node scripts/check-arena-window.mjs",
-    "data:worlds:candidate": "node scripts/build-worlds-candidate.mjs",
-    "data:worlds:finalize": "node scripts/finalize-worlds-candidate.mjs",
-    "data:worlds:window": "node scripts/check-worlds-window.mjs",
     "data:arena:picks:witness": "node scripts/validate-arena-picks-publication.mjs",
     "data:lock": "node scripts/data-orchestrator-lock.mjs",
     "site:generate": "node scripts/site-manifest.mjs --write && node scripts/shared-header.mjs --write",
@@ -44,8 +41,7 @@
     "lint:i18n": "node scripts/lint-bilingual.mjs",
     "format:i18n": "node scripts/format-bilingual-content.mjs --write",
     "linkcheck": "npm run build && linkinator dist --recurse --silent --skip \"googletagmanager.com|fonts.gstatic.com|fonts.googleapis.com|twelvedata.com|feida.au|zhihu.com|tesla.com|investing.com|api/treasury-yields\"",
-    "predev": "node scripts/generate-course-pages.mjs",
-    "worlds:content": "node scripts/build-worlds-universe.mjs"
+    "predev": "node scripts/generate-course-pages.mjs"
   },
   "dependencies": {
     "@phosphor-icons/react": "^2.1.10",

@@ -4,7 +4,7 @@ import { expect, test } from './site-fixture.js';
 
 const WHITE = 'rgb(250, 249, 245)';
 const GREY = 'rgb(143, 141, 133)';
-const ROUTES = ['/en/', '/en/portfolio.html', '/en/arena.html', '/en/signal.html', '/en/sectors.html', '/en/course.html', '/en/horoscope.html#today', '/en/worlds.html', '/en/about.html', '/en/search.html', '/zh/serial.html', '/zh/'];
+const ROUTES = ['/en/', '/en/portfolio.html', '/en/arena.html', '/en/signal.html', '/en/sectors.html', '/en/course.html', '/en/horoscope.html#today', '/en/about.html', '/en/search.html', '/zh/serial.html', '/zh/'];
 
 const menuButton = (page) => page.locator('#afflatus-header .af-header-menu');
 const nav = (page) => page.locator('#af-primary-nav');
@@ -47,7 +47,7 @@ test.describe('compact menu', () => {
   test('shows five grey groups on the homepage', async ({ page }) => {
     await openMenu(page, '/en/');
     const labels = nav(page).locator(':scope > a .af-nav-label, :scope > .af-header-group > button .af-nav-label');
-    await expect(labels).toHaveText(['Analysis', 'Courses', 'Serials', 'Labs', 'About']);
+    await expect(labels).toHaveText(['Analysis', 'Courses', 'Serials', 'Astrology', 'About']);
     for (const name of ['Courses', 'About']) await expect.poll(() => color(nav(page).getByRole('link', { name, exact: true }))).toBe(GREY);
     await expect.poll(() => color(page.locator('[aria-controls="af-analysis"]'))).toBe(GREY);
     await expect(page.locator('#af-analysis')).toBeHidden();
@@ -59,7 +59,7 @@ test.describe('compact menu', () => {
     await expect.poll(() => color(page.locator('[aria-controls="af-analysis"]'))).toBe(WHITE);
     await expect.poll(() => color(page.locator('#af-analysis a[aria-current="page"]'))).toBe(WHITE);
     await expect.poll(() => color(page.locator('#af-analysis a').nth(1))).toBe(GREY);
-    await expect.poll(() => color(page.locator('[aria-controls="af-labs"]'))).toBe(GREY);
+    await expect.poll(() => color(page.locator('[data-header-path="/horoscope.html"]'))).toBe(GREY);
   });
 
   test('marks a single-link group in white, in Chinese too', async ({ page }) => {
@@ -68,23 +68,20 @@ test.describe('compact menu', () => {
     await expect.poll(() => color(nav(page).locator(':scope > a[aria-current="page"]'))).toBe(WHITE);
   });
 
-  test('opens one group at a time', async ({ page }) => {
+  test('toggles Analysis', async ({ page }) => {
     await openMenu(page, '/en/');
     await page.locator('[aria-controls="af-analysis"]').click();
     await expect(page.locator('#af-analysis a')).toHaveCount(5);
     await expect(page.locator('#af-analysis')).toBeVisible();
-    await page.locator('[aria-controls="af-labs"]').click();
-    await expect(page.locator('#af-labs')).toBeVisible();
+    await page.locator('[aria-controls="af-analysis"]').click();
     await expect(page.locator('#af-analysis')).toBeHidden();
     await expect(page.locator('[aria-controls="af-analysis"]')).toHaveAttribute('aria-expanded', 'false');
-    await page.locator('[aria-controls="af-labs"]').click();
-    await expect(page.locator('#af-labs')).toBeHidden();
     await expect(nav(page)).toBeVisible();
   });
 
   test('stays open when its background is tapped', async ({ page }) => {
     await openMenu(page, '/en/');
-    await page.mouse.click(300, 300);
+    await nav(page).click({ position: { x: 5, y: 300 } });
     await expect(nav(page)).toBeVisible();
     await expect(menuButton(page)).toHaveAttribute('aria-expanded', 'true');
   });
@@ -187,7 +184,7 @@ test.describe('without scripts', () => {
     const context = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 390, height: 844 } });
     const page = await context.newPage();
     await page.goto('/en/');
-    await expect(page.locator('#af-labs a').first()).toBeVisible();
+    await expect(page.locator('#af-primary-nav [data-header-path="/horoscope.html"]').first()).toBeVisible();
     await expect(page.locator('#afflatus-header .af-header-menu')).toBeHidden();
     await context.close();
   });

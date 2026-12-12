@@ -148,23 +148,6 @@ export const ROUTE_SEO = Object.freeze({
     },
     structuredData: { kind: 'horoscope' },
   },
-  worlds: {
-    social: {
-      background: 'assets/og-backgrounds/worlds.jpg',
-      eyebrow: { en: 'WORLDS 2026 · RUNETERRA', zh: 'WORLDS 2026 · 符文之地' },
-      title: { en: 'Worlds 2026 & Universe', zh: '2026 全球总决赛与英雄联盟宇宙' },
-      subtitle: {
-        en: 'Regions, champions, stories and skin universes, alongside match predictions for entertainment.',
-        zh: '探索区域、英雄、故事与皮肤宇宙，查看仅供娱乐的赛前预测。',
-      },
-      alt: {
-        en: 'Blue-and-white Worlds 2026 artwork introducing Runeterra exploration and match predictions',
-        zh: '蓝白世界赛原画与符文之地探索、赛事预测介绍',
-      },
-      images: { en: routeOgImage('worlds', 'en'), zh: routeOgImage('worlds', 'zh') },
-    },
-    structuredData: { kind: 'worlds' },
-  },
   elections: {
     social: {
       background: 'assets/og-backgrounds/elections.jpg',
@@ -420,7 +403,7 @@ export const SITE_MANIFEST = Object.freeze([
     build: true,
     sitemap: true,
     defaultLocale: 'en',
-    nav: { order: 60, group: 'labs', en: 'Astrology', zh: '趣味占星', sublabel: { en: 'For fun', zh: '娱乐' } },
+    nav: { order: 60, group: null, en: 'Astrology', zh: '趣味占星' },
     themeColor: '#202320',
     schema: ['WebApplication'],
     seo: ROUTE_SEO.horoscope,
@@ -436,32 +419,6 @@ export const SITE_MANIFEST = Object.freeze([
     locales: {
       en: {"title": "Astrology for fun — Bazi & Western astrology · AFFLATUS", "description": "Explore Bazi, Western astrology and two-person synastry calculated on your device. For entertainment only."},
       zh: {"title": "趣味占星 — 八字与西方占星 · AFFLATUS", "description": "体验在你的设备上计算的八字、西方占星与双人合盘。仅供娱乐。"},
-    },
-  },
-  {
-    id: 'worlds',
-    file: 'worlds.html',
-    path: '/worlds.html',
-    status: 'active',
-    build: true,
-    sitemap: true,
-    defaultLocale: 'en',
-    nav: { order: 65, group: 'labs', en: 'Worlds 2026', zh: '全球总决赛', sublabel: { en: 'Odds', zh: '赔率' } },
-    themeColor: '#0b0b0d',
-    schema: ['WebApplication'],
-    seo: ROUTE_SEO.worlds,
-    capabilities: ['live-data', 'local-state'],
-    metadata: {
-      title: "Worlds 2026 & Universe · AFFLATUS",
-      description: "Explore Runeterra’s regions, champions, stories, art and skin universes, alongside Fable’s Worlds 2026 match predictions. Predictions are for entertainment only, not betting advice.",
-      canonical: 'https://feida.au/en/worlds.html',
-      ogTitle: "Worlds 2026 & Universe · AFFLATUS",
-      ogDescription: "Explore Runeterra’s regions, champions, stories, art and skin universes, alongside Fable’s Worlds 2026 match predictions. Predictions are for entertainment only, not betting advice.",
-      ogImage: ROUTE_SEO.worlds.social.images.en,
-    },
-    locales: {
-      en: {"title": "Worlds 2026 & Universe · AFFLATUS", "description": "Explore Runeterra’s regions, champions, stories, art and skin universes, alongside Fable’s Worlds 2026 match predictions. Predictions are for entertainment only, not betting advice."},
-      zh: {"title": "2026 全球总决赛与英雄联盟宇宙 · AFFLATUS", "description": "探索符文之地的区域、英雄、故事、原画与皮肤宇宙，并查看 Fable 对 2026 全球总决赛的赛前预测。预测仅供娱乐，不构成博彩建议。"},
     },
   },
   {
@@ -602,7 +559,6 @@ export const SITE_MANIFEST = Object.freeze([
 // Header disclosures; routes join one through nav.group, the rest stay single links.
 export const NAV_GROUPS = Object.freeze({
   analysis: { en: 'Analysis', zh: '分析' },
-  labs: { en: 'Labs', zh: '实验室' },
 });
 
 export const NAV_ROUTES = Object.freeze(
@@ -634,7 +590,6 @@ export const HOME_NAV_GROUPS = Object.freeze([
     { routeId: 'arena' },
     { routeId: 'sectors' },
     { routeId: 'horoscope' },
-    { routeId: 'worlds' },
   ] },
   { id: 'writing', label: { en: 'Writing', zh: '写作' }, items: [
     { routeId: 'course' },

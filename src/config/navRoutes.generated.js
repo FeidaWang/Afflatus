@@ -5,10 +5,6 @@ export const NAV_GROUPS = Object.freeze({
   "analysis": {
     "en": "Analysis",
     "zh": "分析"
-  },
-  "labs": {
-    "en": "Labs",
-    "zh": "实验室"
   }
 });
 
@@ -94,23 +90,7 @@ export const NAV_ROUTES = Object.freeze([
     "id": "horoscope",
     "path": "/horoscope.html",
     "en": "Astrology",
-    "zh": "趣味占星",
-    "group": "labs",
-    "sublabel": {
-      "en": "For fun",
-      "zh": "娱乐"
-    }
-  },
-  {
-    "id": "worlds",
-    "path": "/worlds.html",
-    "en": "Worlds 2026",
-    "zh": "全球总决赛",
-    "group": "labs",
-    "sublabel": {
-      "en": "Odds",
-      "zh": "赔率"
-    }
+    "zh": "趣味占星"
   },
   {
     "id": "about",
@@ -194,14 +174,6 @@ export const HOME_NAV_GROUPS = Object.freeze([
           "zh": "趣味占星"
         },
         "href": "/horoscope.html"
-      },
-      {
-        "routeId": "worlds",
-        "label": {
-          "en": "Worlds 2026",
-          "zh": "全球总决赛"
-        },
-        "href": "/worlds.html"
       }
     ]
   },

@@ -109,25 +109,24 @@ describe('destination labels', () => {
       ['div', 'Analysis', '分析'],
       ['a', 'Courses', '课程'],
       ['a', 'Serials', '连载'],
-      ['div', 'Labs', '实验室'],
+      ['a', 'Astrology', '趣味占星'],
       ['a', 'About', '关于'],
     ]);
     const paths = (id) => elements(elements(nav).find((node) => attr(node, 'id') === id))
       .filter((node) => node.tagName === 'a').map((node) => attr(node, 'data-header-path'));
     expect(paths('af-analysis')).toEqual(['/portfolio.html', '/arena.html', '/signal.html', '/sectors.html', '/elections.html']);
-    expect(paths('af-labs')).toEqual(['/horoscope.html', '/worlds.html']);
   });
 
   it('gives every dropdown row a bilingual sublabel and every group a compact title', () => {
     const nodes = elements(parse(headerBlockFor()));
     const rows = nodes.filter((node) => classesOf(node).includes('af-header-dropdown')).flatMap(elements).filter((node) => node.tagName === 'a');
-    expect(rows).toHaveLength(7);
+    expect(rows).toHaveLength(5);
     for (const row of rows) {
       const sublabel = byClass(row, 'af-nav-sublabel');
       expect(attr(sublabel, 'data-en')).toBeTruthy();
       expect(attr(sublabel, 'data-zh')).toBeTruthy();
     }
-    expect(nodes.filter((node) => classesOf(node).includes('af-header-group-title')).map((node) => attr(node, 'data-zh'))).toEqual(['分析', '实验室']);
+    expect(nodes.filter((node) => classesOf(node).includes('af-header-group-title')).map((node) => attr(node, 'data-zh'))).toEqual(['分析']);
   });
 
   it('links English navigation to the Chinese-only serial', () => {

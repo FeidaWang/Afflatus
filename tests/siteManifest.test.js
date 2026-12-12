@@ -41,7 +41,6 @@ describe('siteManifest', () => {
       '/course.html',
       '/serial.html',
       '/horoscope.html',
-      '/worlds.html',
       '/about.html',
     ]);
     for (const route of NAV_ROUTES) {
