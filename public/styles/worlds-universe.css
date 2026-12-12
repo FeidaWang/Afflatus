@@ -164,7 +164,7 @@ body.worlds-body--universe:has(> #afflatus-header){padding-top:64px}
 .wu-worlds-bridge p:not(.wu-kicker){font-size:14px;color:#9bacce;margin:0 0 23px}
 .worlds-body--universe .w-page{padding:85px 48px 70px;max-width:1376px;scroll-margin-top:140px}
 .worlds-body--universe .w-shell{gap:20px 40px}
-.worlds-body--universe .w-hero{padding:0}
+.worlds-body--universe .w-hero{padding:0 0 16px}
 .worlds-body--universe .w-hero h2{font:700 clamp(30px,4vw,52px)/1.1 'Worlds Tungsten',var(--body);color:#e2eaff;letter-spacing:.035em;margin:0 0 12px;text-transform:uppercase}
 :lang(zh) .worlds-body--universe .w-hero h2{font-family:var(--body);font-size:33px;letter-spacing:.03em}
 .worlds-body--universe .w-eyebrow{font:600 10px/1.4 var(--body);color:#87a2ff;letter-spacing:.15em;margin-bottom:12px}

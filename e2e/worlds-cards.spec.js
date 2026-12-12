@@ -1,29 +1,48 @@
 import { expect, settlePage, test } from './site-fixture.js';
 
-// The fixture pins the clock to 2026-07-25, before every Worlds kickoff, so
-// every open series in the current stage can still be picked.
 async function enterTournament(page) {
   await page.goto('/worlds.html');
   await settlePage(page);
   await page.getByRole('link', { name: 'Enter Worlds', exact: true }).click();
-  const deck = page.locator('#carousel');
-  await expect(deck.locator('.mcard.center')).toHaveCount(1);
-  await deck.scrollIntoViewIfNeeded();
+  const arena = page.locator('#duelArena');
+  await expect(arena).toBeVisible();
+  await arena.scrollIntoViewIfNeeded();
 }
 
-test.describe('Worlds 2026 card deck', () => {
-  test('drawing the front card and picking a side flips it at once', async ({ page }) => {
+test.describe('Worlds 2026 Ace Clash Arena', () => {
+  test('picking an ace on an open final runs the clash and saves the pre-match pick', async ({ page }) => {
     await enterTournament(page);
-    const deck = page.locator('#carousel');
+    await expect(page.locator('#duelArena')).toHaveAttribute('data-phase', 'pick');
 
-    await deck.locator('.mcard.center').click();
-    await expect(page.locator('#drawn article.card')).toHaveAttribute('data-state', 'pick');
+    await page.locator('#duelArena .slot-pick-btn[data-pick-side="home"]').click();
+    await expect(page.locator('#duelArena')).toHaveAttribute('data-phase', 'forecast', { timeout: 2500 });
+    await expect(page.locator('#duelDossier')).toBeVisible();
 
-    await page.locator('#drawn article.card .side[data-side="home"]').click();
-    await expect(page.locator('#drawn article.card')).toHaveClass(/flipped/, { timeout: 1000 });
-    await expect(page.locator('#drawn article.card')).toHaveAttribute('data-state', 'revealed');
     const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('afflatus-worlds:picks:v1')));
     expect(Object.values(stored)[0]).toMatchObject({ side: 'home', revealed: true });
+  });
+
+  test('blind pick on a settled knockout match clashes winner to advance and loser to grayscale', async ({ page }) => {
+    await enterTournament(page);
+    await page.locator('#stageBar [data-stage-idx="6"]').click(); // Semifinals
+    await expect(page.locator('#duelArena')).toHaveAttribute('data-phase', 'pick');
+
+    await page.locator('#duelArena .slot-pick-btn[data-pick-side="home"]').click();
+    await expect(page.locator('#duelArena')).toHaveAttribute('data-phase', 'settled', { timeout: 2500 });
+    await expect(page.locator('#duelArena .duel-slot[data-outcome="winner"]')).toHaveCount(1);
+    await expect(page.locator('#duelArena .duel-slot[data-outcome="eliminated"]')).toHaveCount(1);
+    await expect(page.locator('#duelArena .sa-stamp.is-win')).toBeVisible();
+    await expect(page.locator('#duelArena .sa-stamp.is-elim')).toBeVisible();
+  });
+
+  test('material finish switcher and bracket tree work cleanly', async ({ page }) => {
+    await enterTournament(page);
+    await page.locator('#finishPicker [data-finish="chrome"]').click();
+    await expect(page.locator('#duelArena .sa-pocket').first()).toHaveAttribute('data-card-style', 'chrome');
+
+    await page.locator('#stageBar [data-bracket-toggle="1"]').click();
+    await expect(page.locator('#bracketHost')).toBeVisible();
+    await expect(page.locator('#bracketHost .ko-node')).toHaveCount(7);
   });
 
   test('panels switch from the tab list and the page never scrolls sideways', async ({ page }) => {
@@ -37,51 +56,4 @@ test.describe('Worlds 2026 card deck', () => {
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(overflow).toBeLessThanOrEqual(0);
   });
-
-  test('arrow keys on a drawn card do not seal a pick', async ({ page }) => {
-    await enterTournament(page);
-    await page.locator('#carousel .mcard.center').click();
-    await page.locator('#drawn article.card').focus();
-    await page.keyboard.press('ArrowRight');
-    await expect(page.locator('#drawn article.card')).toHaveAttribute('data-state', 'pick');
-  });
-
-  test('an interrupted spin still settles on a whole card', async ({ page }) => {
-    await enterTournament(page);
-    const angle = await page.evaluate(async () => {
-      const el = document.getElementById('carousel');
-      const r = el.getBoundingClientRect();
-      const y = r.top + 120;
-      const fire = (type, x) => el.dispatchEvent(new PointerEvent(type, { clientX: x, clientY: y, pointerId: 5, isPrimary: true, bubbles: true }));
-      let x = r.left + r.width * 0.8;
-      fire('pointerdown', x);
-      for (let k = 0; k < 6; k += 1) { x -= 25; fire('pointermove', x); await new Promise((done) => setTimeout(done, 16)); }
-      fire('pointerup', x);
-      await new Promise((done) => setTimeout(done, 40));
-      fire('pointerdown', x); // catch the coasting deck, then let the browser take the gesture
-      fire('pointercancel', x);
-      await new Promise((done) => setTimeout(done, 2500));
-      const m = new DOMMatrixReadOnly(getComputedStyle(document.querySelector('#carousel .mcard.center')).transform);
-      return Math.round((Math.atan2(-m.m13, m.m11) * 180) / Math.PI);
-    });
-    expect(Math.abs(angle)).toBeLessThanOrEqual(1);
-  });
-
-  test('a missed series shows Fable\'s sealed call when drawn', async ({ page }) => {
-    await page.route('**/worlds-data.json', async (route) => {
-      const data = await (await route.fetch()).json();
-      // Kick everything open off before the pinned clock (picks stay sealed before kickoff).
-      for (const s of data.series) {
-        if (s.result) continue;
-        s.kickoff = '2026-07-01T00:00:00.000Z';
-        if (s.pick) s.pick.decidedAt = '2026-06-30T00:00:00.000Z';
-      }
-      await route.fulfill({ json: data });
-    });
-    await enterTournament(page);
-    await page.locator('#carousel .mcard.center').click();
-    await expect(page.locator('#drawn article.card')).toHaveAttribute('data-state', 'locked-missed');
-    await expect(page.locator('#drawn article.card')).toHaveClass(/flipped/);
-  });
 });
-

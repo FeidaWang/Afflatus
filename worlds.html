@@ -194,20 +194,23 @@
 <section class="w-page" id="competition" aria-label="Worlds 2026 tournament" data-aria-en="Worlds 2026 tournament" data-aria-zh="2026 世界赛赛事区">
 <div class="w-shell">
   <section class="w-hero" id="hero" aria-labelledby="w-title">
-    <p class="w-eyebrow" data-en="LEAGUE OF LEGENDS WORLD CHAMPIONSHIP · FABLE CALLS" data-zh="英雄联盟全球总决赛 · FABLE 研判">LEAGUE OF LEGENDS WORLD CHAMPIONSHIP · FABLE CALLS</p>
-    <h2 id="w-title" data-en="Your call. Their legacy." data-zh="做出选择，见证传奇。">Your call. Their legacy.</h2>
-    <p class="w-sub" data-en="WORLDS 2026 · MATCH CENTRE" data-zh="WORLDS 2026 · 赛事中心">WORLDS 2026 · MATCH CENTRE</p>
-    <div class="w-badges">
-      <span class="w-patch" id="patch" title="Patch">26.20</span>
-      <span class="w-prov" id="prov"></span>
+    <p class="w-eyebrow" data-en="LEAGUE OF LEGENDS WORLD CHAMPIONSHIP · ACE DUEL" data-zh="英雄联盟全球总决赛 · 王牌对决">LEAGUE OF LEGENDS WORLD CHAMPIONSHIP · ACE DUEL</p>
+    <div class="w-hero-row">
+      <div>
+        <h2 id="w-title" data-en="Your call. Their legacy." data-zh="做出选择，见证传奇。">Your call. Their legacy.</h2>
+        <p class="w-sub" data-en="WORLDS 2026 · MATCH CENTRE" data-zh="WORLDS 2026 · 赛事中心">WORLDS 2026 · MATCH CENTRE</p>
+      </div>
+      <div class="w-badges">
+        <span class="w-patch" id="patch" title="Patch">26.20</span>
+        <span class="w-prov" id="prov"></span>
+      </div>
     </div>
-    <p class="w-note" id="gnote" data-en="Fable's pre-match calls are sealed before each kickoff. Spin the deck, draw a card, pick your winner and it flips. Entertainment only." data-zh="Fable 的研判在每场开赛前封存。转动牌组、抽一张卡、选出你的胜方，卡牌即翻开。仅供娱乐。">Fable's pre-match calls are sealed before each kickoff. Spin the deck, draw a card, pick your winner and it flips. Entertainment only.</p>
   </section>
 
-  <aside class="w-side stitch" aria-label="Worlds 2026" data-aria-en="Worlds 2026" data-aria-zh="全球总决赛 2026">
+  <aside class="w-side" aria-label="Worlds 2026" data-aria-en="Worlds 2026" data-aria-zh="全球总决赛 2026">
     <p class="w-side-brand" aria-hidden="true">WORLDS 26</p>
     <div class="w-nav" role="tablist" aria-label="Panels" data-aria-en="Panels" data-aria-zh="面板">
-        <button type="button" role="tab" id="tab-cards" class="w-tab" aria-controls="cards" aria-selected="true" tabindex="0" data-panel="cards" data-en="CARDS" data-zh="抽卡">CARDS</button>
+        <button type="button" role="tab" id="tab-cards" class="w-tab" aria-controls="cards" aria-selected="true" tabindex="0" data-panel="cards" data-en="ACE CLASH" data-zh="王牌对撞">ACE CLASH</button>
         <button type="button" role="tab" id="tab-odds" class="w-tab" aria-controls="odds" aria-selected="false" tabindex="-1" data-panel="odds" data-en="CHAMPION ODDS" data-zh="夺冠概率">CHAMPION ODDS</button>
         <button type="button" role="tab" id="tab-mvp" class="w-tab" aria-controls="mvp" aria-selected="false" tabindex="-1" data-panel="mvp" data-en="FINALS MVP" data-zh="决赛 MVP">FINALS MVP</button>
         <button type="button" role="tab" id="tab-swiss" class="w-tab" aria-controls="swiss" aria-selected="false" tabindex="-1" data-panel="swiss" data-en="SWISS" data-zh="瑞士轮">SWISS</button>
@@ -215,30 +218,35 @@
     </div>
     <div class="zip" aria-hidden="true"></div>
     <div class="w-mini" id="mini">
-      <div class="mk"><span class="mk-l" data-en="NEXT SERIES" data-zh="下一场">NEXT SERIES</span><span id="countdown" class="mk-v">—</span></div>
+      <div class="mk"><span class="mk-l" id="statusLabel" data-en="TOURNAMENT" data-zh="赛事进度">TOURNAMENT</span><span id="countdown" class="mk-v">—</span></div>
       <div class="mk"><span class="mk-l" data-en="YOU vs FABLE" data-zh="你 vs Fable">YOU vs FABLE</span><span id="miniRec" class="mk-v">—</span></div>
-      <div class="mk mk-top"><span class="mk-l" data-en="TITLE ODDS" data-zh="夺冠赔率">TITLE ODDS</span><ol id="miniTop" class="mk-list"></ol></div>
+      <div class="mk mk-top"><span class="mk-l" data-en="TITLE CONTENDERS" data-zh="夺冠热门">TITLE CONTENDERS</span><ol id="miniTop" class="mk-list"></ol></div>
     </div>
   </aside>
 
   <div class="w-panels">
   <section class="w-panel" id="cards" role="tabpanel" aria-labelledby="tab-cards">
-    <section class="w-sec" id="s-scrub" aria-labelledby="scrub-title">
-      <h2 id="scrub-title" class="w-h2" data-en="STAGE" data-zh="赛段">STAGE</h2>
-      <p class="w-help" data-en="Drag the window, pinch or scroll to widen it, arrow keys to move. One stage shows the card deck, two or three show mid cards, four or more show the compact tree." data-zh="拖动窗口，捏合或滚轮调宽度，方向键平移。一格显示牌组转盘，两到三格显示中卡，四格以上显示紧凑树。">Drag the window, pinch or scroll to widen it, arrow keys to move. One stage shows the card deck, two or three show mid cards, four or more show the compact tree.</p>
-      <div id="scrubHost" class="scrub"></div>
-    </section>
-
-    <section class="w-sec" id="s-draw" aria-labelledby="cards-title">
-      <div class="w-sec-h">
-        <h2 id="cards-title" class="w-h2" data-en="SPIN · DRAW · PICK" data-zh="转动 · 抽卡 · 选边">SPIN · DRAW · PICK</h2>
-        <button type="button" id="openPack" class="w-btn" data-en="Open the pack" data-zh="开整包">Open the pack</button>
+    <div class="duel-toolbar">
+      <nav id="stageBar" class="stage-bar" aria-label="Tournament stages" data-aria-en="Tournament stages" data-aria-zh="赛事阶段"></nav>
+      <div class="duel-controls">
+        <div id="spoilerToggle" class="mode-switch" role="group" aria-label="Pick'em mode" data-aria-en="Pick'em mode" data-aria-zh="竞猜模式"></div>
+        <div id="finishPicker" class="finish-picker" role="radiogroup" aria-label="Card finish" data-aria-en="Card finish" data-aria-zh="卡牌材质"></div>
       </div>
-      <div id="cardsView" class="cardsView" aria-live="polite"></div>
-    </section>
+    </div>
+
+    <div id="matchRail" class="match-rail" aria-label="Stage series" data-aria-en="Stage series" data-aria-zh="本轮赛程"></div>
+
+    <div id="bracketHost" class="bracket-host" hidden></div>
+
+    <section id="duelStage" class="duel-stage" aria-live="polite"></section>
+
+    <section id="duelDossier" class="duel-dossier" hidden></section>
 
     <section class="w-sec" id="s-record" aria-labelledby="record-title">
-      <h2 id="record-title" class="w-h2" data-en="YOU vs FABLE" data-zh="你 vs Fable">YOU vs FABLE</h2>
+      <div class="w-sec-h">
+        <h2 id="record-title" class="w-h2" data-en="YOU vs FABLE" data-zh="你 vs Fable">YOU vs FABLE</h2>
+        <button type="button" id="resetBlind" class="w-btn-ghost" hidden data-en="Reset blind picks" data-zh="重置盲猜">Reset blind picks</button>
+      </div>
       <div id="recordCols" class="rec2"></div>
       <div id="recordLog" class="rec-widget"></div>
     </section>
@@ -246,7 +254,6 @@
 
   <section class="w-panel" id="odds" role="tabpanel" aria-labelledby="tab-odds" hidden>
     <h2 class="w-h2" data-en="CHAMPION ODDS" data-zh="夺冠概率">CHAMPION ODDS</h2>
-    <p class="w-help" data-en="Fable's Monte Carlo probability and implied odds per team, market average in small print, and each team's Fearless Draft pool so far." data-zh="Fable 对每队的蒙特卡洛夺冠概率与隐含赔率，小字为市场均价，并附各队本届已用的无畏征召英雄池。">Fable's Monte Carlo probability and implied odds per team, market average in small print, and each team's Fearless Draft pool so far.</p>
     <div id="championList" class="plist"></div>
   </section>
 
