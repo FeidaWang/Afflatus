@@ -52,6 +52,11 @@ test.describe('active-route browser gates', () => {
       const response = await page.goto(route.path, { waitUntil: 'domcontentloaded' });
       expect(response?.status(), 'route response').toBeLessThan(400);
       await settlePage(page);
+      if (route.id === 'horoscope') {
+        await expect(page.locator('#gardenStart')).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(page.locator('#starGarden')).not.toBeVisible();
+      }
 
       await expect(page.locator('main').first()).toBeVisible();
       await expect(page.locator('h1').first()).toBeVisible();
@@ -83,6 +88,11 @@ test.describe('active-route browser gates', () => {
     test(`${routeLabel(route)} supports keyboard entry and route navigation`, async ({ page }, testInfo) => {
       await page.goto(route.path, { waitUntil: 'domcontentloaded' });
       await settlePage(page);
+      if (route.id === 'horoscope') {
+        await expect(page.locator('#gardenStart')).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(page.locator('#starGarden')).not.toBeVisible();
+      }
 
       // Desktop Chromium exercises real Tab traversal. Mobile WebKit follows
       // Safari's platform preference where Tab may intentionally skip links

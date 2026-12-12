@@ -571,6 +571,7 @@ function renderVicContext(event, office, now = Date.now()) {
   if (isReplay()) status = T('Recorded snapshot', '历史快照');
   else if (shown?.snapshot.isSynthetic) status = T('Synthetic test data', '合成测试数据');
   else if (unavailable) status = T('Feed unavailable', '暂时无法获取结果');
+  else if (hasResults && updatesDelayed(event, office, liveFeedSource(), now)) status = T('Updates delayed', '更新延迟');
   else if (hasResults) status = T('Counting updates', '计票更新');
   else status = beforeClose ? `${L(event.dateLabel)} · ${L(event.pollsClose)}` : T('Polls closed', '投票已结束');
 
@@ -1182,6 +1183,7 @@ function renderSourcesInner(event, seats) {
       <button type="button" class="el-drawer-close" data-sources-close popovertarget="el-sources" popovertargetaction="hide" aria-label="${T('Close sources', '关闭来源说明')}">×</button>
     </div>
     <dl class="el-kv el-sources-status">
+      ${shown?.snapshot.isSynthetic ? `<dt>${T('Results shown', '所示结果')}</dt><dd>${T('Local synthetic test data', '本地合成测试数据')}</dd>` : ''}
       <dt>${T('Official source', '官方来源')}</dt><dd>${official}</dd>
       ${isReplay() ? `<dt>${T('Recorded snapshot', '历史快照')}</dt><dd>${formatTime(shown.snapshot.publishedAt)}</dd>` : ''}
       ${isBaselineForOffice(office.id) ? `<dt>${T('Results shown', '所示结果')}</dt><dd>${L(shown.snapshot.baselineLabel)}</dd>` : ''}

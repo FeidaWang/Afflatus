@@ -1035,33 +1035,6 @@ function loadTournament() {
   void load();
 }
 
-function observeCompetitionEntry() {
-  const comp = $('competition');
-  if (!comp) {
-    loadTournament();
-    return;
-  }
-  const hash = location.hash.slice(1);
-  if (hash === 'competition' || PANELS.includes(hash) || !('IntersectionObserver' in window)) {
-    loadTournament();
-    return;
-  }
-  const io = new IntersectionObserver((entries) => {
-    if (entries.some((e) => e.isIntersecting)) {
-      io.disconnect();
-      comp.removeEventListener('focusin', loadTournament);
-      loadTournament();
-    }
-  }, { rootMargin: '1200px 0px' });
-  comp.addEventListener('focusin', loadTournament, { once: true });
-  comp.addEventListener('pointerdown', loadTournament, { once: true });
-  window.addEventListener('hashchange', () => {
-    const h = location.hash.slice(1);
-    if (h === 'competition' || PANELS.includes(h)) loadTournament();
-  });
-  io.observe(comp);
-}
-
 async function load() {
   try {
     data = await fetchJson('worlds');
@@ -1084,7 +1057,7 @@ async function load() {
 /* ---------- Boot ---------- */
 wirePanels();
 wireDuelInteractions();
-observeCompetitionEntry();
+loadTournament();
 
 // Fallback broken images (champion / player thumbnails) gracefully
 document.addEventListener('error', (e) => {
