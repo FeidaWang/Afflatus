@@ -1,12 +1,12 @@
 import { expect, test } from './site-fixture.js';
 
 test.describe('homepage cards and accordion footer', () => {
-  test('shows three latest cards and four covers without overflow', async ({ page }) => {
+  test('shows three latest cards and three covers without overflow', async ({ page }) => {
     await page.goto('/en/', { waitUntil: 'load' });
     await expect(page.locator('.home-card')).toHaveCount(3);
     await expect(page.locator('.home-card time').first()).toHaveAttribute('datetime', /^\d{4}-\d{2}/);
     const covers = page.locator('.home-learn-card img');
-    await expect(covers).toHaveCount(4);
+    await expect(covers).toHaveCount(3);
     for (const cover of await covers.all()) {
       await cover.scrollIntoViewIfNeeded();
       await expect.poll(() => cover.evaluate(image => image.complete && image.naturalWidth > 0)).toBe(true);
@@ -19,7 +19,7 @@ test.describe('homepage cards and accordion footer', () => {
     await page.goto('/zh/', { waitUntil: 'domcontentloaded' });
     const groups = page.locator('.pa-footer-group');
     await expect(groups).toHaveCount(5);
-    await expect(page.locator('.pa-footer-pages a')).toHaveCount(10);
+    await expect(page.locator('.pa-footer-pages a')).toHaveCount(9);
     const analysis = groups.first();
     await expect(analysis.locator('a').first()).toBeHidden();
     await analysis.locator('summary').click();
