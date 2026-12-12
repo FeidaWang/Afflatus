@@ -571,7 +571,6 @@ function renderVicContext(event, office, now = Date.now()) {
   if (isReplay()) status = T('Recorded snapshot', '历史快照');
   else if (shown?.snapshot.isSynthetic) status = T('Synthetic test data', '合成测试数据');
   else if (unavailable) status = T('Feed unavailable', '暂时无法获取结果');
-  else if (hasResults && updatesDelayed(event, office, liveFeedSource(), now)) status = T('Updates delayed', '更新延迟');
   else if (hasResults) status = T('Counting updates', '计票更新');
   else status = beforeClose ? `${L(event.dateLabel)} · ${L(event.pollsClose)}` : T('Polls closed', '投票已结束');
 

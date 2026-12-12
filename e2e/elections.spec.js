@@ -953,10 +953,13 @@ test.describe('Elections feed', () => {
       await expect(mark(page, 'albert-park')).toHaveClass(/is-leading/);
       control.unavailable = true;
       await checkVisibleFeed(page);
-      await expect(page.locator('#el-vic-summary')).toContainText(delay);
+      const warning = page.locator('.el-strip-checked .el-check-warning');
+      await expect(warning).toHaveText(delay);
+      await expect(warning).toBeVisible();
       await expect(mark(page, 'albert-park')).toHaveClass(/is-leading/);
       control.unavailable = false;
       await checkVisibleFeed(page);
+      await expect(warning).toHaveCount(0);
       await expect(page.locator('#el-vic-summary')).toContainText(counting);
     });
   }
