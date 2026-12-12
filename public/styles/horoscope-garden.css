@@ -3,10 +3,7 @@
   src:url("/assets/fonts/newsreader-var-core.woff2") format("woff2");
   font-weight:200 800; font-display:swap;
 }
-html[data-open-garden] body::after {
-  content:""; position:fixed; inset:0; z-index:10000;
-  background:#0a1220 url('/horoscope-scene/garden-poster.avif') 67% center / cover;
-}
+html[data-open-garden] .star-garden:not([open]) {display:block;z-index:10000}
 html:has(.star-garden[open]) {overflow:hidden}
 .star-garden {
   --gold:#ffdfa6; --text:#fff; --dim:#e3e6ef; --line:#ffffff2e;
@@ -371,7 +368,6 @@ html:has(.star-garden[open]) {overflow:hidden}
   .star-garden[data-shot=form]:not(.departing) .garden-panel,
   .star-garden[data-shot=sky]:not(.departing) .garden-dock {animation:garden-in .48s var(--settle) backwards}
   .star-garden:not(.departing)[data-shot=sky] #gardenBodies {animation:garden-in .48s var(--settle) backwards}
-  .star-garden[data-shot=opening]:not(.departing) .garden-panel {animation:garden-in .65s var(--settle) backwards}
   #gardenSkip:not([hidden]) {animation:garden-in .26s var(--settle) .14s backwards}
   #gardenBodies {transition:opacity .26s,visibility .26s,translate .4s var(--settle)}
   .star-garden:not([data-place=sky]) #gardenBodies {translate:0 -5px}
@@ -610,3 +606,7 @@ html:has(.star-garden[open]) {overflow:hidden}
   #readingSky .garden-world {inset:5% 0 51%}
   #readingSky::after {background:linear-gradient(transparent 32%,#090f1e 48%)}
 }
+/* The gate can paint with local type while the chart and its fonts wait. */
+html[data-open-garden] body > :not(.star-garden),
+body:has(.star-garden[open]) > :not(.star-garden) {display:none}
+.star-garden[data-shot=opening] {--display:Georgia,"Songti SC","Noto Serif SC",serif}

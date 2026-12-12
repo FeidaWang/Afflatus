@@ -6,7 +6,7 @@
   // Keep only known views. Never retain a profile or arbitrary URL payload.
   const gardenHash = ['#self','#today','#journal','#relationships','#reading'].includes(location.hash) ? location.hash : '';
   if (!gardenHash || gardenHash==='#self' || new URLSearchParams(location.search).get('fx')==='scene') {
-    document.documentElement.dataset.openGarden='';
+    document.documentElement.dataset.openGarden=(!gardenHash && new URLSearchParams(location.search).get('fx')!=='scene') ? 'poster' : 'scene';
   }
   if (location.search || location.hash!==gardenHash) history.replaceState(null,'',location.pathname+gardenHash);
 </script>
@@ -182,7 +182,7 @@
 <script type="module" src="/src/entry/viewport.js"></script>
 <link rel="stylesheet" href="/styles/horoscope-paper.css">
 <link rel="stylesheet" href="/styles/horoscope-garden.css">
-<link rel="preload" href="/assets/fonts/anthropic-sans-roman.woff2" as="font" type="font/woff2" crossorigin>
+
 <link rel="stylesheet" href="/styles/shared-header.css">
 </head>
 <body class="horoscope-page observatory-page" data-observatory-view="today" data-lab-theme="night">
@@ -528,7 +528,9 @@
     <div class="garden-crest" aria-hidden="true">
       <svg viewBox="0 0 48 42"><path d="M22 5a16 16 0 1 0 16 22A15 15 0 0 1 22 5Z"/><path class="spark" d="M34 5q0 8 8 9-8 0-8 9-1-9-9-9 8-1 9-9ZM4 20q0 4 4 4-4 1-4 5-1-5-4-5 4 0 4-4Z"/></svg>
     </div>
-    <h2 id="gardenTitle" tabindex="-1" autofocus></h2>
+    <h2 id="gardenTitle" tabindex="-1" autofocus>Hoshimi
+Garden</h2>
+    <script>if(document.documentElement.lang.startsWith('zh'))document.getElementById('gardenTitle').textContent='星见寺'</script>
     <p id="gardenLine"></p>
     <button type="button" id="gardenStart" class="glass">
       <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 12h18m-7-7 7 7-7 7"/></svg>

@@ -284,7 +284,9 @@ export function mountGardenJourney(readChart) {
     view?.preview([validDate, validDate, validDate, validDate && Boolean($('bHour').value)]);
   }
   form.addEventListener('input',()=>{if (dialog.open && shot==='form' && !destination) previewInput();});
+  let beginScene;
   function enterForm() {
+    beginScene?.();
     if(destination)return;
     if(loading && shot==='opening'){
       waitingForGate=true;
@@ -372,8 +374,16 @@ export function mountGardenJourney(readChart) {
     const token = ++revision;
     $('gardenFormSlot').append(form);
     panel('opening',false);dialog.showModal(); motion(false);
+    const posterOnly=document.documentElement.dataset.openGarden==='poster' && !capturing;
     delete document.documentElement.dataset.openGarden;
     $('gardenTitle').focus({preventScroll:true});
+    // First visit: render the gate from its poster until the user enters.
+    // Explicit sky links and scene captures still start the live camera immediately.
+    if(posterOnly){
+      await new Promise(resolve=>{beginScene=resolve;});
+      beginScene=undefined;
+      if(revision!==token || !dialog.open)return;
+    }
     if(desired && readChart().chart){
       try {
         const {describeChart}=await import('./reading.js');
@@ -483,6 +493,7 @@ export function mountGardenJourney(readChart) {
   });
   $('gardenRead').addEventListener('click',()=>{ detailsTarget = true; dialog.close(); });
   dialog.addEventListener('close',()=>{
+    beginScene?.();
     if (capturing) delete window.hoshimiCapture;
     revision++; submitted = false; reading = false;
     clearTimeout(idleTimer);drag=undefined;
