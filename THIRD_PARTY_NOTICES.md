@@ -192,8 +192,38 @@ the `three` npm package.
 
 ## Hoshimi-dera star garden
 
-The entrance, hall, paper lantern and garden poster derive from the project's own Hoshimi-dera autumn garden and Pack 08 models. Surface textures include CC0 materials from [Poly Haven](https://polyhaven.com/license), [ambientCG](https://docs.ambientcg.com/license/) and [cgbookcase](https://www.cgbookcase.com/textures/). The Milky Way texture combines Ernie Wright's [NASA/GSFC Deep Star Maps 2020](https://svs.gsfc.nasa.gov/4851/) using ESA/Gaia/DPAC data with recoloured [NASA/JPL-Caltech/UCLA WISE imagery](https://www.jpl.nasa.gov/images/pia15482-mapping-the-infrared-universe-the-entire-wise-sky-rectangular-format/). Additional sky grading and chart geometry are original.
+The entrance, hall, paper lantern and garden poster derive from the project's own Hoshimi-dera autumn garden and Pack 08 models. Surface textures include CC0 materials from [Poly Haven](https://polyhaven.com/license), [ambientCG](https://docs.ambientcg.com/license/) and [cgbookcase](https://www.cgbookcase.com/textures/).
 
 The desktop tier uses the master's CC0 Moss001, LeafSet019/022/024/027, pine twig, wood, bark and dry rock scans. The lacquer weathering, moss clumps, growth rings and paper fibres derive from the project's own material graphs and authored fields. Basis Universal supplies KTX2 transcoding under Apache 2.0. [Basis Universal notice and license](public/horoscope-scene/basis-license.txt)
 
 The desktop meshes use the Draco glTF decoder bundled with three.js, licensed under Apache 2.0. The M2 lightmaps were baked from the project’s blue-hour scene. [Google Draco](https://github.com/google/draco) · [Apache 2.0 license text](public/horoscope-scene/basis-license.txt)
+
+### Sky atlas
+
+The Milky Way layer uses the celestial background from Ernie Wright’s
+[Deep Star Maps 2020](https://svs.gsfc.nasa.gov/4851/), NASA/Goddard Space Flight
+Center Scientific Visualization Studio, Gaia DR2 data from ESA/Gaia/DPAC.
+The garden maps the background onto a hemisphere, compresses its luminance
+and applies its own colour grading. [SVS usage information](https://svs.gsfc.nasa.gov/help/).
+
+The stellar coordinates, visual magnitudes and B−V colours come from
+[XHIP, Anderson & Francis (2012)](https://cdsarc.cds.unistra.fr/viz-bin/cat/V/137D)
+via [D3-Celestial](https://github.com/ofrohn/d3-celestial/tree/master/data).
+The twelve outlines in `src/horoscope/scene/zodiac.json` use its
+[constellation lines](https://github.com/ofrohn/d3-celestial/blob/master/data/constellations.lines.json).
+D3-Celestial © 2015 Olaf Frohn, [BSD 3-Clause license](public/horoscope-scene/d3-celestial-license.txt).
+
+To regenerate the assets, place [milkyway_2020_8k.exr](https://svs.gsfc.nasa.gov/vis/a000000/a004800/a004851/milkyway_2020_8k.exr)
+and [stars.8.json](https://raw.githubusercontent.com/ofrohn/d3-celestial/master/data/stars.8.json)
+together and run `node scripts/horoscope-sky.mjs <source-directory>`. The script
+verifies the source hashes and emits the three WebP maps, `brightStars.json`
+and `xhip.bin`. The site serves all layers locally.
+
+### Zodiac figures
+
+The [twelve illustrations](public/horoscope-scene/figures/) by Johan Meuris
+come from [Stellarium's modern sky culture](https://github.com/Stellarium/stellarium/tree/master/skycultures/modern).
+The original PNGs and their in-scene outlines use the [Free Art License](https://artlibre.org/licence/lal/en/).
+The [registration data](src/horoscope/scene/figureAnchors.json) adapted from Stellarium
+by looking up each Hipparcos ID in XHIP use [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+[Sources and attribution](public/horoscope-scene/figures/CREDITS.txt)

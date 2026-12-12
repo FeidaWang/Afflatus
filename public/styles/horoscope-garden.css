@@ -1,53 +1,612 @@
-.observatory-page .garden-entry {
-  display: flex; align-items: end; justify-content: space-between; width: 100%; min-height: 112px;
-  padding: 18px 24px; margin: 0 0 20px; text-align: start; border: 1px solid #77735b; border-radius: 6px;
-  color: #fff6dc; background: linear-gradient(0deg,#161b23cf,transparent), url('/horoscope-scene/garden-poster.avif') center 52% / cover;
-  font: 400 25px/1.3 var(--serif);
+@font-face {
+  font-family:"Garden";
+  src:url("/assets/fonts/newsreader-var-core.woff2") format("woff2");
+  font-weight:200 800; font-display:swap;
 }
-.star-garden {
-  --gold: #efd4a4; --text:#faf0db; --dim:#d8cdb9; --line:#807767; --card2:#22292e; --sage-deep:#f8d69e;
-  position: fixed; inset: 0; width: 100%; height: 100%; height: 100dvh; max-width: none; max-height: none;
-  padding: 0; margin: 0; border: 0; overflow: hidden; background: #131b26; color: var(--text); color-scheme: dark;
+html[data-open-garden] body::after {
+  content:""; position:fixed; inset:0; z-index:10000;
+  background:#0a1220 url('/horoscope-scene/garden-poster.avif') 67% center / cover;
 }
-.star-garden::backdrop {background:#131b26}
 html:has(.star-garden[open]) {overflow:hidden}
-.garden-world,.garden-vignette {position:absolute; inset:0}
-.garden-world {background: #20293a url('/horoscope-scene/garden-poster.avif') center / cover}
-.garden-world canvas {width:100%;height:100%;display:block; opacity:0;touch-action:none}
-.garden-world canvas.ready {opacity:1}
-.garden-vignette {pointer-events:none;background:linear-gradient(0deg,#080e18e3,transparent 50%),linear-gradient(90deg,#090d172f,transparent 58%)}
-.garden-world:has(canvas[data-tier="desktop"]) + .garden-vignette {background:none}
-.garden-tools {position:absolute;top:max(18px,env(safe-area-inset-top));left:max(22px,env(safe-area-inset-left));right:max(22px,env(safe-area-inset-right));display:flex;justify-content:space-between;z-index:2}
-.star-garden button {min-height:44px; line-height:1.3; font:500 14px/1.3 var(--af-font-sans,system-ui); letter-spacing:.015em}
-.garden-tools button,#gardenEdit {color:#f9f0df;background:#111a23c9;border:1px solid #bfb09b70;border-radius:3px;padding:0 16px}
-.garden-panel {position:absolute; bottom:max(7vh,env(safe-area-inset-bottom)); left:clamp(24px,6.5vw,120px); width:min(530px,84vw);max-height:calc(100% - 115px); overflow:auto; overscroll-behavior:contain; scrollbar-width:thin; padding:4px 6px}
-.garden-panel h2 {font:400 clamp(40px,6.2vw,94px)/1.1 var(--serif);letter-spacing:-.045em;margin:0;color:#fff5df;text-shadow:0 2px 22px #10131a80}
-.garden-panel h2:focus {outline:none}
-#gardenLine {margin:14px 0 22px;color:var(--dim);line-height:1.6;font-size:15px;max-width:40ch}
-.star-garden :is(.garden-action,#birthForm .btn) {background:var(--gold);color:#232124;border:1px solid #eedbb6;border-radius:3px;padding:0 22px;min-height:46px;box-shadow:none}
-.star-garden button:hover {filter:brightness(1.12)}
-.star-garden[data-shot=form] .garden-panel {width:min(380px,calc(100vw - 40px));padding:clamp(18px,2vw,32px);background:#121a22ed;border:1px solid #b4a38166;border-radius:5px;bottom:max(5vh,env(safe-area-inset-bottom))}
-.star-garden[data-shot=form] h2,.star-garden[data-shot=sky] h2 {font-size:clamp(32px,4vw,58px)}
-.star-garden #birthForm {gap:10px}
-.star-garden #birthForm .fld input,.star-garden #birthForm .fld select {color:var(--text);background:#252e34;border:1px solid #6d716c;border-radius:3px}
-.star-garden #birthForm .fld label,.star-garden #birthForm small {color:var(--dim)}
-.star-garden #birthForm .btn {margin:0}
-.star-garden .chart-details,.star-garden .assumption-details {color:var(--text)}
-.star-garden #bError:empty {display:none}
-#gardenPillars {display:flex;gap:clamp(15px,3vw,34px);margin:16px 0 22px;border-inline-start:2px solid #d5b577;padding-inline-start:16px}
-#gardenPillars dt {font-size:12px;color:var(--dim)}
-#gardenPillars dd {font:400 22px/1.5 var(--serif);margin:2px 0 0;color:#ffe8bc}
-.garden-actions {display:flex;gap:10px;flex-wrap:wrap}
-.star-garden[data-shot=sky] .garden-world canvas {cursor:grab}
-.star-garden[data-shot=sky] .garden-world canvas:active {cursor:grabbing}
-@media (max-width:650px) {
-  .garden-panel,.star-garden[data-shot=form] .garden-panel {left:max(14px,env(safe-area-inset-left));bottom:max(18px,env(safe-area-inset-bottom));width:calc(100% - 28px)}
-  .star-garden[data-shot=form] .garden-panel {max-height:65%;padding:16px 18px}
-  .garden-tools {left:14px;right:14px}
+.star-garden {
+  --gold:#ffdfa6; --text:#fff; --dim:#e3e6ef; --line:#ffffff2e;
+  --display:"Garden","Songti SC","Noto Serif SC",serif;
+  --ui:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC",system-ui,sans-serif;
+  --edge:clamp(16px,2.7vw,52px);
+  --top:max(clamp(14px,3.2vh,34px),env(safe-area-inset-top));
+  --bottom:max(clamp(18px,4vh,46px),env(safe-area-inset-bottom));
+  --settle:cubic-bezier(.2,.8,.24,1);
+  --spring:cubic-bezier(.23,1.36,.36,1);
+  position:fixed; inset:0; width:100%; height:100%; height:100dvh; max-width:none; max-height:none;
+  padding:0; margin:0; border:0; overflow:hidden; background:#0a1220; color:var(--text);
+  font:400 1rem/1.4 var(--ui); color-scheme:dark;
 }
-@media (max-height:500px) {.star-garden[data-shot=form] .garden-panel {max-height:calc(100% - 80px);bottom:8px}}
-@media (prefers-reduced-motion:no-preference) {
-  .garden-world canvas {transition:opacity .65s}
-  .garden-panel {animation:garden-arrive .38s ease-out both}
-  @keyframes garden-arrive {from{opacity:0;translate:0 6px}}
+.star-garden::backdrop {background:#0a1220}
+.garden-world,.garden-vignette,.star-garden::before {position:absolute; inset:0}
+.garden-world {background:#101824 url('/horoscope-scene/garden-poster.avif') 67% center / cover}
+.garden-world:focus {outline:none}
+.garden-world canvas {width:100%; height:100%; display:block; opacity:0; touch-action:none}
+.garden-world canvas.ready {opacity:1}
+.star-garden[data-shot=sky] canvas {cursor:grab}
+.star-garden[data-shot=sky] canvas.targeted {cursor:pointer}
+.star-garden[data-shot=sky] canvas:active {cursor:grabbing}
+.garden-vignette,.star-garden::before {pointer-events:none}
+.garden-vignette {background:linear-gradient(0deg,#060d1b77,transparent 52%)}
+.garden-world:has(canvas[data-tier="desktop"]) + .garden-vignette {background:none}
+.star-garden::before {
+  content:""; z-index:1;
+  background:linear-gradient(90deg,#040b1ab5,transparent 56%),linear-gradient(0deg,#0207168c,transparent 45%);
+}
+.star-garden[data-shot=form]::before {opacity:.36}
+.star-garden[data-shot=sky]::before {background:linear-gradient(0deg,#030713eb,transparent 27%,transparent 84%,#060e1dc9)}
+
+.star-garden button {
+  display:inline-flex; align-items:center; justify-content:center; gap:8px; color:inherit;
+  min-width:46px; min-height:46px; padding:0; margin:0; border:0; border-radius:4px; background:none;
+  font:520 .9375rem/1.3 var(--ui); letter-spacing:0; text-transform:none; user-select:none;
+  -webkit-tap-highlight-color:transparent;
+}
+.star-garden svg,#birthForm .btn svg {
+  width:22px; height:22px; flex:none; stroke:currentColor; fill:none; stroke-width:1.75;
+  stroke-linecap:round; stroke-linejoin:round; pointer-events:none;
+}
+.star-garden .spark,#birthForm .spark {fill:currentColor; stroke:none}
+.star-garden :is(button,summary):focus-visible {outline:3px solid #fff;outline-offset:3px}
+.star-garden .glass {
+  position:relative;border-radius:6px;
+  background:rgb(8 16 30 / .86);
+  -webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);
+}
+.star-garden button.glass {background:none;backdrop-filter:none;-webkit-backdrop-filter:none;text-shadow:0 2px 8px #030819}
+.star-garden button:not(:disabled):is(:active,:hover) {filter:none;transform:none}
+.star-garden .glass button[aria-pressed=true] {
+  background:#ffffff2d; color:#fff; box-shadow:inset 0 1px 1px #ffffff2e,0 2px 7px #02071512;
+}
+.garden-tools {
+  position:absolute; top:var(--top); left:max(var(--edge),env(safe-area-inset-left));
+  right:max(var(--edge),env(safe-area-inset-right)); display:flex; align-items:center; gap:12px;
+  z-index:4; pointer-events:none;
+}
+.garden-tools>* {pointer-events:auto}
+#gardenClose {padding:0 20px 0 12px;gap:4px;min-height:52px}
+#gardenClose svg,#gardenCompass svg {width:20px;height:20px;stroke-width:2.1}
+#gardenSkip {min-height:48px;padding:0 14px 0 18px}
+#gardenSkip svg {width:18px}
+.garden-utilities {margin-left:auto;position:relative}
+.garden-utilities:not(:has(button:not([hidden]))) {display:none}
+.garden-utilities button {min-height:44px;min-width:44px}
+#gardenOptions {padding:4px}
+.star-garden:not([data-shot=sky]) #gardenOptions {background:none;backdrop-filter:none;-webkit-backdrop-filter:none}
+.star-garden.hour-only #birthForm :is(.birth-inputs>.fld, .assumption-details, summary, label[for=bHour]),
+.star-garden.hour-only #birthForm .chart-fields>div:not(:has(#bHour)) {display:none}
+.star-garden.hour-only #birthForm .chart-fields {grid-template-columns:1fr;padding:4px 0}
+.star-garden.hour-only #birthForm .birth-inputs {overflow:visible}
+.star-garden.hour-only .garden-panel {overflow:auto}
+.star-garden.hour-only #gardenLine {margin-bottom:12px}
+.star-garden.hour-only #birthForm .btn {margin-top:12px}
+.star-garden:not([data-shot=sky]) #gardenOptions :is(span,p) {display:none}
+.star-garden[data-shot=sky] #gardenOptions {
+  position:absolute;top:calc(100% + 6px);right:0;padding:6px;
+  border-radius:9px;width:min(15rem,100vw - 40px);
+  max-height:calc(100dvh - var(--top) - 68px);overflow:auto;overscroll-behavior:contain;
+}
+.star-garden[data-shot=sky] #gardenOptions button {
+  width:100%;justify-content:flex-start;gap:12px;border-radius:4px;
+  font-size:.9rem;padding:6px 13px;text-align:left;
+}
+.star-garden[data-shot=sky] #gardenOptions button:focus-visible {outline-offset:-2px}
+.star-garden[data-shot=sky] #gardenOptions [aria-pressed=true] {
+  box-shadow:none;background:none;color:var(--gold);
+}
+#gardenOptions [aria-pressed=true] span::after {
+  content:"";position:absolute;right:23px;margin-top:3px;width:6px;height:11px;
+  border:solid currentColor;border-width:0 1.6px 1.6px 0;transform:rotate(45deg);
+}
+#gardenRelation {border-top:1px solid var(--line);margin:5px 12px 0;padding:12px 0 9px;color:var(--dim);font-size:.8rem;line-height:1.55}
+#gardenMore svg {fill:currentColor}
+#gardenMore[aria-expanded=true] {background:#ffffff21}
+.star-garden[data-shot=sky] :is(#gardenClose,#gardenMore) {padding:0;min-width:46px;min-height:46px}
+.star-garden[data-shot=sky] :is(#gardenClose,#gardenMore) svg,#gardenBodies svg {
+  filter:drop-shadow(0 1px 4px #010512);
+}
+.star-garden[data-shot=sky] #gardenClose span,#gardenSwitch span,#gardenRead span {
+  position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);
+}
+.star-garden[data-shot=sky] #gardenSkip {padding:0}
+.star-garden[data-shot=sky] #gardenSkip span {display:none}
+#gardenArt svg {stroke-width:1.45}
+#gardenLines .stars {fill:currentColor; stroke:none}
+#gardenLines .links {stroke-dasharray:1;stroke-dashoffset:1}
+#gardenLines[aria-pressed=true] .links {stroke-dashoffset:0}
+#gardenFull path,.star-garden button svg g,.star-garden svg .pen {transform-box:fill-box; transform-origin:center}
+#gardenFull[aria-pressed=true] path {transform:rotate(180deg)}
+
+/* The title belongs to the garden. The form is a separate transient window. */
+.star-garden .garden-panel {
+  position:absolute; z-index:2; left:9%; top:50%; transform:translateY(-50%);
+  width:min(40vw,570px); max-height:calc(100% - 158px); overscroll-behavior:contain;
+  scrollbar-width:thin; overflow:auto; padding:18px 8px; color:#fff6e5;
+}
+.garden-panel h2 {
+  font:300 min(8.4vw,14vh,142px)/.94 var(--display); letter-spacing:-.022em;
+  margin:0; white-space:pre-line; text-shadow:0 3px 28px #01031480;
+}
+:lang(zh) .garden-panel h2 {letter-spacing:.1em;line-height:1.35}
+.garden-panel h2:focus {outline:none}
+.garden-crest {color:var(--gold);margin:0 0 24px}
+.garden-crest svg {width:46px;height:40px;stroke-width:1.4}
+#gardenLine:empty,.star-garden:not([data-shot=opening]) .garden-crest {display:none}
+#gardenStart.glass {
+  padding:0 1px;gap:13px;margin-top:clamp(26px,4vh,50px);min-height:48px;
+  font:500 1.14rem/1.4 var(--display);border-radius:0;color:var(--gold);
+  border-bottom:1px solid #ffdfa677;
+}
+#gardenStart svg {width:18px;height:18px;stroke-width:1.4;order:2}
+:lang(zh) #gardenStart {letter-spacing:.09em}
+.star-garden.waiting #gardenStart {display:none}
+.star-garden.waiting #gardenLine {color:var(--gold);margin:44px 0 0}
+.star-garden[data-shot=form] .garden-panel {
+  display:flex;flex-direction:column;overflow:hidden;
+  max-height:calc(100% - 2 * var(--top) - 148px);
+  --inset:clamp(20px,2.4vw,32px);
+  width:min(414px,43vw); left:7%; padding:var(--inset); border-radius:10px;color:var(--text);
+  background:linear-gradient(140deg,#0c1324eb,#0a0e1cce);
+}
+.star-garden[data-shot=form] h2 {
+  font:600 clamp(1.45rem,2.3vw,1.8rem)/1.24 var(--ui);letter-spacing:-.025em;text-shadow:none;
+}
+#gardenLine {margin:7px 0 24px; color:var(--dim); font-size:.875rem;line-height:1.5}
+#birthForm .birth-inputs,.star-garden[data-shot=form] #gardenFormSlot {display:contents}
+.star-garden #birthForm {display:flex;flex-direction:column;flex-wrap:nowrap;align-items:stretch;gap:0;min-height:0}
+.star-garden #birthForm .birth-inputs {
+  display:block;overflow:auto;min-height:0;overscroll-behavior:contain;scrollbar-width:thin;
+  padding:6px 10px;margin:-6px -10px;scroll-padding:8px;
+}
+.star-garden #birthForm .fld label {
+  color:var(--dim);font:485 .875rem/1.35 var(--ui);text-transform:none;letter-spacing:0;
+}
+.star-garden #birthForm .fld {gap:8px}
+.star-garden #birthForm .birth-inputs>.fld {margin-bottom:10px}
+.star-garden #birthForm .fld :is(input,select):not([type=checkbox]) {
+  color:var(--text);background:#080a123f;border:0;border-radius:4px;
+  box-shadow:inset 0 2px 5px #0002,inset 0 -1px 1px #ffffff36;
+  font:460 1rem/1.4 var(--ui);min-width:0;min-height:48px;padding:10px 14px;
+}
+.star-garden #birthForm .fld :is(input,select):focus-visible {outline:2px solid #fff;outline-offset:2px}
+.star-garden #birthForm .fld option {background:#101924}
+.star-garden #birthForm .fld #bDate {font-size:1.2rem;min-height:54px;font-variant-numeric:tabular-nums}
+.star-garden #birthForm .fld #bDate::-webkit-calendar-picker-indicator {cursor:pointer}
+.star-garden #birthForm summary {
+  display:flex;align-items:center;justify-content:space-between;gap:8px;list-style:none;min-height:48px;
+  margin-inline:-10px;padding:8px 12px 8px 10px;color:var(--text);font-size:.9375rem;border-radius:12px;
+}
+.star-garden #birthForm summary::-webkit-details-marker {display:none}
+.star-garden #birthForm summary::after {
+  content:"";display:block;flex:none;width:8px;height:8px;border-bottom:1.8px solid;
+  border-right:1.8px solid;transform:rotate(-45deg);color:var(--dim);margin:0 3px;
+}
+.star-garden #birthForm details[open] summary::after {transform:rotate(45deg)}
+.star-garden #birthForm details+details {border-top:1px solid var(--line)}
+.star-garden #birthForm .chart-fields {grid-template-columns:repeat(2,minmax(0,1fr));padding:6px 0 12px;gap:14px;align-items:end}
+.star-garden #birthForm :is(.fld--check,.fld--city,.fld-manual) {grid-column:1/-1}
+.star-garden #birthForm .fld--check {min-height:44px}
+.star-garden #birthForm .fld--check label {white-space:normal}
+.star-garden #birthForm .fld-manual>.fld {width:100%}
+.star-garden :is(#bDateHelp,#birthDetails>.form-note,#bError:empty) {display:none}
+.star-garden #bAssumptions {background:none;border:none;padding:0;color:var(--dim);font:400 .875rem/1.55 var(--ui)}
+.star-garden #bError {color:#ffd3b7}
+#birthForm .btn {display:flex;align-items:center;justify-content:center;gap:10px}
+.star-garden #birthForm .btn {
+  flex:none;width:100%;min-height:50px;margin:16px 0 0;border:none;border-radius:4px;
+  background:#efe7d6;color:#282431;font-weight:570;font-size:1rem;
+}
+
+/* Preserve the semantic reading for screen readers, with a clear view of the sky. */
+.star-garden[data-shot=sky]:not(.static-reading) .garden-panel,.star-garden:not(.static-reading) #gardenPillars {
+  position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);padding:0;margin:0;
+}
+#gardenReading:not([hidden]) {
+  position:absolute;z-index:3;inset:0;pointer-events:none;
+  display:flex;flex-direction:column;align-items:center;justify-content:flex-end;
+  padding:0 12px var(--bottom);gap:4px;text-align:center;
+}
+#gardenReading :is(.garden-dock,nav,#gardenLegend) {pointer-events:auto;max-width:100%}
+#gardenBodies {
+  position:relative;display:flex;align-items:center;justify-content:center;
+  gap:clamp(0px,1.4vw,22px);pointer-events:auto;max-width:100%;
+}
+#gardenBodies button {
+  position:relative;min-width:44px;min-height:46px;gap:6px;padding:0 9px;
+  font-weight:490;font-size:.86rem;font-variant-numeric:tabular-nums;
+  color:#e2e9fb;text-shadow:0 1px 4px #010512,0 0 12px #010512;
+}
+#gardenBodies svg {width:21px;height:21px;stroke-width:1.6}
+#gardenBodies button[aria-pressed=true] {color:var(--body)}
+#gardenBodies [aria-pressed=true] svg {filter:drop-shadow(0 0 7px currentColor)}
+.star-garden:not([data-place=sky]) #gardenBodies,.star-garden:has(#gardenSkip:not([hidden])) #gardenBodies {
+  opacity:0;visibility:hidden;pointer-events:none;
+}
+.star-garden .garden-dock {
+  position:relative;
+  touch-action:none;user-select:none;display:flex;width:min(382px,100%);align-items:center;justify-content:space-between;
+  padding:0 6px 22px;gap:4px;
+}
+.garden-dock button {min-width:44px;min-height:44px;color:#edf2ff}
+#gardenCompass {display:flex;align-items:center;flex:1;min-width:0}
+#gardenCompass svg {width:17px;height:17px;stroke-width:1.8}
+#gardenPrev,#gardenNext {color:#ced6e5}
+#gardenFocus {
+  flex:1;min-width:0;font:500 1.36rem/1 var(--display);letter-spacing:.01em;
+  color:#fff8e9;text-shadow:0 2px 8px #030919;
+}
+:lang(zh) #gardenFocus {font-size:1.3rem;letter-spacing:.12em;text-indent:.12em}
+#gardenFocus #gardenGlyph {width:24px;height:24px;order:-1;color:var(--accent);stroke-width:1.45}
+#gardenFocus span {padding-top:.13em;pointer-events:none}
+.star-garden .garden-dock,#gardenFocus {cursor:ew-resize}
+.star-garden .garden-dock svg.bending-rail g {transform-origin:0 0;transform-box:view-box}
+#gardenBodies button[aria-pressed=true]::after {
+  content:"";width:4px;height:4px;position:absolute;bottom:3px;background:currentColor;
+  border-radius:50%;box-shadow:0 0 6px currentColor;
+}
+#gardenSwitch svg,#gardenRead svg {stroke-width:1.55}
+.star-garden .garden-dock .bending-rail {--inset-x:24px;bottom:5px}
+#gardenSwitch .hills,.star-garden[data-place=sky] #gardenSwitch .night {opacity:0;transform:translateY(6px) scale(.76)}
+#gardenSwitch .night,.star-garden[data-place=sky] #gardenSwitch .hills {opacity:1;transform:none}
+
+@media (max-width:1050px) {
+  #gardenSkip span {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  #gardenSkip {padding:0}
+}
+@media (max-aspect-ratio:1/1), (max-width:880px) {
+  .star-garden::before {background:linear-gradient(0deg,#030916eb 1%,#080f20a6 29%,transparent 68%)}
+  .star-garden .garden-panel,.star-garden[data-shot=form] .garden-panel {
+    width:min(calc(100% - 32px),414px);left:50%;top:auto;bottom:max(6%,env(safe-area-inset-bottom));
+    transform:translateX(-50%);
+  }
+  .star-garden[data-shot=opening] .garden-panel {text-align:center}
+  .garden-crest {margin:0 0 12px}
+  .garden-crest svg {width:36px;height:32px}
+  .garden-panel h2 {font-size:min(12.6vw,9vh);white-space:normal;line-height:1.06}
+  :lang(zh) .star-garden[data-shot=opening] .garden-panel h2 {font-size:min(16vw,10vh)}
+  #gardenStart {margin-top:24px;gap:11px;font-size:1rem;min-height:56px;padding-inline:24px}
+  #gardenStart svg {width:26px}
+  .star-garden[data-shot=form] .garden-panel {bottom:var(--bottom);max-height:calc(100% - var(--top) - var(--bottom) - 70px)}
+  .star-garden #birthForm .chart-fields {grid-template-columns:minmax(0,1fr)}
+  .star-garden #birthForm .chart-fields .fld {grid-column:1/-1}
+  .star-garden[data-shot=form] h2 {font-size:1.45rem}
+  #gardenLine {margin-bottom:17px}
+  .garden-tools {gap:8px}
+  #gardenClose {min-height:48px;padding-inline:10px 16px;font-size:.875rem}
+
+}
+@media(max-width:620px) {
+  #gardenReading:not([hidden]) {padding-inline:14px}
+  #gardenBodies {gap:1px}
+  #gardenBodies button {padding:0 7px;gap:5px;font-size:.81rem}
+  #gardenBodies svg {width:20px;height:20px}
+}
+@media(max-width:380px) {
+  #gardenBodies button {padding:0 5px;gap:3px}
+  #gardenBodies svg {width:18px;height:18px}
+  .star-garden .garden-dock {padding-inline:6px;gap:0}
+  #gardenFocus {font-size:1rem}
+  :lang(zh) #gardenFocus {font-size:1rem;letter-spacing:.04em}
+  .star-garden[data-shot=form] .garden-panel {width:calc(100% - 20px);padding:18px}
+}
+@media(max-height:560px) {
+  .star-garden {--top:max(8px,env(safe-area-inset-top));--bottom:max(10px,env(safe-area-inset-bottom))}
+  .star-garden .garden-panel,.star-garden[data-shot=form] .garden-panel {
+    max-height:calc(100% - 78px);top:auto;bottom:8px;transform:none;left:max(4%,env(safe-area-inset-left));
+  }
+  .star-garden[data-shot=form] .garden-panel {width:min(370px,90%);padding:16px 22px}
+  .star-garden[data-shot=opening] .garden-panel {text-align:left}
+  .star-garden[data-shot=form] h2 {font-size:1.25rem}
+  .star-garden[data-shot=form] #gardenLine {margin:3px 0 10px;font-size:.8125rem}
+  .star-garden #birthForm .btn {min-height:44px;margin-top:10px}
+  .garden-crest {display:none}
+  #gardenStart {margin-top:12px}
+  .star-garden .garden-dock {padding-block:1px 17px}
+  #gardenBodies {position:absolute;left:var(--edge);bottom:86px;flex-direction:column;gap:0}
+  .star-garden .garden-dock .bending-rail {bottom:3px}
+}
+@media(max-height:560px) and (max-width:490px) {
+  .star-garden[data-shot=opening] .garden-panel {width:92%}
+}
+@media(max-height:445px) {
+  .star-garden[data-shot=form] .garden-panel {padding:14px 20px;border-radius:10px}
+  .star-garden[data-shot=form] h2 {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .star-garden[data-shot=form] #gardenLine {margin:0 0 8px}
+  .star-garden #birthForm .birth-inputs>.fld {flex-direction:row;align-items:center;margin:0 0 3px}
+  .star-garden #birthForm .birth-inputs>.fld label {flex:0 0 30%}
+  .star-garden #birthForm .fld #bDate {min-height:44px;font-size:1rem}
+  .star-garden #birthForm summary {min-height:44px}
+  .star-garden #birthForm .btn {margin-top:8px}
+}
+@media(max-height:285px) {
+  .star-garden[data-shot=form] .garden-panel {display:block;overflow:auto}
+}
+/* Keep the reading and all actions in one scrollable column without WebGL. */
+.star-garden[open].static-reading {
+  display:flex;flex-direction:column;justify-content:safe center;align-items:center;
+  padding:84px 22px 36px;overflow:auto;
+}
+.static-reading .garden-world,.static-reading .garden-tools,.static-reading::before {position:fixed}
+.star-garden[open].static-reading::before {background:#040915bc;opacity:1}
+.static-reading .garden-panel,.static-reading #gardenReading:not([hidden]) {
+  position:relative;width:min(100%,460px);inset:auto;transform:none;max-height:none;
+  text-align:center;padding:0;overflow:visible;flex:none;
+}
+.static-reading .garden-panel h2 {font-size:2.5rem}
+.static-reading #gardenLine {text-wrap:balance}
+.star-garden.static-reading :is(#gardenCompass,#gardenBodies,#gardenSwitch,#gardenLines) {display:none}
+.static-reading #gardenPillars {display:flex;flex-wrap:wrap;justify-content:center;gap:16px;margin:0}
+.static-reading #gardenPillars dd {margin:0;color:var(--gold);font-size:1.4rem}
+
+.star-garden.static-reading .garden-dock {width:auto;padding:5px 20px}
+.star-garden.static-reading .garden-dock .bending-rail {display:none}
+.star-garden.static-reading #gardenRead span {position:static;width:auto;height:auto;clip-path:none}
+
+@media(hover:hover) and (pointer:fine) {
+  .star-garden button.glass:hover {color:var(--gold)}
+  .star-garden .glass button:not([aria-pressed=true]):hover,.star-garden #birthForm summary:hover {background-color:#ffffff24}
+  .star-garden[data-shot=sky] :is(#gardenClose,#gardenMore,#gardenBodies button):hover {background-color:#ffffff20}
+  .star-garden .garden-dock button:hover {color:var(--accent);background-color:transparent}
+  #gardenStart:hover {border-bottom-color:currentColor}
+}
+.star-garden button:active,.star-garden #birthForm summary:active {background-color:#ffffff36}
+.star-garden button:disabled {cursor:wait;opacity:.68}
+@media(prefers-reduced-motion:no-preference) {
+  .garden-world canvas {transition:opacity .7s var(--settle)}
+  .garden-tools,#gardenReading,.star-garden::before,.garden-utilities {transition:opacity .48s var(--settle)}
+  .star-garden.resting :is(.garden-tools,#gardenReading),.star-garden.resting::before,
+  .star-garden.departing :is(.garden-panel,#gardenReading,.garden-utilities),.star-garden.departing::before {opacity:0;transition-duration:.24s}
+  .star-garden.resting :is(.garden-tools>*,#gardenReading nav,#gardenReading .garden-dock,#gardenBodies),.star-garden.departing .garden-utilities {pointer-events:none}
+  .star-garden button,.star-garden summary {
+    transition:background-color .21s,color .2s,box-shadow .28s,scale .36s var(--spring);
+  }
+  .star-garden button:not(:disabled):active {scale:.944;transition-duration:.09s}
+  .star-garden .garden-panel {transition:opacity .22s,scale .3s var(--settle)}
+  .star-garden[data-shot=form] .garden-panel {transition:opacity .22s,scale .3s var(--settle),box-shadow .3s}
+  .star-garden.departing .garden-panel {scale:.97}
+  .star-garden[data-shot=form]:not(.departing) .garden-panel,
+  .star-garden[data-shot=sky]:not(.departing) .garden-dock {animation:garden-in .48s var(--settle) backwards}
+  .star-garden:not(.departing)[data-shot=sky] #gardenBodies {animation:garden-in .48s var(--settle) backwards}
+  .star-garden[data-shot=opening]:not(.departing) .garden-panel {animation:garden-in .65s var(--settle) backwards}
+  #gardenSkip:not([hidden]) {animation:garden-in .26s var(--settle) .14s backwards}
+  #gardenBodies {transition:opacity .26s,visibility .26s,translate .4s var(--settle)}
+  .star-garden:not([data-place=sky]) #gardenBodies {translate:0 -5px}
+  #gardenOptions {transform-origin:calc(100% - 22px) 0}
+  .star-garden[data-shot=sky] #gardenOptions:not([hidden]) {
+    transition:opacity .18s var(--settle),transform .18s var(--settle);
+    @starting-style {opacity:0;transform:translateY(-4px) scale(.96)}
+  }
+  .garden-dock .bending-rail {transition:color .25s}
+  .star-garden summary::after,#gardenSwitch svg g,#gardenEdit .pen,#gardenRead .dial,
+  #gardenStart svg,#gardenClose svg,#gardenCompass button svg,#gardenFull path,#gardenLines .stars {
+    transition:transform .42s var(--spring),opacity .25s;
+  }
+  #gardenLines .links {transition:stroke-dashoffset .36s var(--settle)}
+  #gardenLines[aria-pressed=true] .stars {animation:garden-pulse .46s var(--settle)}
+  #gardenBodies button svg {transition:transform .25s var(--settle)}
+  @media(hover:hover) and (pointer:fine) {
+    #gardenBodies button:hover svg {transform:rotate(18deg)}
+    #gardenBodies button:last-child:nth-child(3):hover svg {transform:translateY(-2px)}
+    #gardenClose:hover svg,#gardenPrev:hover svg {transform:translateX(-2px)}
+    #gardenNext:hover svg {transform:translateX(2px)}
+    #gardenRead:hover .dial {transform:rotate(54deg)}
+    #gardenEdit:hover .pen {transform:translate(1px,-1px) rotate(-12deg)}
+    #gardenFull[aria-pressed=false]:hover svg {scale:1.1}
+    #gardenFull svg {transition:scale .36s var(--spring)}
+    #gardenStart:hover svg {transform:scale(1.07)}
+    #birthForm .btn:hover .spark {animation:garden-pulse .55s var(--settle);transform-box:fill-box;transform-origin:center}
+  }
+  .star-garden #birthForm details[open] > :not(summary) {animation:garden-label .28s var(--settle)}
+  @supports (interpolate-size:allow-keywords) {
+    .star-garden #birthForm details {interpolate-size:allow-keywords}
+    .star-garden #birthForm details::details-content {block-size:0;overflow:clip;transition:block-size .32s var(--settle),content-visibility .32s allow-discrete}
+    .star-garden #birthForm details[open]::details-content {block-size:auto}
+  }
+  @keyframes garden-in {from{opacity:0;translate:0 12px;scale:.966}}
+  @keyframes garden-label {from{opacity:0;translate:0 5px}}
+  @keyframes garden-pulse {0%{transform:scale(.84);opacity:.6}55%{transform:scale(1.13)}}
+}
+@media(prefers-reduced-transparency:reduce),(prefers-contrast:more) {
+  .star-garden .glass,.star-garden button.glass,.star-garden[data-shot=form] .garden-panel {
+    -webkit-backdrop-filter:none;backdrop-filter:none;background:#242b39;color:white;
+    box-shadow:inset 0 0 0 1px #97a1b3;
+  }
+  .star-garden::before {background:#02081775}
+  .star-garden[data-shot=sky] :is(#gardenClose,#gardenMore,#gardenBodies) {background:#242b39;border-radius:4px}
+}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) {
+  .star-garden .glass,.star-garden button.glass,.star-garden[data-shot=form] .garden-panel {background:#242b39}
+}
+
+/* Keep the sky clear between the layer selector and the bearing scale. */
+#gardenLayers {
+  position:absolute;top:var(--top);display:grid;grid-template-columns:repeat(3,1fr);
+  width:min(276px,calc(100% - 2 * (var(--edge) + 46px)));padding-bottom:12px;
+}
+#gardenLayers button {
+  min-width:0;font:500 1.04rem var(--display);color:#ccd5e5;text-shadow:0 1px 6px #030617;
+}
+#gardenLayers [aria-pressed=true] {color:var(--gold)}
+#gardenLayers .bending-rail {color:var(--gold);bottom:-1px}
+.star-garden:not([data-place=sky]) :is(#gardenLayers,#gardenGlyph),
+.star-garden:not([data-layer=stars]) #gardenGlyph,
+.star-garden.static-reading :is(#gardenLayers,#gardenLegend,#gardenDial),
+.star-garden:has(#gardenSkip:not([hidden])) #gardenLayers {display:none}
+.star-garden[data-layer=stars] #gardenBodies {margin-bottom:1px}
+.star-garden[data-layer=stars] .garden-dock {text-shadow:0 1px 5px #040712}
+.star-garden[data-shot=sky]:not([data-layer=stars]) canvas {cursor:default}
+.star-garden[data-shot=sky]:not([data-layer=stars])::before {background:#02091850}
+.star-garden:not([data-layer=stars]) #gardenFocus {font-size:1.1rem;letter-spacing:.03em;text-indent:0}
+#gardenLegend {display:flex;justify-content:center;gap:24px}
+#gardenLegend button {font:500 .92rem var(--display);color:#ffdb97}
+#gardenLegend button+button {color:#a8deff}
+#gardenLegend button::before {content:"";width:5px;height:5px;background:currentColor;transform:rotate(45deg);box-shadow:0 0 8px currentColor}
+#gardenDial {
+  --natal:#ffda95;--transit:#a6deff;--display:"Garden","Songti SC","Noto Serif SC",serif;
+  position:absolute;top:calc(50% - 32px);left:50%;transform:translate(-50%,-50%);
+  width:min(96vw,calc(100dvh - 255px),680px);aspect-ratio:1;container-type:inline-size;
+  background:radial-gradient(circle,#03091bec 3%,#061226a1 34%,#09122665 56%,transparent 71%);
+  color:#f9f6ec;pointer-events:none;isolation:isolate;
+}
+#gardenDial svg {display:block;width:100%;height:100%;stroke:#b6d6fc77;stroke-width:.8;fill:none;overflow:visible}
+#gardenDial .ticks {stroke:#d3e5ff88}
+#gardenDial .dashes {stroke-dasharray:1 5}
+#gardenDial .trines,#gardenDial .opposing,#gardenDial .orbit,#gardenDial .bond {
+  stroke:var(--natal);stroke-width:1.05;stroke-opacity:.84;fill:none;
+}
+#gardenDial .opposing {stroke-dasharray:4 4;stroke:var(--transit)}
+#gardenDial .orbit {stroke:var(--transit)}
+#gardenDial .bond {stroke:#ffd2ae}
+#gardenDial text {fill:#dce5f8;stroke:none;text-anchor:middle;dominant-baseline:central;font:400 16px var(--display)}
+#gardenDial .phase {fill:#0a152c;stroke:#a6deffab}
+#gardenDial .phase path {fill:#f7edcf;stroke:none;filter:drop-shadow(0 0 6px #ffe4af66)}
+#gardenDial .node,#gardenDial .jewel,#gardenDial .major {fill:currentColor;stroke:none}
+#gardenDial .major {color:#c4dcff;filter:drop-shadow(0 0 4px currentColor)}
+#gardenDial .major.natal {color:#ffda95}
+#gardenDial .node {color:#9bb8dccc}
+#gardenDial .jewel {filter:drop-shadow(0 0 5px currentColor)}
+#gardenDial .transit {color:var(--transit);fill:currentColor}
+#gardenDial .hand {stroke:currentColor;stroke-width:1.5}
+#gardenDial .natal {color:var(--natal)}
+#gardenDial .related {color:#fff6d7}
+#gardenDial .companion {color:#ffd2bb}
+#gardenDial .dial-targets button {
+  position:absolute;transform:translate(-50%,-50%);min-width:0;min-height:0;
+  height:12cqi;width:15cqi;font:400 clamp(12px,3.8cqi,20px)/1.1 var(--display);
+  pointer-events:auto;text-shadow:0 1px 6px #020b1b;
+}
+:lang(en) #gardenDial .dial-targets button {font-size:clamp(11px,3cqi,16px)}
+[data-layer=xiu] #gardenDial .dial-targets button {height:6.8cqi;width:6.8cqi}
+#gardenDial button[aria-pressed=true] {font-weight:650;text-shadow:0 0 12px currentColor}
+#gardenDial .dial-summary {
+  position:absolute;inset:30%;display:flex;flex-direction:column;justify-content:center;align-items:center;
+  font:400 clamp(12px,3.25cqi,17px)/1.4 var(--display);gap:1.2cqi;
+  color:#e0e8f6;text-align:center;text-shadow:0 1px 9px #010516;
+  background:radial-gradient(circle,#070f23 0%,#070e20cf 40%,transparent 71%);
+}
+#gardenDial .dial-summary strong {font:400 clamp(19px,6.2cqi,36px)/1.2 var(--display);color:var(--natal)}
+[data-layer=xiu] #gardenDial .dial-summary {padding-top:12cqi;gap:.8cqi;background:none}
+[data-layer=xiu] #gardenDial .dial-summary strong {font-size:clamp(17px,5.1cqi,28px)}
+@media (hover:hover) and (pointer:fine) {
+  #gardenDial .dial-targets button:hover,#gardenLayers button:hover {color:#ffe2a4}
+}
+@media(prefers-reduced-motion:no-preference){
+  #gardenDial .trines,#gardenDial .orbit,#gardenDial .bond {animation:trace-sky .7s var(--settle)}
+  #gardenDial:not([hidden]) {transition:opacity .25s var(--settle)}
+  @starting-style {#gardenDial:not([hidden]) {opacity:0}}
+  @keyframes trace-sky {from{stroke-dasharray:1100;stroke-dashoffset:1100}to{stroke-dasharray:1100;stroke-dashoffset:0}}
+}
+@media(max-width:480px){
+  #gardenLayers button {font-size:.94rem}
+  :lang(en) #gardenLayers button {font-size:.85rem}
+  #gardenFocus #gardenGlyph {width:21px;height:21px}
+}
+@media(max-width:370px){
+  #gardenLayers {width:calc(100% - 116px)}
+  :lang(en) #gardenLayers button {font-size:.76rem}
+  #gardenFocus {gap:4px}
+  .star-garden:not([data-layer=stars]) #gardenFocus {font-size:.92rem}
+}
+@media(max-height:580px) and (orientation:landscape){
+  #gardenDial {width:min(50vw,94dvh);top:50%;left:27%}
+  .star-garden[data-shot=sky]:not([data-layer=stars]) #gardenLayers {top:21%;left:75%;transform:translateX(-50%);width:38%}
+  .star-garden[data-shot=sky]:not([data-layer=stars]) #gardenReading {align-items:flex-end;justify-content:center;padding:54px 2vw 0 0}
+  .star-garden[data-shot=sky]:not([data-layer=stars]) :is(.garden-dock,#gardenLegend){width:46vw}
+  .star-garden:not([data-layer=stars]) #gardenFocus {font-size:.84rem;white-space:nowrap;letter-spacing:0}
+  .star-garden:not([data-layer=stars]) .garden-dock {padding-inline:0;gap:0}
+  #gardenLegend {gap:10px}
+  #gardenLegend button {font-size:.8rem}
+}
+
+/* Keep the same camera running beside the long reading. */
+#readingSky {position:fixed;inset:0;z-index:0;background:#040915;color:#fff}
+#readingSky .garden-world {inset:0 44% 0 0}
+#readingSky #gardenDial {left:28%;width:min(52vw,75dvh)}
+#readingSky::after {content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent 38%,#090f1e 55%)}
+#resumeSky,.observatory-page button.sky-link {
+  display:inline-flex;align-items:center;gap:.65em;color:var(--gold-deep);min-height:44px;
+  padding:0;background:none;border:0;font-weight:500;
+}
+#resumeSky {position:absolute;top:90px;left:4%;z-index:1;color:#ffe4b6}
+#resumeSky span:first-child {font:300 27px var(--display,serif)}
+.observatory-page:has(#readingSky:not([hidden])) .wrap {width:48%;margin:0 1% 0 auto;padding:24px 3vw 120px}
+.observatory-page:has(#readingSky:not([hidden])) :is(.hero.obs-self,#birthSec,#mineSky,.wrap::after) {display:none}
+.observatory-page:has(#readingSky:not([hidden])) #mineSec {margin:0}
+.observatory-page:has(#readingSky:not([hidden])) #mineSec>.panel {padding:0;border:0;background:none;box-shadow:none}
+#readingSky:not([hidden]) ~ .horo-bottom-nav {background:linear-gradient(transparent,#090f1e 55%)}
+@media(max-width:960px){
+  #readingSky .garden-world {inset:0 0 52%}
+  #readingSky #gardenDial {width:min(68vw,37dvh);left:50%;top:25%}
+  #readingSky::after {background:linear-gradient(transparent 29%,#090f1e 47%)}
+  #resumeSky {top:64px}
+  .observatory-page:has(#readingSky:not([hidden])) .wrap {width:100%;margin:0 auto;padding:0 6vw 130px}
+  .observatory-page:has(#readingSky:not([hidden])) #mineSec {margin-top:35dvh;padding:20px 0 0;background:linear-gradient(transparent,#090f1e 50px)}
+}
+#gardenLegend[hidden],#gardenBodies[hidden],#gardenLegend button[hidden] {display:none}
+#gardenDial .dial-targets button:hover {transform:translate(-50%,-50%)}
+#gardenDial .dial-targets button:focus-visible {outline:1px solid var(--natal);outline-offset:0}
+#gardenDial .dial-targets button:active {transform:translate(-50%,-50%)}
+#gardenDial .orbit {stroke-opacity:.62}
+#gardenDial text {paint-order:stroke;stroke:#0e1b30;stroke-width:2px}
+#gardenDial .transit {text-shadow:0 1px 6px #0c1223}
+#gardenDial .dial-summary span:empty {display:none}
+#gardenDial .dial-summary {pointer-events:none}
+#gardenDial .bond {stroke-opacity:.85}
+#gardenDial text {stroke:#061121;stroke-width:4px}
+#gardenDial .dial-targets button {text-shadow:0 1px 3px #040b19,0 0 5px #040b19}
+#gardenLegend {pointer-events:none}
+#gardenLegend button {pointer-events:auto}
+#gardenReading #gardenLegend {pointer-events:none}
+#gardenReading #gardenLayers {z-index:2}
+#gardenReading #gardenLegend {z-index:1}
+#readingSky .garden-world canvas {opacity:1}
+#readingSky #gardenDial .dial-targets button {border:0;background:none;color:inherit;padding:0}
+#readingSky #gardenDial .dial-targets button.natal {color:var(--natal)}
+#readingSky #gardenDial .dial-targets button.transit {color:var(--transit)}
+#readingSky #gardenDial .dial-targets button {transform:translate(-50%,-50%)}
+#readingSky:not([hidden]) ~ .horo-bottom-nav {background:none;text-shadow:0 1px 7px #000}
+.observatory-page:has(#readingSky:not([hidden])) {
+  --bg:#090f1e;--card:#0f1829;--card2:#152038;--text:#f6f7fc;--dim:#c2cad9;--line:#ffffff24;
+  --sage-deep:#e4ebff;--gold-deep:#ffdcaa;--inset:#ffffff0f;
+  --wood:#c1cbb1;--fire:#e1b5a9;--earth:#d5c399;--metal:#cacbc4;--water:#aac7d1;
+  color-scheme:dark;
+}
+.observatory-page:has(#readingSky:not([hidden])) .privacy-settings {order:3}
+.observatory-page:has(#readingSky:not([hidden])) .wrap {display:flex;flex-direction:column}
+.observatory-page:has(#readingSky:not([hidden])) .foot {order:4}
+#mineSec #pillarRow {margin:18px 0;padding:20px 0;border-block:1px solid var(--line)}
+#mineSec #pillarRow .pillar {border:none;border-radius:0;background:none;padding:4px 0}
+#mineSec #pillarRow .pillar+.pillar {border-inline-start:1px solid var(--line)}
+#mineSec #elemRow .elem {border:0;background:none;padding:4px 0;font-weight:450;font-size:.83rem}
+#mineSec #elemRow {gap:8px 18px;margin-bottom:26px}
+#mineSec .sec-label .beta-badge {display:none}
+#mineSec .form-assumptions {border:none;background:none;padding:0;font-size:.78rem;line-height:1.8;color:var(--dim)}
+.observatory-page .wrap #mineSec :is(.btn,.l3-toggle) {background:none;border:0;padding:10px 0;box-shadow:none}
+.observatory-page #mineSec .share-row {margin:12px 0}
+.observatory-page #mineSec>.sec-label {font:400 1.5rem var(--serif)}
+#mineSec>.sec-label .zh {font:inherit;letter-spacing:.04em}
+@media(min-width:961px){
+  #readingSky:not([hidden]) ~ .horo-bottom-nav {left:75%;background:linear-gradient(transparent,#090f1e 58%)}
+}
+@media(max-width:960px){
+  #readingSky:not([hidden]) ~ .horo-bottom-nav {background:linear-gradient(transparent,#090f1e 58%)}
+  #readingSky #gardenDial {top:27%}
+  .observatory-page:has(#readingSky:not([hidden])) .wrap {pointer-events:none}
+  .observatory-page:has(#readingSky:not([hidden])) .wrap>* {pointer-events:auto}
+  .observatory-page:has(#readingSky:not([hidden])) #mineSec {scroll-margin-top:40dvh}
+}
+
+#mineSec #editReading {display:none}
+.observatory-page:has(#readingSky:not([hidden])) #mineSec #editReading {
+  display:flex;float:right;color:var(--dim);font-size:.85rem;min-height:44px;margin-top:-6px;
+}
+#readingSky:not([hidden]) #gardenDial {cursor:default}
+#readingSky .garden-world canvas {pointer-events:none}
+@media(max-width:960px){
+  #readingSky .garden-world {inset:5% 0 51%}
+  #readingSky::after {background:linear-gradient(transparent 32%,#090f1e 48%)}
 }

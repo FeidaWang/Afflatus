@@ -4,21 +4,23 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import layout from './layout.json';
 import { createFoliage, leafFamily } from './vegetation.js';
 import pondOutline from './pond.json';
-import { inscription, makeAstrolabe, makeMarkers } from './astrolabe.js';
+import { createFirmament, inscription, nearestSign, sights, zodiacHeading, zodiacPosition } from './astrolabe.js';
+import { bindExploration, focusPose, restingRatio } from './explore.js';
+import { makePond } from './desktopPond.js';
 
 const ROOT = '/horoscope-scene/';
 const v = (x,y,z) => new THREE.Vector3(x,y,z);
 const track = points => new THREE.CatmullRomCurve3(points.map(p=>v(...p)));
 const {gate, eaves, rise} = layout.shots;
-const eye = track([[1.4,2.7,-11.5],gate.eye,[2.8,1.75,8],[.4,1.7,17.1],eaves.eye,[-5.56,1.83,22.4],[-5.6,3.3,21],rise.eye]);
-const aim = track([[0,2.5,2],gate.aim,[.4,1.6,20],[-3.5,2.1,24],eaves.aim,[-5.6,1.98,24.38],[-5.6,6.1,26],rise.aim]);
+const eye = track([[1.4,2.7,-11.5],gate.eye,[2.8,1.75,8],[.4,1.7,17.1],eaves.eye,[-5.56,1.83,22.4],[-3.2,3.5,18.75],rise.eye]);
+const aim = track([[0,2.5,2],gate.aim,[.4,1.6,20],[-3.5,2.1,24],eaves.aim,[-5.6,1.98,24.38],[-3.2,6.1,24],rise.aim]);
 const stops = {opening:1, form:4, sky:7};
 
 function makeSky(texture, environment) {
   const material = new THREE.ShaderMaterial({
     side:THREE.BackSide, depthWrite:false, fog:false, dithering:Boolean(environment),
     defines:environment ? {GARDEN_PANORAMA:1} : {},
-    uniforms:{galaxy:{value:texture}, night:{value:0}, panorama:{value:environment?.panorama},
+    uniforms:{galaxy:{value:texture}, skyAxis:{value:new THREE.Vector2(1,0)}, night:{value:0}, panorama:{value:environment?.panorama},
       skyMask:{value:environment?.skyMask}, reflected:{value:false}, exposure:{value:1}},
     vertexShader:`varying vec3 dir;
       void main(){dir=position;gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*position,1.);}`,
@@ -28,16 +30,27 @@ function makeSky(texture, environment) {
       ${environment?.decodeGLSL || ''}
       uniform sampler2D panorama, skyMask; uniform bool reflected;
       uniform float exposure;
-      float specks(vec2 uv){
-        vec2 grid=uv*vec2(1750.,875.);
-        float seed=fract(sin(dot(floor(grid),vec2(127.1,311.7)))*43758.5453);
-        float dist=length(fract(grid)-.5);
-        return step(.989,seed)*exp(-dist*dist*27.)*smoothstep(.989,1.,seed);
+      uniform vec2 skyAxis;
+      vec3 stardust(vec3 d) {
+        // The texture is the same projected upper hemisphere as the stars.
+        // Undo the chart rotation, then sample the disc without a longitude seam.
+        vec2 horizon=vec2(dot(d.xz,vec2(skyAxis.x,-skyAxis.y)),dot(d.xz,skyAxis.yx));
+        float radius=acos(clamp(d.y,0.,1.))/PI;
+        vec2 uv=.5+horizon*(radius/max(length(horizon),.00001));
+        float density=texture2D(galaxy,uv).r;
+        float light=density*density;
+        vec3 blue=vec3(.085,.16,.35);
+        vec3 violet=vec3(.22,.17,.33);
+        vec3 dust=mix(blue,violet,smoothstep(.24,.64,density));
+        // Roll off the core so bright stars and gold threads remain legible.
+        return light*(dust+vec3(.32,.31,.24)*smoothstep(.48,.98,density));
       }
       void main(){
         vec3 d=normalize(dir); float h=d.y;
-        vec2 uv=equirectUv(d);
-        vec3 stars=texture2D(galaxy,uv).rgb+vec3(.72,.80,1.)*specks(uv);
+        float twilight=exp(-max(h,0.)*6.);
+        vec3 haze=mix(vec3(.36,.149,.065),vec3(.054,.049,.105),night);
+        vec3 vault=mix(vec3(.003,.014,.052),vec3(.0011,.0024,.0095),night)+haze*twilight;
+        vault+=stardust(d)*mix(.26,.86,night)*smoothstep(.09,.37,h);
         #ifdef GARDEN_PANORAMA
           // Reproject the near horizon to the four exterior tree belts. At the
           // zenith the sky is effectively at infinity; the stars always are.
@@ -56,14 +69,9 @@ function makeSky(texture, environment) {
 
           float aerial=(1.-exp(-pow(min(depth,70.)*.014,2.))) * (1.-visibility);
           col=mix(col,mix(vec3(.085,.12,.16),vec3(.015,.025,.046),night),aerial);
-          col+=sky*stars*mix(.015,.72,night);
+          col=mix(col,vault,sky);
         #else
-          float band=exp(-abs(h-.045)*5.);
-          vec3 dusk=mix(vec3(.018,.030,.072),vec3(.34,.206,.17),band);
-          dusk+=vec3(.43,.25,.10)*exp(-distance(d,normalize(vec3(.50,.10,.85)))*4.);
-          vec3 col=mix(dusk,vec3(.009,.016,.035),night);
-          col+=stars*mix(.12,.72,night)*smoothstep(0.,.08,h);
-          col=mix(mix(vec3(.13,.16,.19),vec3(.018,.026,.043),night),col,smoothstep(-.02,.04,h));
+          vec3 col=mix(vec3(.032,.043,.068),vault,smoothstep(-.03,.08,h));
         #endif
         gl_FragColor=vec4(col,1.);
         #ifdef GARDEN_PANORAMA
@@ -105,7 +113,7 @@ function useDesktopAssets(renderer) {
     && !/swiftshader|llvmpipe|software rasterizer/i.test(gpu);
 }
 
-export async function createGarden(host,{windStrength=1}={}) {
+export async function createGarden(host,{windStrength=1,onCompass}={}) {
   // Coverage AA uses fragment alpha for the sample mask. The garden is
   // opaque; never composite the poster through those partially covered samples.
   const canvas=document.createElement('canvas');
@@ -217,16 +225,15 @@ export async function createGarden(host,{windStrength=1}={}) {
       }
     });
   }
-  galaxy.colorSpace=THREE.SRGBColorSpace;
   const dome = makeSky(galaxy, environment);
   if (environment) scene.environment = environment.reflection.texture;
   scene.add(dome,grounds.scene,hall.scene);
   if(litter)scene.add(litter);
-  scene.fog = new THREE.FogExp2(desktop ? 0x566575 : 0xa79aa2,.022);
-  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, innerWidth<650 ? 1.25 : 1.5));
+  scene.fog = new THREE.FogExp2(desktop ? 0x4c536c : 0x42465c,.022);
+  renderer.setPixelRatio(restingRatio(innerWidth,innerHeight,devicePixelRatio || 1,desktop,false));
   renderer.toneMapping=desktop ? THREE.AgXToneMapping : THREE.ACESFilmicToneMapping; renderer.toneMappingExposure=1.24;
-  const fill = new THREE.HemisphereLight(0xbfcce8,0x6e6758,1.38);
-  const sun = new THREE.DirectionalLight(0xffca92,1.85); sun.position.set(12,16,3);
+  const fill = new THREE.HemisphereLight(0x9cb6f0,0x786e68,.84);
+  const sun = new THREE.DirectionalLight(0xffd4aa,.95); sun.position.set(12,16,3);
   if (desktop) {
     fill.color.set(0xb2c9ec); fill.groundColor.set(0x687478); fill.intensity = 1.13;
     sun.color.set(0xd3dff2); sun.intensity = .63;
@@ -261,6 +268,8 @@ export async function createGarden(host,{windStrength=1}={}) {
       const angle=i*2.399963, radius=17+7*Math.sin(i*5.31);
       placement.position.set(Math.cos(angle)*radius,-.45,12+Math.sin(angle)*(radius+8));
       if(placement.position.z<1 && Math.abs(placement.position.x)<6) continue;
+      // Leave the lantern alcove clear of the lightweight background trees.
+      if(Math.hypot(placement.position.x+5.6,placement.position.z-23)<5)continue;
       placement.rotation.y=angle;
       placement.scale.setScalar(.65+.34*(1+Math.sin(i*1.73)));
       placement.updateMatrix();forestTransforms.push(placement.matrix.clone());
@@ -334,7 +343,7 @@ export async function createGarden(host,{windStrength=1}={}) {
       if(!node.isMesh) return;
       if(node.material.name.includes('glyph')){node.visible=false;return;}
       if(node.material.name.includes('paper')){
-        node.material=node.material.clone(); node.material.emissive.set(0xffa447);
+        node.material=node.material.clone(); node.material.emissive.set(0xff8c34);
         if (desktop) {
           node.material.emissiveMap = node.material.map;
           node.material.emissive.setRGB(2.05,.83,.49);
@@ -364,7 +373,7 @@ export async function createGarden(host,{windStrength=1}={}) {
     if(!node.isMesh)return;
     if(node.material.name.includes('glyph'))node.visible=false;
     if(node.material.name.includes('paper')){
-      node.material=node.material.clone();node.material.emissive.set(0xffb260);node.material.emissiveIntensity=1.65;
+      node.material=node.material.clone();node.material.emissive.set(0xff8837);node.material.emissiveIntensity=1.65;
       if (desktop) node.material.emissive.setRGB(1.42,.64,.34);
       pathPanels.push(node.material);
     }
@@ -397,6 +406,12 @@ export async function createGarden(host,{windStrength=1}={}) {
       if(node.material?.name==='hd_01_ground_blended_autumn') moss=node.material.map;
       if(node.material?.name==='hd_01_walking_stone_autumn') stone=node.material;
     });
+    hall.scene.traverse(node=>{
+      if(node.material?.name==='hd_03_washi'){
+        node.material.emissive.set(0xffaf67);
+        node.material.emissiveIntensity=.48;
+      }
+    });
     const groundMap=moss?.clone();
     if(groundMap){
       groundMap.wrapS=groundMap.wrapT=THREE.RepeatWrapping;
@@ -425,17 +440,41 @@ export async function createGarden(host,{windStrength=1}={}) {
   const shoreline=new THREE.Shape(pondOutline.map(([x,z])=>new THREE.Vector2(x,-z)));
   const pondGeometry=new THREE.ShapeGeometry(shoreline);
   let bedStone;
-  if (desktop) grounds.scene.traverse(n=>{
-    if (!bedStone && n.material?.name.startsWith('M1_granite~')) bedStone=n.material.map;
+  grounds.scene.traverse(n=>{
+    if (!bedStone && /^(M1_granite~|hd_01_stone_granite)/.test(n.material?.name)) bedStone=n.material.map;
   });
-  const water=desktop ? desktopEnvironment.makePond(pondGeometry,lighting,bedStone)
-    : new THREE.Mesh(pondGeometry,new THREE.MeshPhongMaterial({color:0x486366,specular:0xa2b8bb,shininess:75}));
+  const water=makePond(pondGeometry,lighting,bedStone);
+  // The lightweight tier also runs on GPUs without floating-point render targets.
+  if(!desktop)water.getRenderTarget().texture.type=THREE.UnsignedByteType;
   water.rotation.x=-Math.PI/2;water.position.y=-.079;water.receiveShadow=true;scene.add(water);
 
+  // Floating points above the stones lead the eye towards the lanterns.
+  const fireflies=new THREE.Points(new THREE.BufferGeometry().setFromPoints(
+    Array.from({length:154},(_,i)=>v(6*Math.sin(i*3.82),.32+1.75*((i*.783)%1),i*.18-4))
+  ),new THREE.ShaderMaterial({
+    transparent:true, depthWrite:false, blending:THREE.AdditiveBlending,
+    uniforms:{clock:{value:0},ratio:{value:1}},
+    vertexShader:`
+      uniform float clock,ratio;
+      varying float power;
+      void main(){
+        vec3 p=position;
+        float a=p.z*7.3+p.x;
+        p+=vec3(.24*sin(a+clock*.59),.19*cos(a+clock*.71),.23*cos(a+clock*.39));
+        vec4 mv=modelViewMatrix*vec4(p,1.);
+        power=(.52+.47*sin(a+clock*1.6))*smoothstep(.8,3.,-mv.z);
+        gl_Position=projectionMatrix*mv;
+        gl_PointSize=ratio*clamp(128./max(1.,-mv.z),8.,32.);
+      }`,
+    fragmentShader:`
+      varying float power;
+      void main(){
+        float r=length(2.*gl_PointCoord-1.);
+        gl_FragColor=vec4(vec3(1.,.67,.24),power*(exp(-r*r*98.)*1.6+.55*exp(-r*4.2)));
+      }`,
+  }));
+  scene.add(fireflies);
   const atmosphere = desktop ? atmosphereModule.createLanternAtmosphere(scene,layout.eavesAnchors,trail) : null;
-  const dial=makeAstrolabe();
-  dial.visible=false;dial.position.copy(aim.getPoint(1));scene.add(dial);
-  dial.traverse(n=>{if(n.material?.map)renderer.initTexture(n.material.map);});
   const inscriptions=lanterns.map(({mount})=>{
     const patch = desktopShell ? desktopEnvironment.washiInscription(desktopShell) : new THREE.PlaneGeometry(.16,.16);
     const map=inscription('','#352a25',67);
@@ -446,7 +485,7 @@ export async function createGarden(host,{windStrength=1}={}) {
     if (!desktopShell) { ink.rotation.y=Math.PI;ink.position.set(0,-.285,-.125); }
     ink.visible=false;mount.add(ink);return ink;
   });
-  let markers, progress=0, target=0, previewLights=0, journey, frame=0, disposed=false;
+  let chart, progress=1, target, previewLights=0, journey, frame=0, disposed=false;
   const fades = lanterns.map(() => ({from:0, to:0, start:0}));
   const weights = [0,0,0,0], liveWeights = weights.slice();
   let fixedLights = 1;
@@ -538,24 +577,68 @@ export async function createGarden(host,{windStrength=1}={}) {
     windows.forEach(m => { m.emissiveIntensity = value*5.3; });
   }
   if (lighting) setFixed(1);
-  let activeMotion, onArrival, drag, yaw=0, pitch=0;
+  const firmament=createFirmament(()=>pose());
+  scene.add(firmament.sky);
+  let activeMotion, onArrival, yaw=0, pitch=0, zoom=1, exploring=false;
+  // Fade only the chart, preserving the photometric sky and camera pose.
+  let lineLevel=1, lineFrom=1, lineTarget=1, lineStart=0, lineFrame=0;
+  let place='sky', selected=0, selectedAt=0, body=0, dial=false, art=true;
+  // The atlas figures have different extents. Interpolate the lens along
+  // the camera track and leave it alone while the observer pans manually.
+  // Centre elevation, vertical span and twice the larger horizontal half-span
+  // in degrees, measured on the registered figure and its outline vertices.
+  const plates=[[49,14,17],[42,24,38],[46,21,20],[46,20,26],[50,35,28],[53,43,37],
+    [44,16,20],[38,26,22],[38,27,28],[45,17,16],[44,28,32],[47,24,40]];
+  let center=44,vertical=27,horizontal=35;
+  const currentPose=()=>({progress,yaw,pitch,zoom,center,vertical,horizontal});
+  const setPose=(next,t)=>{
+    journey.t=t;
+    const lerp=key=>THREE.MathUtils.lerp(journey.from[key],next[key],t);
+    progress=lerp('progress'); yaw=lerp('yaw'); pitch=lerp('pitch'); zoom=lerp('zoom');
+    center=lerp('center');vertical=lerp('vertical');horizontal=lerp('horizontal');
+  };
   const reducedWaves=matchMedia('(prefers-reduced-motion: reduce)');
   const captureMode=import.meta.env.DEV && import.meta.env.MODE==='scene-capture';
   let waveTimer=0, captureWave=0, captureWind=0, captureDusk=false, lastBreezeReflection=-Infinity;
   let captureLampTime=0, captureForest=true;
-  const frustum=new THREE.Frustum(), clip=new THREE.Matrix4();
   const vChecks=captureMode ? (await import('./vegetationCapture.js')).vegetationCapture(renderer,scene,camera,foliage) : null;
   const pose = () => {
     const w=host.clientWidth,h=host.clientHeight;
     if(!w || !h || disposed) return;
+    if(!journey){
+      const sky=exploring && place==='sky';
+      const ratio=restingRatio(w,h,devicePixelRatio || 1,desktop,sky);
+      if(renderer.getPixelRatio()!==ratio)renderer.setPixelRatio(ratio);
+    }
     if(canvas.clientWidth!==w || canvas.width!==Math.floor(w*renderer.getPixelRatio()) || canvas.height!==Math.floor(h*renderer.getPixelRatio()))renderer.setSize(w,h,false);
-    const at=progress/7, ascent=captureDusk?0:THREE.MathUtils.smoothstep(progress,5.2,7);
+    // When looking up from a viewpoint, go straight to the open sky above
+    // the pond instead of retracing the entire path through the eaves.
+    const direct=journey?.direct;
+    const station=direct ? target : currentPose();
+    const at=station.progress/7;
+    const height=captureDusk ? 0 : THREE.MathUtils.smoothstep(station.progress,5.2,7);
+    const ascent=direct ? THREE.MathUtils.lerp(direct.height,height,journey.t) : height;
+    const now=performance.now();
+    const night=chart && !captureDusk ? (exploring ? .48+.52*ascent : ascent) : 0;
     camera.position.copy(eye.getPoint(at));
     camera.lookAt(aim.getPoint(at));
     const narrow = Math.max(0,1-w/h);
-    const approach = 1-THREE.MathUtils.smoothstep(progress,1,2);
-    const eaves = THREE.MathUtils.smoothstep(progress,2,4)*(1-THREE.MathUtils.smoothstep(progress,5,6));
-    camera.translateZ(narrow*(approach*11+eaves*3.8));
+    const approach = 1-THREE.MathUtils.smoothstep(station.progress,1,2);
+    const eaves = THREE.MathUtils.smoothstep(station.progress,2,4)*(1-THREE.MathUtils.smoothstep(station.progress,5,6));
+    camera.translateZ(narrow*(approach*11+eaves*3.8) + approach*1.1);
+    camera.rotateX(approach*.075);
+    camera.rotation.reorder('YXZ');
+    camera.rotation.y-=station.yaw;
+    const rad=Math.PI/180;
+    const lens=THREE.MathUtils.clamp(Math.max(vertical*1.78,2*Math.atan(horizontal*rad*.67*h/w)/rad),36,98);
+    const aimHeight=(center-lens*.085)*rad;
+    camera.rotation.x=THREE.MathUtils.clamp(THREE.MathUtils.lerp(camera.rotation.x,aimHeight,height)+station.pitch,-1.1,1.53);
+    if(direct){
+      camera.position.lerp(direct.position,1-journey.t);
+      const delta=camera.rotation.y-direct.yaw;
+      camera.rotation.y=direct.yaw+journey.t*Math.atan2(Math.sin(delta),Math.cos(delta));
+      camera.rotation.x=THREE.MathUtils.lerp(direct.pitch,camera.rotation.x,journey.t);
+    }
     if (groundProbe) {
       camera.position.set(-5.6,1.55,23.0);
       camera.lookAt(-5.6,0,24.1);
@@ -564,31 +647,44 @@ export async function createGarden(host,{windStrength=1}={}) {
       camera.position.fromArray(materialView.eye);
       camera.lookAt(...materialView.aim);
     }
-    camera.fov=materialView?.fov??layout.verticalFov;
+    const skyFov=lens;
+    camera.fov=materialView?.fov??THREE.MathUtils.lerp(layout.verticalFov,skyFov,ascent)/zoom;
     camera.aspect=w/h;
-    const [offsetX, offsetY] = w>=650 ? layout.desktopViewOffset : [0, .18];
-    camera.setViewOffset(w,h,w*offsetX,h*offsetY,w,h);
-    dome.position.copy(camera.position); dome.material.uniforms.night.value=ascent;
+    const [offsetX, offsetY] = w/h>=1 ? layout.desktopViewOffset : [0, .16];
+    const framing=exploring ? 0 : 1-ascent;
+    camera.setViewOffset(w,h,w*offsetX*framing,h*offsetY*framing,w,h);
+    dome.position.copy(camera.position); dome.material.uniforms.night.value=night;
     if (environment) {
-      const exposure = desktopEnvironment.duskExposure * THREE.MathUtils.lerp(1, desktopEnvironment.nightExposure, ascent);
+      const exposure = desktopEnvironment.duskExposure * THREE.MathUtils.lerp(1, desktopEnvironment.nightExposure, night);
       // Calibrate the background in scene-linear space before desktop AgX.
       dome.material.uniforms.exposure.value = exposure * THREE.MathUtils.lerp(1.85,1.25,ascent);
       scene.environmentIntensity = exposure * environmentGain;
     }
     scene.fog.density=desktop ? .009 + ascent*.017 : .024+ascent*.025;
-    if(markers){
-      dial.visible=progress>5.1 && !captureDusk;
-      dial.scale.setScalar((w/h<1 ? Math.min(4.05*w/h,2.85) : 3.65)*Math.max(.005,ascent));
-      dial.lookAt(eye.getPoint(1));dial.rotateY(yaw);dial.rotateX(pitch);
+    const reveal=chart ? (exploring ? 1 : THREE.MathUtils.smoothstep(ascent,.04,.76)) : 0;
+    const trace=reducedWaves.matches || captureMode ? 1 : !exploring
+      ? THREE.MathUtils.smoothstep(ascent,.3,1) : THREE.MathUtils.smoothstep(now,selectedAt,selectedAt+1050);
+    lineLevel=reducedWaves.matches || captureMode ? lineTarget :
+      THREE.MathUtils.lerp(lineFrom,lineTarget,THREE.MathUtils.smoothstep(now,lineStart,lineStart+360));
+    firmament.update(camera,renderer.getPixelRatio(),reducedWaves.matches || captureMode ? 0 : now*.001,
+      reveal*lineLevel*(dial ? 0 : 1),selected,trace,w,h,night,zoom,body,
+      chart?.markers[body]?.color ?? '#ffcf8b',art && !dial ? ascent*reveal : 0);
+    if (exploring && onCompass && !dial) {
+      if (place==='sky') {
+        const heading=Math.PI-camera.rotation.y+sights[chart.markers[0].sign].yaw;
+        // The bend relaxes as the camera moves, then rises with the last strokes.
+        const lift=1-.48*Math.sin(trace*Math.PI);
+        onCompass(zodiacPosition(heading),12,trace,lift*(.52+.48*lineLevel));
+      } else onCompass(THREE.MathUtils.clamp(progress-1,0,3),4,journey?.t ?? 1);
     }
     for(const [i,{panels}] of lanterns.entries()){
-      const lit = inscriptions[i].userData.inscribed ? THREE.MathUtils.smoothstep(progress,4+i*.1,4.5+i*.1) : 0;
+      const lit = inscriptions[i].userData.inscribed ? (exploring ? 1 : THREE.MathUtils.smoothstep(progress,4+i*.1,4.5+i*.1)) : 0;
       if (!desktop) for(const m of panels)m.emissiveIntensity=.03+lit*1.7+(i<previewLights ? .48 : 0);
       inscriptions[i].visible=lit>.15;
     }
-    if (water.material.uniforms?.waveTime) {
-      water.material.uniforms.waveTime.value=captureMode ? captureWave : reducedWaves.matches ? 0 : performance.now()*.001;
-    }
+    water.material.uniforms.waveTime.value=captureMode ? captureWave : reducedWaves.matches ? 0 : now*.001;
+    fireflies.material.uniforms.clock.value=reducedWaves.matches || captureMode ? 0 : now*.001;
+    fireflies.material.uniforms.ratio.value=renderer.getPixelRatio();
     const windTime=captureMode?captureWind:performance.now()*.001;
     foliage.update(windTime,reducedWaves.matches);
     litter?.userData.updateDetail(camera.position);
@@ -600,15 +696,19 @@ export async function createGarden(host,{windStrength=1}={}) {
       water.invalidateReflection();lastBreezeReflection=windTime;
     }
     renderer.render(scene,camera);
-    clearTimeout(waveTimer);
+    clearTimeout(waveTimer);cancelAnimationFrame(lineFrame);
     if (!captureMode && !reducedWaves.matches && !journey && !document.hidden) {
-      frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
-      if (foliage.wind.value || (desktop && (weights.some(Boolean) || frustum.intersectsObject(water)))) waveTimer=setTimeout(pose,desktop?30:50);
+      if(lineLevel!==lineTarget || (exploring && trace<1))lineFrame=requestAnimationFrame(pose);
+      else waveTimer=setTimeout(pose,desktop?30:50);
     }
   };
   function finish(){
     if(!journey)return;
-    cancelAnimationFrame(frame);frame=0;progress=target;journey=null;pose();activeMotion(false);onArrival();
+    cancelAnimationFrame(frame);frame=0;setPose(target,1);
+    exploring=journey.explore;
+    journey=null;
+    yaw=Math.atan2(Math.sin(yaw),Math.cos(yaw));
+    pose();activeMotion(false);onArrival();
   }
   function tick(time){
     if(!journey || disposed || document.hidden)return;
@@ -620,15 +720,42 @@ export async function createGarden(host,{windStrength=1}={}) {
     }
     const u=Math.min(1,(time-journey.start)/journey.duration);
     if(u>=1){finish();return;}
-    progress=THREE.MathUtils.lerp(journey.from,target,u*u*(3-2*u));pose();
+    setPose(target,u*u*(3-2*u));pose();
     frame=requestAnimationFrame(tick);
   }
-  function travel(shot,instant,moving,arrived){
-    cancelAnimationFrame(frame);target=stops[shot];activeMotion=moving;onArrival=arrived;
+  function glide(next,instant,explore) {
+    cancelAnimationFrame(frame);
+    const [mid,v,h]=next.progress===7 && !dial ? plates[selected] : [44,27,35];
+    target={...next,center:mid,vertical:v,horizontal:h};
     const start=performance.now();
-    journey={from:progress,start,previous:start,slowFrames:0,duration:Math.min(4500,Math.max(900,Math.abs(progress-target)*1100))};
-    if(instant || Math.abs(progress-target)<.01){finish();return;}
-    moving(true); frame=requestAnimationFrame(tick);
+    const distance=Math.abs(progress-next.progress);
+    const direct=exploring && explore && (progress>4 || next.progress>4) && Math.min(progress,next.progress)>1
+      ? {position:camera.position.clone(),yaw:camera.rotation.y,pitch:camera.rotation.x,
+        height:THREE.MathUtils.smoothstep(progress,5.2,7)} : null;
+    const settling=explore && place==='sky' && Math.abs(next.yaw-yaw)<.3 && Math.abs(pitch)<.3 && zoom===1;
+    const duration=distance<.01 ? (settling ? 250 : 750) : direct ? 1700 : Math.min(3500,Math.max(1200,distance*960));
+    journey={from:currentPose(),start,previous:start,slowFrames:0,duration,explore,direct,t:0};
+    if(instant || (distance<.01 && !explore)){finish();return;}
+    activeMotion(true,duration); frame=requestAnimationFrame(tick);
+  }
+  function travel(shot,instant,moving,arrived){
+    activeMotion=moving; onArrival=arrived;
+    if(shot!=='opening')loadNight();
+    place='sky';
+    exploring=false;
+    yaw=Math.atan2(Math.sin(yaw),Math.cos(yaw));
+    glide({progress:stops[shot],yaw:0,pitch:0,zoom:1},instant,shot==='sky');
+  }
+  function changeFocus(name,index,marker){
+    place=name; selected=THREE.MathUtils.euclideanModulo(index,12);
+    body=marker ?? chart.markers.findIndex(m=>m.sign===selected);
+    selectedAt=performance.now();
+    host.dispatchEvent(new CustomEvent('garden-focus',{detail:{place,selected,body}}));
+  }
+  function focus(name,index=selected,marker){
+    if (!chart || !exploring)return;
+    changeFocus(name,index,marker ?? (index===selected ? body : undefined));
+    glide(focusPose(place,selected,chart.markers[0].sign,yaw),reducedWaves.matches,true);
   }
   function fadeAt(now) {
     lampFrame = 0;
@@ -654,43 +781,83 @@ export async function createGarden(host,{windStrength=1}={}) {
     });
     if (!lampFrame) fadeAt(now);
   }
+  // The gate already has the bright catalog and a small NASA map. Stream
+  // fine detail once, while entering. Each asset can fail independently.
+  let nightStarted=false;
+  function loadNight(){
+    if(nightStarted || navigator.connection?.saveData)return;
+    nightStarted=true;
+    const large=desktop && renderer.capabilities.maxTextureSize>=4096;
+    new THREE.TextureLoader().load(ROOT+(large ? 'gaia-4k.webp' : 'gaia-2k.webp'),map=>{
+      if(disposed){map.dispose();return;}
+      galaxy.dispose();
+      dome.material.uniforms.galaxy.value=galaxy=map;
+      water.invalidateReflection();
+      pose();
+    });
+    fetch(ROOT+'xhip.bin',{signal:events.signal}).then(response=>{
+      if(!response.ok) throw Error('XHIP '+response.status);
+      return response.arrayBuffer();
+    }).then(data=>{
+      if(disposed)return;
+      firmament.addCatalog(data);
+      pose();
+    }).catch(error=>{if(!disposed)console.warn('Faint stars unavailable',error);});
+  }
   function setChart(model){
-    if(markers){dial.remove(markers);release(markers);}
+    dial=false;art=true;chart=model;selected=model.markers[0].sign;body=0;firmament.setChart(model);
+    const heading=sights[selected].yaw;
+    dome.material.uniforms.skyAxis.value.set(Math.cos(heading),Math.sin(heading));
     if (lighting) preview(lanterns.map((_,i) => i < model.pillars.length));
     inscriptions.forEach((ink,i)=>{
       const name=model.pillars[i]?.name;
       ink.userData.inscribed=Boolean(name);
       if (name) renderer.initTexture(inscription(name,'#352a25',67,ink.material.map));
     });
-    markers=makeMarkers(model.markers);dial.add(markers);
-    markers.traverse(n=>{if(n.material?.map)renderer.initTexture(n.material.map);});
-    yaw=pitch=0;pose();
+    lineLevel=lineFrom=lineTarget=1;pose();
   }
   const resize=new ResizeObserver(pose), events=new AbortController(), opts={signal:events.signal};
-  host.addEventListener('keydown',e=>{
-    if(progress!==7 || !['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Home'].includes(e.key))return;
-    e.preventDefault();
-    if(e.key==='Home')yaw=pitch=0;
-    else {
-      yaw=THREE.MathUtils.clamp(yaw+({ArrowRight:.1,ArrowLeft:-.1}[e.key]||0),-.9,.9);
-      pitch=THREE.MathUtils.clamp(pitch+({ArrowDown:.1,ArrowUp:-.1}[e.key]||0),-.65,.65);
-    }
+  // Both the panorama and the compass take over at the last rendered
+  // pose. Only a sky-to-sky flight can be interrupted by free look.
+  const canLook=()=>!dial && exploring && (!journey || (place==='sky' && progress===7));
+  function interrupt(){
+    if(!journey)return;
+    cancelAnimationFrame(frame);frame=0;journey=null;
+    activeMotion(false);
+  }
+  function scrub(position){
+    if(!canLook() || place!=='sky')return;
+    interrupt();
+    yaw=zodiacHeading(position)-sights[chart.markers[0].sign].yaw;
+    const index=THREE.MathUtils.euclideanModulo(Math.round(position),12);
+    if(selected!==index)changeFocus(place,index);
     pose();
-  },opts);
-  canvas.addEventListener('pointerdown',e=>{
-    if(progress!==7)return;
-    drag=[e.clientX,e.clientY];canvas.setPointerCapture(e.pointerId);
-  },opts);
-  canvas.addEventListener('pointermove',e=>{
-    if(!drag)return;
-    yaw=THREE.MathUtils.clamp(yaw+(e.clientX-drag[0])*.006,-.9,.9);
-    pitch=THREE.MathUtils.clamp(pitch+(e.clientY-drag[1])*.006,-.65,.65);
-    drag=[e.clientX,e.clientY];pose();
-  },opts);
-  canvas.addEventListener('lostpointercapture',()=>{drag=null;},opts);
+  }
+  bindExploration(host,canvas,camera,water,opts,{
+    enabled:canLook,
+    look(dx,dy,magnify){
+      interrupt();
+      yaw+=dx;
+      const elevation=camera.rotation.x-pitch;
+      pitch=THREE.MathUtils.clamp(pitch+dy,-1.1-elevation,1.53-elevation);
+      zoom=THREE.MathUtils.clamp(zoom*magnify,.85,2.7);
+      if(place==='sky'){
+        const index=nearestSign(yaw+sights[chart.markers[0].sign].yaw);
+        if(selected!==index)changeFocus(place,index);
+      }
+      pose();
+    },
+    home:()=>focus(place),
+    select(name,angle,altitude){
+      if(name!=='sky')return focus(name);
+      const heading=angle+sights[chart.markers[0].sign].yaw;
+      const marker=firmament.markerAt(heading,altitude);
+      focus(name,chart.markers[marker]?.sign ?? nearestSign(heading,altitude),marker);
+    },
+  });
   canvas.addEventListener('webglcontextlost',()=>host.dispatchEvent(new Event('garden-render-lost')),opts);
   document.addEventListener('visibilitychange',()=>{
-    if(document.hidden) { cancelAnimationFrame(frame); clearTimeout(waveTimer); }
+    if(document.hidden) { cancelAnimationFrame(frame); cancelAnimationFrame(lineFrame); clearTimeout(waveTimer); }
     else if(journey)frame=requestAnimationFrame(tick);
     else pose();
   },opts);
@@ -712,7 +879,18 @@ export async function createGarden(host,{windStrength=1}={}) {
   }
   canvas.dataset.tier=desktop?"desktop":"phone";
   host.append(canvas);resize.observe(host);pose();canvas.classList.add('ready');
-  return {travel,finish,preview,setChart,
+  return {travel,finish,preview,setChart,focus,scrub,
+    showFigure(value){art=value;pose();},
+    setDial(value,angle){
+      dial=value;
+      if(!value){focus('sky');return;}
+      const delta=angle-yaw;
+      glide({progress:7,yaw:yaw+Math.atan2(Math.sin(delta),Math.cos(delta)),pitch:.08,zoom:1},
+        reducedWaves.matches,true);
+    },
+    showLines(value){
+      lineFrom=lineLevel;lineTarget=Number(value);lineStart=performance.now();pose();
+    },
     setWindStrength(value){foliage.setStrength(value);pose();},
     ...(import.meta.env.DEV && import.meta.env.MODE === 'scene-capture' ? {
       drawCaptureFrame(freshMirror=false) {
@@ -856,8 +1034,8 @@ export async function createGarden(host,{windStrength=1}={}) {
       },
     } : {}),
     dispose(){
-    disposed=true;clearTimeout(waveTimer);cancelAnimationFrame(lampFrame);cancelAnimationFrame(frame);events.abort();resize.disconnect();canvas.remove();
-    vChecks?.dispose();shadows?.dispose();foliage.dispose();if (desktop) water.dispose();
+    disposed=true;clearTimeout(waveTimer);cancelAnimationFrame(lineFrame);cancelAnimationFrame(lampFrame);cancelAnimationFrame(frame);events.abort();resize.disconnect();canvas.remove();
+    firmament.dispose();vChecks?.dispose();shadows?.dispose();foliage.dispose();water.dispose();
     environment?.dispose();lighting?.dispose();release(scene);release(paper.scene);galaxy.dispose();sun.shadow.dispose();renderer.dispose();renderer.forceContextLoss();
   }};
 }

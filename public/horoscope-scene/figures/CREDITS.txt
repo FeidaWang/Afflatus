@@ -1,0 +1,13 @@
+Zodiac illustrations by Johan Meuris (Jomejome), from Stellarium's Modern sky culture.
+These twelve PNGs are unmodified originals. The Free Art License applies to
+the illustrations, including the outlines and tints rendered from them.
+https://artlibre.org/licence/lal/en/
+https://github.com/Stellarium/stellarium/tree/c7f1dac91249ffee124ee2b93428a398b68a7678/skycultures/modern/illustrations
+https://github.com/Stellarium/stellarium/blob/master/CREDITS.md
+
+Image registration points from the Stellarium team, Modern sky culture.
+https://github.com/Stellarium/stellarium/blob/c7f1dac91249ffee124ee2b93428a398b68a7678/skycultures/modern/index.json
+The twelve extracted records in figureAnchors.json replace Hipparcos IDs
+with J2000 coordinates from D3-Celestial/XHIP. These data are shared under
+CC BY-SA 4.0, https://creativecommons.org/licenses/by-sa/4.0/
+D3-Celestial © 2015 Olaf Frohn. See ../d3-celestial-license.txt.

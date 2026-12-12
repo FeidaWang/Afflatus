@@ -129,6 +129,8 @@ try {
       assert(moving>50 && still<moving*.05,'Pond motion or reduced-motion preference failed');
       console.log('Stationary opening camera, moving / reduced-motion changed pixels:',moving,still);
     }
+    const detailFiles=['gaia-4k.webp','gaia-2k.webp','xhip.bin'].map(f=>'/horoscope-scene/'+f);
+    assert(!detailFiles.some(f=>paths.has(f)),'Sky detail requested before entering');
     await page.locator('#gardenStart').click();
     await page.locator('#bDate').fill('1995-01-01');
     const known = name!=='low-memory';
@@ -138,13 +140,85 @@ try {
     }
     await page.locator('#birthForm [type=submit]').click();
     const pills = page.locator('#starGarden[data-shot=sky] #gardenPillars dd');
-    await pills.first().waitFor();
+    // Pillars are read by assistive technology in the sky and printed on the
+    // lamps. The interactive focus and body names are the visible indicators.
+    const focus = page.locator('#starGarden[data-shot=sky] #gardenFocus');
+    await focus.waitFor();
+    const detailTier=name==='save-data' ? [] : [detailFiles[desktop && !failure ? 0 : 1],detailFiles[2]];
+    assert.deepEqual(detailFiles.filter(f=>paths.has(f)),detailTier,name+' sky assets');
     assert.equal(await pills.count(),known ? 4 : 3,name);
+    assert.equal(await focus.textContent(),'摩羯');
+    if(name==='desktop' || name==='phone'){
+      const layer=id=>page.locator('#gardenLayers [data-layer='+id+']');
+      const dial=page.locator('#gardenDial');
+      await page.waitForFunction(()=>performance.getEntriesByType('resource').some(item=>
+        item.name.endsWith('/figures/capricornus.png')));
+      const glyph=page.locator('#gardenGlyph path');
+      const initialGlyph=await glyph.getAttribute('d');
+      await layer('ziwei').click();
+      assert.equal(await dial.locator('button').count(),12);
+      assert.equal(await dial.locator('.major').count(),14);
+      const initialYear=parseInt(await focus.textContent(),10);
+      await page.locator('#gardenNext').click();
+      assert.equal(parseInt(await focus.textContent(),10),initialYear+1);
+      await dial.locator('button').nth(4).click();
+      assert.equal(await dial.locator('.dial-summary strong').textContent(),
+        await dial.locator('button').nth(4).textContent());
+      await layer('xiu').click();
+      assert.equal(await dial.locator('button').count(),27);
+      assert.equal(await dial.locator('svg text').count(),28);
+      const before=await focus.textContent();
+      await page.locator('#gardenNext').click();
+      assert.notEqual(await focus.textContent(),before);
+      await dial.locator('button').nth(4).click();
+      assert.equal(await dial.locator('.bond').count(),1);
+      await layer('stars').click();
+      assert.equal(await dial.isVisible(),false);
+      const rail=page.locator('.garden-dock .bending-rail');
+      assert.equal(await rail.locator('circle').count(),12);
+      const bodies=page.locator('#gardenBodies button');
+      await bodies.nth(1).click();
+      // Sun and Moon are both in Capricorn on this date.
+      assert.equal(await bodies.nth(1).getAttribute('aria-pressed'),'true');
+      assert.equal(await bodies.first().getAttribute('aria-pressed'),'false');
+      const {x,y,width}=await rail.boundingBox();
+      await page.mouse.move(x+width*9.5/12,y+14);
+      await page.mouse.down();
+      await page.mouse.move(x+width*1.5/12,y+14,{steps:5});
+      await page.mouse.up();
+      assert.equal(await focus.textContent(),'金牛');
+      assert.notEqual(await glyph.getAttribute('d'),initialGlyph);
+      await focus.press('End');
+      await focus.press('ArrowRight');
+      assert.equal(await focus.textContent(),'白羊');
+      const more=page.locator('#gardenMore');
+      await more.click();
+      const lines=page.locator('#gardenLines');
+      await lines.click();
+      assert.equal(await lines.getAttribute('aria-pressed'),'false');
+      await page.keyboard.press('Escape');
+      assert.equal(await more.getAttribute('aria-expanded'),'false');
+      assert.equal(await more.evaluate(n=>document.activeElement===n),true);
+      await bodies.first().click();
+      await page.locator('#gardenNext').click();
+      assert.equal(await focus.textContent(),'水瓶');
+      await page.locator('#gardenBodies button').first().click();
+      assert.equal(await focus.textContent(),'摩羯');
+      await page.locator('#gardenSwitch').click();
+      assert.equal(await focus.textContent(),'映月池');
+      assert.equal(await rail.locator('circle').count(),4);
+      await page.locator('#gardenSwitch').click();
+      assert.equal(await focus.textContent(),'摩羯');
+    }
     if(name==='desktop'){
       await page.locator('#gardenRead').click();
       await page.waitForFunction(()=>!document.querySelector('#starGarden').open &&
         document.querySelector('#bzWrap').textContent.trim().length>0 &&
         document.querySelector('#pillarRow').children.length>0);
+      assert.equal(await page.locator('#readingSky canvas.ready').count(),1);
+      await page.locator('#resumeSky').click();
+      assert.equal(await focus.textContent(),'摩羯');
+      assert.equal(await page.locator('#starGarden canvas.ready').count(),1);
     }
     assert.deepEqual(errors,[],name);
     console.log(name, 'OK, lightmap requests',maps.length,'pillars',known?4:3);

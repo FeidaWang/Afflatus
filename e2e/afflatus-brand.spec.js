@@ -2,8 +2,8 @@ import { expect, settlePage, test } from './site-fixture.js';
 
 // Portfolio hides its header on scroll and Serial keeps a relative reader
 // header by design, so neither follows the collapse contract below.
-const FOLLOWING_ROUTES = ['/', '/arena.html', '/sectors.html', '/signal.html', '/horoscope.html', '/course.html'];
-const MOBILE_NAV_ROUTES = ['/arena.html', '/sectors.html', '/signal.html', '/horoscope.html', '/course.html', '/serial.html'];
+const FOLLOWING_ROUTES = ['/', '/arena.html', '/sectors.html', '/signal.html', '/horoscope.html#today', '/course.html'];
+const MOBILE_NAV_ROUTES = ['/arena.html', '/sectors.html', '/signal.html', '/horoscope.html#today', '/course.html', '/serial.html'];
 
 const collapse = (page) => page.locator('#afflatus-header').evaluate((header) => header.style.getPropertyValue('--af-collapse'));
 

@@ -4,7 +4,7 @@ import { expect, test } from './site-fixture.js';
 
 const WHITE = 'rgb(250, 249, 245)';
 const GREY = 'rgb(143, 141, 133)';
-const ROUTES = ['/en/', '/en/portfolio.html', '/en/arena.html', '/en/signal.html', '/en/sectors.html', '/en/course.html', '/en/horoscope.html', '/en/worlds.html', '/en/about.html', '/en/search.html', '/zh/serial.html', '/zh/'];
+const ROUTES = ['/en/', '/en/portfolio.html', '/en/arena.html', '/en/signal.html', '/en/sectors.html', '/en/course.html', '/en/horoscope.html#today', '/en/worlds.html', '/en/about.html', '/en/search.html', '/zh/serial.html', '/zh/'];
 
 const menuButton = (page) => page.locator('#afflatus-header .af-header-menu');
 const nav = (page) => page.locator('#af-primary-nav');

@@ -1817,7 +1817,7 @@ import synthesisWorkerUrl from '../workers/horoscopeSynthesis.worker.js?worker&u
     if (prefix === 'b' && $('bLat')) { $('bLat').value = b.lat == null ? '' : String(b.lat); $('bLon').value = b.lon == null ? '' : String(b.lon); }
   };
 
-  mountGardenJourney(() => ({ profile: state.me, chart: state.mineChart }));
+  mountGardenJourney(() => ({ profile: state.me, chart: state.mineChart, other: state.other }));
 
   // Restore local data only. Birth profiles never enter or come from URLs.
   renderBook();

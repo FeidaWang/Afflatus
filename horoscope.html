@@ -2,7 +2,14 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<script>if(new URLSearchParams(location.search).get("fx")==="scene")document.documentElement.dataset.openGarden="";if(location.search || location.hash){history.replaceState(null,"",location.pathname);}</script>
+<script>
+  // Keep only known views. Never retain a profile or arbitrary URL payload.
+  const gardenHash = ['#self','#today','#journal','#relationships','#reading'].includes(location.hash) ? location.hash : '';
+  if (!gardenHash || gardenHash==='#self' || new URLSearchParams(location.search).get('fx')==='scene') {
+    document.documentElement.dataset.openGarden='';
+  }
+  if (location.search || location.hash!==gardenHash) history.replaceState(null,'',location.pathname+gardenHash);
+</script>
 <meta name="referrer" content="no-referrer">
 <script>try{var f=document.documentElement.lang.toLowerCase().indexOf('zh')===0?'zh':'en',s=localStorage,k='afflatus:locale:v1',a='afflatus:lang',b='afflatus-lang',n=function(x){return x==='zh'||x==='zh-CN'?'zh':x==='en'?'en':''},v=n(s.getItem(k));if(!v){v=n(s.getItem(a))||n(s.getItem(b));if(v){s.setItem(k,v);if(s.getItem(k)===v){s.removeItem(a);s.removeItem(b)}}}else{s.removeItem(a);s.removeItem(b)}if(!v)v=f;document.documentElement.lang=v==='zh'?'zh-CN':'en';if(v==='zh'){var d=document.documentElement,u=function(){d.style.removeProperty('visibility')};d.style.visibility='hidden';var t=setTimeout(u,1500),p=function(r,h){var q=[],m='[data-en],[data-en-ph],[data-aria-en],.lang-toggle';if(r.nodeType===1&&r.matches(m))q.push(r);if(r.querySelectorAll)q.push.apply(q,r.querySelectorAll(m));q.forEach(function(e){var z;if(e.hasAttribute('data-en')&&(z=e.getAttribute('data-zh'))!==null){if(e.hasAttribute('data-i18n-html')){if(h&&e.innerHTML!==z)e.innerHTML=z}else if(e.textContent!==z)e.textContent=z}if(e.hasAttribute('data-en-ph'))e.setAttribute('placeholder',e.getAttribute('data-zh-ph')||e.getAttribute('data-en-ph'));if(e.hasAttribute('data-aria-en'))e.setAttribute('aria-label',e.getAttribute('data-aria-zh')||e.getAttribute('data-aria-en'));if(e.classList.contains('lang-toggle')){e.textContent='EN';e.setAttribute('aria-label','Switch to English');if(!e.matches('a[href]'))e.setAttribute('aria-pressed','true')}})},o=new MutationObserver(function(rs){rs.forEach(function(r){r.addedNodes.forEach(function(x){p(x,false)})})});o.observe(d,{childList:true,subtree:true});document.addEventListener('DOMContentLoaded',function(){try{p(document,true)}finally{clearTimeout(t);o.disconnect();u()}},{once:true})}}catch(e){}</script>
 <script type="module" src="/src/entry/performance.js"></script>
@@ -197,21 +204,20 @@
   </div>
 </header>
 <!-- shared-header:end -->
-<a id="chartSkip" class="skip" href="#self" data-en="Skip to the chart form" data-zh="跳到星盘表单">Skip to the chart form</a>
+<a id="chartSkip" class="skip" href="#reading" data-en="Skip to the chart form" data-zh="跳到星盘表单">Skip to the chart form</a>
 
 <main class="wrap">
   <section id="observatoryToday" class="obs-today" aria-labelledby="obsTitle">
     <div class="obs-topline"><p id="obsDateLabel"></p><button id="obsTheme" type="button" aria-label="切换日间模式" data-aria-en="Switch to day mode" data-aria-zh="切换日间模式" aria-pressed="true"><img src="/assets/labs/icons/moon.svg" width="22" height="22" alt=""></button></div>
     <nav id="obsDates" class="obs-dates" aria-label="最近七天" data-aria-en="Last seven days" data-aria-zh="最近七天"></nav>
-    <div class="obs-hero"><img src="/assets/labs/observatory-moon.webp" class="obs-moon" width="600" height="660" alt="" aria-hidden="true"><p class="obs-eyebrow" data-en="A MOMENT FOR YOU" data-zh="今日 · 给自己的片刻">今日 · 给自己的片刻</p><h1 id="obsTitle" data-en="Take a moment for yourself." data-zh="把心事放轻。">Take a moment for yourself.</h1><p id="obsAction" class="obs-action"></p></div>
-    <button type="button" id="obsChartLink" disabled class="garden-entry" aria-haspopup="dialog"><span data-en="Enter the star garden" data-zh="进入星见寺">Enter the star garden</span><span aria-hidden="true">↗</span></button>
+    <div class="obs-hero"><img src="/assets/labs/observatory-moon.webp" class="obs-moon" width="600" height="660" alt="" aria-hidden="true"><h1 id="obsTitle" data-en="Take a moment for yourself." data-zh="把心事放轻。">Take a moment for yourself.</h1><p id="obsAction" class="obs-action"></p></div>
+    <button type="button" id="obsChartLink" disabled class="garden-entry" aria-haspopup="dialog"><span data-en="Enter Garden" data-zh="进入星见寺">Enter Garden</span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button>
     <button id="obsWriteNote" class="obs-primary" type="button" data-en="Leave a note for today" data-zh="留一句今日手记">留一句今日手记</button>
-    <p class="obs-caption" data-en="Set down a thought. Let today rest here." data-zh="收起一个念头，让今天到这里。">收起一个念头，让今天到这里。</p>
     <div class="obs-rows">
       <button type="button" id="obsDrawButton" class="obs-row"><img src="/assets/labs/icons/sun.svg" width="24" height="24" alt=""><span data-en="Daily reflection draw" data-zh="今日一签">今日一签</span><small id="obsDrawStatus">待开启</small><img src="/assets/labs/icons/forward.svg" width="20" height="20" alt=""></button>
-      <button type="button" id="obsAreasButton" class="obs-row" aria-expanded="false" aria-controls="obsAreas"><img src="/assets/labs/icons/people.svg" width="24" height="24" alt=""><span data-en="Five areas of life" data-zh="五个生活面向">五个生活面向</span><small data-en="Explore" data-zh="查看">查看</small><img src="/assets/labs/icons/forward.svg" width="20" height="20" alt=""></button>
+      <button type="button" id="obsAreasButton" class="obs-row" aria-expanded="false" aria-controls="obsAreas"><img src="/assets/labs/icons/people.svg" width="24" height="24" alt=""><span data-en="Five areas of life" data-zh="五个生活面向">五个生活面向</span><img src="/assets/labs/icons/forward.svg" width="20" height="20" alt=""></button>
       <section id="obsAreas" class="obs-expand" hidden aria-label="日常反思" data-aria-en="Everyday reflections" data-aria-zh="日常反思"></section>
-      <button type="button" id="obsSourcesButton" class="obs-row" aria-expanded="false" aria-controls="obsSources"><img src="/assets/labs/icons/book.svg" width="24" height="24" alt=""><span data-en="Behind this reading" data-zh="今日依据">今日依据</span><small data-en="Read" data-zh="了解">了解</small><img src="/assets/labs/icons/forward.svg" width="20" height="20" alt=""></button>
+      <button type="button" id="obsSourcesButton" class="obs-row" aria-expanded="false" aria-controls="obsSources"><img src="/assets/labs/icons/book.svg" width="24" height="24" alt=""><span data-en="Behind this reading" data-zh="今日依据">今日依据</span><img src="/assets/labs/icons/forward.svg" width="20" height="20" alt=""></button>
       <section id="obsSources" class="obs-expand" hidden>
         <h2 data-en="A prompt, not a prediction." data-zh="留一个问题，给自己。">留一个问题，给自己。</h2>
         <p data-en="Daily sentences rotate by calendar date. The five areas are original reflection exercises; they are not calculated from your birth chart. A draw is random and stays the same for the day on this device." data-zh="每日短句按日历日期轮换；五个生活面向是本站原创反思练习，不由出生资料推断。每日签为随机抽取，同一天在这台设备上保留同一结果。">每日短句按日历日期轮换；五个生活面向是本站原创反思练习，不由出生资料推断。每日签为随机抽取，同一天在这台设备上保留同一结果。</p>
@@ -229,7 +235,7 @@
     <div class="obs-journal-heading"><h2 data-en="Earlier moments" data-zh="过去的片刻">过去的片刻</h2><button type="button" id="obsExport" data-en="Export notes" data-zh="导出手记">导出手记</button></div><p id="obsJournalEmpty" class="obs-footnote" data-en="Your first note will appear here. No streaks to keep." data-zh="第一条手记会留在这里。不必连续，每次回来都算数。">第一条手记会留在这里。不必连续，每次回来都算数。</p><div id="obsJournalList"></div>
     <p class="obs-footnote" data-en="Stored only in this browser. Export a backup before clearing site data." data-zh="仅保存在此浏览器；清除网站数据前，请先导出备份。">仅保存在此浏览器；清除网站数据前，请先导出备份。</p>
   </section>
-  <section class="hero obs-self" aria-label="Introduction" data-aria-en="Introduction" data-aria-zh="简介"><p class="obs-eyebrow" data-en="GET TO KNOW YOURSELF" data-zh="自我 · 慢慢了解">自我 · 慢慢了解</p><h2 data-en="A sky of your own." data-zh="一张属于你的星图。">一张属于你的星图。</h2><p class="sub" data-en="Start with a date. Explore calendar facts and traditional interpretations, with their limits in view." data-zh="从一个日期开始。探索历法与传统解释，也看见它们的边界。">从一个日期开始。探索历法与传统解释，也看见它们的边界。</p><button type="button" id="selfGarden" disabled class="obs-text-link" aria-haspopup="dialog" data-en="Enter the star garden ↗" data-zh="进入星见寺 ↗">Enter the star garden ↗</button></section>
+  <section class="hero obs-self" aria-label="Introduction" data-aria-en="Introduction" data-aria-zh="简介"><p class="obs-eyebrow" data-en="GET TO KNOW YOURSELF" data-zh="自我 · 慢慢了解">自我 · 慢慢了解</p><h2 data-en="A sky of your own." data-zh="一张属于你的星图。">一张属于你的星图。</h2><p class="sub" data-en="Start with a date. Explore calendar facts and traditional interpretations, with their limits in view." data-zh="从一个日期开始。探索历法与传统解释，也看见它们的边界。">从一个日期开始。探索历法与传统解释，也看见它们的边界。</p><button type="button" id="selfGarden" disabled class="obs-text-link" aria-haspopup="dialog" data-en="Enter Garden" data-zh="进入星见寺">Enter Garden</button></section>
 
   <!-- ===== birth input ===== -->
   <section class="sec obs-self" id="birthSec" aria-label="Birth details" data-aria-en="Birth details" data-aria-zh="出生信息">
@@ -237,9 +243,10 @@
     <div class="panel">
       <p class="form-intro" data-en="Start with your birth date. Time and location are optional; all calculations stay in your browser." data-zh="先填写出生日期。时辰和地点可不填；全部推算在浏览器本地完成。">Start with your birth date. Time and location are optional; all calculations stay in your browser.</p>
       <form class="form-grid" id="birthForm" aria-describedby="bAssumptions">
+        <div class="birth-inputs">
         <div class="fld"><label for="bDate" data-en="Birth date" data-zh="出生日期">Birth date</label>
           <input type="date" id="bDate" aria-describedby="bDateHelp bError" required min="1900-01-01" max="2100-12-31"><small id="bDateHelp" data-en="Used to calculate the calendar pillars and sun sign." data-zh="用于计算历法四柱与太阳星座。">Used to calculate the calendar pillars and sun sign.</small></div>
-        <details class="chart-details" id="birthDetails"><summary data-en="Add details" data-zh="补充信息">Add details</summary><p class="form-note" data-en="Optional: time and place refine the chart. Leave the time unknown if you are unsure; the assumptions below explain what can be calculated." data-zh="选填：时辰和地点用于细化星图。不确定时请保留“不知道”；下方会说明计算采用的假设。">Optional: time and place refine the chart. Leave the time unknown if you are unsure; the assumptions below explain what can be calculated.</p><div class="chart-fields">
+        <details class="chart-details" id="birthDetails"><summary data-en="More Birth Details" data-zh="补充生辰信息">More Birth Details</summary><p class="form-note" data-en="Optional: time and place refine the chart. Leave the time unknown if you are unsure; the assumptions below explain what can be calculated." data-zh="选填：时辰和地点用于细化星图。不确定时请保留“不知道”；下方会说明计算采用的假设。">Optional: time and place refine the chart. Leave the time unknown if you are unsure; the assumptions below explain what can be calculated.</p><div class="chart-fields">
         <div class="fld"><label for="bHour" data-en="Hour (optional)" data-zh="时辰（可不填）">Hour (optional)</label>
           <select id="bHour" aria-describedby="bAssumptions"><option value="" data-en="Unknown" data-zh="不知道">Unknown</option></select></div>
         <div class="fld"><label for="bGender" data-en="Gender (for luck cycles)" data-zh="性别（排大运用）">Gender (for luck cycles)</label>
@@ -263,9 +270,10 @@
             <input type="number" id="bLon" step="0.01" min="-180" max="180" placeholder="121.47"></div>
         </div>
         </div></details>
-        <details class="assumption-details"><summary data-en="Calculation assumptions" data-zh="查看计算假设">查看计算假设</summary><p id="bAssumptions" class="form-assumptions" aria-live="polite"></p></details>
+        <details class="assumption-details"><summary data-en="Calculation Details" data-zh="计算说明">计算说明</summary><p id="bAssumptions" class="form-assumptions" aria-live="polite"></p></details>
+        </div>
         <p id="bError" class="form-feedback" role="alert" tabindex="-1"></p>
-        <button class="btn" type="submit" data-en="Create my chart ↗" data-zh="生成我的星图 ↗">Create my chart ↗</button>
+        <button class="btn" type="submit"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10 4q0 9 8 9-8 0-8 9 0-9-8-9 8 0 8-9Z"/><path class="spark" d="M18 1q0 5 5 5-5 0-5 5 0-5-5-5 5 0 5-5Z"/></svg><span data-en="Create My Chart" data-zh="生成我的星图">Create My Chart</span></button>
       </form>
       <p id="bSaveStatus" class="form-note" role="status"></p>
       <p class="form-note" data-en="Birth profiles are saved only in this browser. Page links contain no birth details; downloaded cards may contain personal results. Entertainment only." data-zh="出生资料仅保存在此浏览器。页面链接不含出生资料；下载卡片可能包含个人结果。仅供娱乐。">Birth profiles are saved only in this browser. Page links contain no birth details; downloaded cards may contain personal results. Entertainment only.</p>
@@ -283,6 +291,8 @@
 
   <!-- ===== my chart + daily fortune ===== -->
   <section class="sec obs-self" id="mineSec" hidden aria-label="My chart and daily fortune" data-aria-en="My chart and daily fortune" data-aria-zh="我的星盘与每日运势">
+    <button type="button" id="editReading" class="sky-link" data-en="Edit birth details" data-zh="修改生辰">Edit birth details</button>
+    <button type="button" id="mineSky" class="sky-link" data-en="View in the sky ↗" data-zh="在星空中查看 ↗">View in the sky ↗</button>
     <div class="sec-label"><span class="zh" data-en="MY CHART" data-zh="我的星图">TODAY'S READING</span> <span class="beta-badge" data-en="Beta" data-zh="内测">Beta</span></div>
     <div class="panel">
       <p class="result-framing" data-en="A playful perspective, not a forecast. Scores are entertainment labels, never a measure of personal worth." data-zh="一种趣味视角，不是命运预告。分数只是娱乐标签，不代表个人价值。">A playful perspective, not a forecast. Scores are entertainment labels, never a measure of personal worth.</p>
@@ -341,6 +351,7 @@
       <div class="l2" id="l2Wrap"></div>
 
       <div class="sec-label" style="margin-top:18px"><span class="zh" data-en="ZIWEI · TWELVE PALACES" data-zh="紫微斗数 · 十二宫">ZIWEI · TWELVE PALACES</span></div>
+      <button type="button" id="palaceSky" class="sky-link" data-en="View palaces in the sky ↗" data-zh="在星空中看十二宫 ↗">View palaces in the sky ↗</button>
       <div class="zw-wrap" id="zwWrap"></div>
 
       <div class="sec-label" style="margin-top:18px"><span data-en="ZWDS DEEP LAYER" data-zh="紫微斗数 · 深度层">ZWDS DEEP LAYER</span> <span class="beta-badge" data-en="Beta" data-zh="内测">Beta</span></div>
@@ -387,6 +398,7 @@
       <div class="syn-result" id="synResult" hidden>
         <p id="sResultAssumptions" class="form-assumptions"></p>
         <!-- §1 resonance score + relationship title -->
+        <button type="button" id="pairSky" class="sky-link" data-en="View mansions in the sky ↗" data-zh="在星空中看宿曜关系 ↗">View mansions in the sky ↗</button>
         <div class="syn-hero" id="synHero">
           <div class="sring" aria-hidden="true">
             <svg viewBox="0 0 132 132" width="132" height="132">
@@ -471,30 +483,100 @@
     data-en="STAR TERRACE · FOR ENTERTAINMENT ONLY — not divination, medical, relationship or financial advice. All calculation runs in your browser; birth profiles stay on this device. Page links contain no birth data; downloaded cards can contain personal results. Solar terms computed from real astronomy, China Standard Time."
     data-zh="观星台 · 仅供娱乐——不构成命理、医疗、情感或财务建议。全部推算在浏览器本地完成；出生资料保留在本机；页面链接不含出生资料，下载的卡片可能包含个人结果。节气按真实天文推算，以北京时间为准。">STAR TERRACE · FOR ENTERTAINMENT ONLY — not divination, medical, relationship or financial advice. All calculation runs in your browser; birth profiles stay on this device. Page links contain no birth data; downloaded cards can contain personal results. Solar terms computed from real astronomy, China Standard Time.</footer>
 </main>
+<div id="readingSky" hidden>
+  <button type="button" id="resumeSky"><span aria-hidden="true">‹</span><span data-en="Sky" data-zh="返回星空">Sky</span></button>
+</div>
 <dialog id="starGarden" class="star-garden" aria-labelledby="gardenTitle" data-shot="opening">
   <div class="garden-world" aria-hidden="true"></div>
   <div class="garden-vignette" aria-hidden="true"></div>
   <div class="garden-tools">
-    <button type="button" id="gardenClose"><span aria-hidden="true">←</span> <span data-en="Leave garden" data-zh="离开庭园">Leave garden</span></button>
-    <button type="button" id="gardenSkip" hidden data-en="Skip movement" data-zh="跳过运镜">Skip movement</button>
+    <button type="button" id="gardenClose" class="glass">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg>
+      <span data-en="Observatory" data-zh="观星台">Observatory</span>
+    </button>
+    <button type="button" id="gardenSkip" class="glass" hidden>
+      <span data-en="Skip" data-zh="跳过">Skip</span>
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m5 6 7 6-7 6m8-12 7 6-7 6"/></svg>
+    </button>
+    <div class="garden-utilities">
+      <button type="button" id="gardenMore" aria-controls="gardenOptions" aria-expanded="false" aria-label="More options" data-aria-en="More options" data-aria-zh="更多选项" hidden>
+        <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg>
+      </button>
+      <div id="gardenOptions" class="glass">
+        <button type="button" id="gardenEdit" aria-label="Edit birth details" data-aria-en="Edit birth details" data-aria-zh="修改生辰" hidden>
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 20H6a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3h11a3 3 0 0 1 3 3v2M7 2v4m9-4v4M3 9h16"/><path class="pen" d="m14 17 5.7-5.7a1.65 1.65 0 0 1 2.3 2.3l-5.7 5.7-3.2.9Z"/></svg>
+          <span data-en="Edit birth details" data-zh="修改生辰">Edit birth details</span>
+        </button>
+        <button type="button" id="gardenArt" aria-pressed="true" hidden>
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 15 7 6l6 4 4-6 5 7-6 8-5-3-4 4Z"/><path d="m7 6 4 10 2-6 3 9"/></svg>
+          <span data-en="Illustrations" data-zh="星座图绘">Illustrations</span>
+        </button>
+        <button type="button" id="gardenLines" aria-pressed="true" aria-label="Constellation lines" data-aria-en="Constellation lines" data-aria-zh="星座连线" hidden>
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path class="links" pathLength="1" d="m4 7 5 11 6-5 5-9"/><g class="stars"><circle cx="4" cy="7" r="2"/><circle cx="9" cy="18" r="2"/><circle cx="15" cy="13" r="2"/><circle cx="20" cy="4" r="2"/></g></svg>
+          <span data-en="Constellation lines" data-zh="星座连线">Constellation lines</span>
+        </button>
+        <button type="button" id="gardenFull" aria-pressed="false" aria-label="Full screen" data-aria-en="Full screen" data-aria-zh="全屏" hidden>
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 4H6a2 2 0 0 0-2 2v3"/><path d="M15 4h3a2 2 0 0 1 2 2v3"/><path d="M4 15v3a2 2 0 0 0 2 2h3"/><path d="M20 15v3a2 2 0 0 1-2 2h-3"/></svg>
+          <span data-en="Full screen" data-zh="全屏">Full screen</span>
+        </button>
+        <button type="button" id="gardenCompare" hidden><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="8" cy="12" r="6"/><circle cx="16" cy="12" r="6"/></svg><span data-en="Compare charts" data-zh="双人合盘">Compare charts</span></button>
+        <p id="gardenRelation"></p>
+      </div>
+    </div>
   </div>
   <section class="garden-panel">
-    <h2 id="gardenTitle" tabindex="-1"></h2>
+    <div class="garden-crest" aria-hidden="true">
+      <svg viewBox="0 0 48 42"><path d="M22 5a16 16 0 1 0 16 22A15 15 0 0 1 22 5Z"/><path class="spark" d="M34 5q0 8 8 9-8 0-8 9-1-9-9-9 8-1 9-9ZM4 20q0 4 4 4-4 1-4 5-1-5-4-5 4 0 4-4Z"/></svg>
+    </div>
+    <h2 id="gardenTitle" tabindex="-1" autofocus></h2>
     <p id="gardenLine"></p>
-    <button type="button" class="garden-action" id="gardenStart" data-en="Walk to the lanterns　→" data-zh="循灯入庭　→">Walk to the lanterns　→</button>
+    <button type="button" id="gardenStart" class="glass">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 12h18m-7-7 7 7-7 7"/></svg>
+      <span data-en="Enter Garden" data-zh="循灯入庭">Enter Garden</span>
+    </button>
     <div id="gardenFormSlot" hidden></div>
-    <div id="gardenReading" hidden>
-      <dl id="gardenPillars"></dl>
-      <div class="garden-actions"><button type="button" class="garden-action" id="gardenRead" data-en="Read my chart　↗" data-zh="查看完整命盘　↗">Read my chart　↗</button><button type="button" id="gardenEdit" data-en="Change details" data-zh="修改生辰">Change details</button></div>
+  </section>
+  <section id="gardenReading" hidden>
+    <dl id="gardenPillars"></dl>
+    <div id="gardenBodies" role="group" aria-label="Birth placements" data-aria-en="Birth placements" data-aria-zh="生辰星位"></div>
+    <nav id="gardenLayers" aria-label="天图" data-aria-en="Sky layers" data-aria-zh="天图">
+      <button type="button" data-layer="stars" aria-pressed="true" data-en="Zodiac" data-zh="星座">Zodiac</button>
+      <button type="button" data-layer="ziwei" aria-pressed="false" data-en="Ziwei" data-zh="紫微">Ziwei</button>
+      <button type="button" data-layer="xiu" aria-pressed="false" data-en="Mansions" data-zh="星宿">Mansions</button>
+    </nav>
+    <div id="gardenDial" hidden></div>
+    <div id="gardenLegend" hidden><button type="button"></button><button type="button"></button></div>
+    <div class="garden-dock">
+      <button type="button" id="gardenSwitch">
+        <svg aria-hidden="true" viewBox="0 0 24 24">
+          <g class="hills"><path d="m2 18 6-9 6 9m-2-3 4-5 6 8M2 19h20"/><circle cx="13" cy="5.5" r="1.8"/></g>
+          <g class="night"><path d="M11 3a9 9 0 1 0 10 10A8 8 0 0 1 11 3Z"/><path class="spark" d="M18 1q0 5 5 5-5 0-5 5 0-5-5-5 5 0 5-5Z"/></g>
+        </svg>
+        <span></span>
+      </button>
+      <div id="gardenCompass">
+        <button type="button" id="gardenPrev" aria-label="Previous" data-aria-en="Previous" data-aria-zh="上一个"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></button>
+        <button type="button" id="gardenFocus" aria-live="polite"><span></span><svg id="gardenGlyph" aria-hidden="true" viewBox="0 0 24 24"><path/></svg></button>
+        <button type="button" id="gardenNext" aria-label="Next" data-aria-en="Next" data-aria-zh="下一个"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button>
+      </div>
+      <button type="button" id="gardenRead">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><g class="dial"><path d="M12 3v2m9 7h-2m-7 9v-2m-9-7h2"/><path d="m15.7 8.3-2.2 5.2-5.2 2.2 2.2-5.2Z"/></g></svg>
+        <span data-en="Full Chart" data-zh="完整命盘">Full Chart</span>
+      </button>
     </div>
   </section>
+  <template id="gardenBodyIcons">
+    <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.1"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>
+    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M11 3a9 9 0 1 0 10 10A8 8 0 0 1 11 3Z"/></svg>
+    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 18h18M12 15V4m-5 5 5-5 5 5"/></svg>
+  </template>
 </dialog>
 
 <nav class="horo-bottom-nav" aria-label="观星导航" data-aria-en="Observatory navigation" data-aria-zh="观星导航">
-  <button type="button" data-observatory-nav="today" aria-current="page"><img src="/assets/labs/icons/sun.svg" width="24" height="24" alt=""><span data-en="Today" data-zh="今日">今日</span></button>
-  <button type="button" data-observatory-nav="self"><img src="/assets/labs/icons/user.svg" width="24" height="24" alt=""><span data-en="You" data-zh="自我">自我</span></button>
-  <button type="button" data-observatory-nav="relationships"><img src="/assets/labs/icons/people.svg" width="24" height="24" alt=""><span data-en="Relations" data-zh="关系">关系</span></button>
-  <button type="button" data-observatory-nav="journal"><img src="/assets/labs/icons/note.svg" width="24" height="24" alt=""><span data-en="Journal" data-zh="手记">手记</span></button>
+  <button type="button" data-observatory-nav="today" aria-current="page"><span data-en="Today" data-zh="今日">今日</span></button>
+  <button type="button" data-observatory-nav="self"><span data-en="You" data-zh="自我">自我</span></button>
+  <button type="button" data-observatory-nav="relationships"><span data-en="Relations" data-zh="关系">关系</span></button>
+  <button type="button" data-observatory-nav="journal"><span data-en="Journal" data-zh="手记">手记</span></button>
 </nav>
 <dialog id="drawDialog" class="obs-draw-dialog" aria-labelledby="drawTitle"><header><span data-en="ORIGINAL REFLECTION SLIP" data-zh="今日一签 · 原创签笺">今日一签 · 原创签笺</span><button type="button" data-draw-close aria-label="关闭每日签" data-aria-en="Close daily draw" data-aria-zh="关闭每日签"><img src="/assets/labs/icons/close.svg" width="24" height="24" alt=""></button></header><p id="drawDate"></p><h2 id="drawTitle" data-en="A moment to pause." data-zh="停一停，听听自己。">停一停，听听自己。</h2><p id="drawText"></p><p id="drawAction"></p><p id="drawSaveStatus" role="status"></p><button type="button" id="drawWriteNote" class="obs-primary" data-en="Write a reflection" data-zh="写下此刻的感受">写下此刻的感受</button><small data-en="An original random reflection; not a Senso-ji fortune or a prediction." data-zh="本站原创随机反思签，不是浅草寺原签，也不预测命运。">本站原创随机反思签，不是浅草寺原签，也不预测命运。</small></dialog>
 

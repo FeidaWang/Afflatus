@@ -1,3 +1,4 @@
+import { bendingRail } from './bendingRail.js';
 import { createDailyJournal, DAILY_PROMPTS, LIFE_AREAS, localDay, shiftDay, dayIndex } from '../lib/dailyJournal.js';
 
 const DATE_FORMATS = {
@@ -18,6 +19,20 @@ export function mountDailyExperience() {
   let currentDay = localDay(), selectedDay = currentDay, noteDay = currentDay, dirty = false;
   const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Local';
   const views = ['today','self','relationships','journal'];
+  const navRail=bendingRail(document.querySelector('.horo-bottom-nav'));
+  const strip=$('obsDates');
+  const dateRail=bendingRail(strip);
+  const dateButtons=Array.from({length:7},(_,i)=>{
+    const button=document.createElement('button');
+    button.type='button'; button.className='obs-date';
+    button.append(document.createElement('span'),document.createElement('b'));
+    button.addEventListener('click',event=>{
+      selectedDay=shiftDay(currentDay,i-6);
+      renderDay(event.detail===0);
+    });
+    strip.append(button);
+    return button;
+  });
   const dateFormatters = new Map();
   const labelDate = (day, format) => {
     const locale = lang() === 'zh' ? 'zh-CN' : 'en-AU';
@@ -27,34 +42,42 @@ export function mountDailyExperience() {
   };
   const icon = (name) => { const img = document.createElement('img'); img.src=`/assets/labs/icons/${name}.svg`; img.alt=''; img.width=24; img.height=24; return img; };
 
-  function switchView(view, updateHash = true) {
-    if (!views.includes(view)) view = 'today';
+  function switchView(view, updateHash = true, instant = false) {
+    const garden=view==='self' || !view;
+    if(view!=='reading' && !garden)document.dispatchEvent(new Event('observatory-leave-reading'));
+    if (garden) document.dispatchEvent(new Event('garden-enter'));
+    else if ($('starGarden').open) $('starGarden').close();
+    const hash=view;
+    if (view==='reading') view='self';
+    else if (garden || !views.includes(view)) view='today';
     document.body.dataset.observatoryView = view;
     for (const id of ['observatoryToday','observatoryJournal']) $(id).hidden = id === 'observatoryToday' ? view !== 'today' : view !== 'journal';
     document.querySelector('.more-explorations').open = view === 'relationships';
     document.querySelectorAll('[data-observatory-nav]').forEach((button) => {
       if (button.dataset.observatoryNav === view) button.setAttribute('aria-current','page'); else button.removeAttribute('aria-current');
     });
-    if (updateHash && location.hash !== `#${view}`) history.pushState(null,'',`#${view}`);
+    navRail.select(views.indexOf(view),views.length,instant);
+    if (updateHash && location.hash !== `#${hash}`) history.pushState(null,'',`#${hash}`);
     if (view === 'journal') renderJournal();
+    if(hash==='reading')document.dispatchEvent(new Event('observatory-reading'));
     window.scrollTo({top:0,behavior:'instant'});
   }
-  document.querySelectorAll('[data-observatory-nav]').forEach((button) => button.addEventListener('click',()=>switchView(button.dataset.observatoryNav)));
+  document.querySelectorAll('[data-observatory-nav]').forEach((button) => button.addEventListener('click',event=>switchView(button.dataset.observatoryNav,true,event.detail===0)));
   window.addEventListener('popstate',()=>switchView(location.hash.slice(1),false));
   window.addEventListener('hashchange',()=>switchView(location.hash.slice(1),false));
-  $('chartSkip').addEventListener('click',()=>switchView('self'));
+  $('chartSkip').addEventListener('click',()=>switchView('reading'));
+  document.addEventListener('garden-reading',()=>switchView('reading'));
+  document.addEventListener('garden-compare',()=>switchView('relationships'));
 
-  function renderDay() {
-    const strip = $('obsDates'); strip.replaceChildren();
-    for(let offset=-6;offset<=0;offset++) {
-      const day=shiftDay(currentDay,offset), button=document.createElement('button');
-      button.type='button'; button.className='obs-date';
+  function renderDay(instant = false) {
+    dateButtons.forEach((button,i)=>{
+      const day=shiftDay(currentDay,i-6);
       button.setAttribute('aria-label',labelDate(day,'dateWithWeekday'));
       button.setAttribute('aria-pressed',String(day===selectedDay));
-      const weekday=document.createElement('span');weekday.textContent=labelDate(day,'weekday').replace('周','');
-      const date=document.createElement('b'); date.textContent=String(Number(day.slice(-2))).padStart(2,'0');button.append(weekday,date);
-      button.addEventListener('click',()=>{selectedDay=day;renderDay();});strip.append(button);
-    }
+      button.firstChild.textContent=labelDate(day,'weekday').replace('周','');
+      button.lastChild.textContent=String(Number(day.slice(-2))).padStart(2,'0');
+      if(day===selectedDay)dateRail.select(i,dateButtons.length,instant);
+    });
     const prompt=DAILY_PROMPTS[((dayIndex(selectedDay)%DAILY_PROMPTS.length)+DAILY_PROMPTS.length)%DAILY_PROMPTS.length];
     $('obsDateLabel').textContent=labelDate(selectedDay,'fullDate');
     $('obsTitle').textContent=T(prompt[0],prompt[2]);
@@ -133,7 +156,13 @@ export function mountDailyExperience() {
     const link=document.createElement('a');link.href=url;link.download='afflatus-journal-'+localDay()+'.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
   });
   let theme='night';try{theme=storage.getItem('afflatus-horo:theme')==='paper'?'paper':'night';}catch{}
-  function applyTheme(){document.body.dataset.labTheme=theme;$('obsTheme').setAttribute('aria-pressed',String(theme==='night'));$('obsTheme').setAttribute('aria-label',theme==='night'?T('切换日间模式','Switch to day mode'):T('切换夜间模式','Switch to night mode'));}
+  function applyTheme(){
+    document.body.dataset.labTheme=theme;
+    const night=theme==='night';
+    $('obsTheme').setAttribute('aria-pressed',String(night));
+    $('obsTheme').setAttribute('aria-label',night?T('切换日间模式','Switch to day mode'):T('切换夜间模式','Switch to night mode'));
+    $('obsTheme').querySelector('img').src='/assets/labs/icons/'+(night?'moon':'sun')+'.svg';
+  }
   $('obsTheme').addEventListener('click',()=>{theme=theme==='night'?'paper':'night';try{storage.setItem('afflatus-horo:theme',theme);}catch{}applyTheme();});
   function refreshDate(){const now=localDay();if(now!==currentDay){currentDay=now;selectedDay=now;renderDay();}}
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshDate();});
@@ -142,6 +171,6 @@ export function mountDailyExperience() {
   window.addEventListener('pageshow',()=>{refreshDate();if(!clock)clock=setInterval(refreshDate,60000);});
   window.addEventListener('afflatus-lang',()=>{renderDay();if(!$('obsAreas').hidden)renderAreas();renderJournal();applyTheme();});
 
-  document.addEventListener('afflatus-chart-created',()=>{if (!$('starGarden').open) switchView('self');});
-  applyTheme();renderDay();switchView(location.hash.slice(1)||'today',false);
+  document.addEventListener('afflatus-chart-created',()=>{if (!$('starGarden').open) switchView('reading');});
+  applyTheme();renderDay();switchView(location.hash.slice(1),false);
 }

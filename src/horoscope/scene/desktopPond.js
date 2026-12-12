@@ -26,7 +26,7 @@ function bathymetry() {
 }
 
 export function makePond(geometry, lighting, granite) {
-  const water = new Reflector(geometry,{textureWidth:640,textureHeight:360,multisample:0,clipBias:.002,
+  const water = new Reflector(geometry,{textureWidth:lighting ? 640 : 320,textureHeight:lighting ? 360 : 180,multisample:0,clipBias:.002,
     shader:{
       name:'Shakkei reflected pond',
       uniforms:{...Reflector.ReflectorShader.uniforms, waveTime:{value:0}, shore:{value:null},
@@ -91,11 +91,11 @@ export function makePond(geometry, lighting, granite) {
     // A stationary reflection can be resampled by moving ripples. Refresh the
     // actual mirrored scene as soon as the camera, lamps or sky changes.
     if (cameraWorld.equals(camera.matrixWorld) && projection.equals(camera.projectionMatrix)
-        && priorLights.equals(lighting.reflectionWeights) && priorFixed===lighting.fixed.value
+        && (!lighting || (priorLights.equals(lighting.reflectionWeights) && priorFixed===lighting.fixed.value))
         && priorEnvironment===scene.environmentIntensity) return;
     renderMirror.call(this,renderer,scene,camera);
     cameraWorld.copy(camera.matrixWorld); projection.copy(camera.projectionMatrix);
-    priorLights.copy(lighting.reflectionWeights); priorFixed=lighting.fixed.value;
+    if(lighting){priorLights.copy(lighting.reflectionWeights); priorFixed=lighting.fixed.value;}
     priorEnvironment=scene.environmentIntensity;
   };
   water.invalidateReflection=()=>{priorFixed=-1;};

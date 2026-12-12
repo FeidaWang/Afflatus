@@ -43,7 +43,7 @@ test('chapter links, night mode and contents retain the reading context', async 
 });
 
 test('daily draw and private note survive a return visit without a birth profile', async ({ page }) => {
-  await page.goto('/zh/horoscope.html');
+  await page.goto('/zh/horoscope.html#today');
   await expect(page.locator('#observatoryToday')).toBeVisible();
   await page.locator('#obsDrawButton').click();
   const draw = await page.locator('#drawText').innerText();
